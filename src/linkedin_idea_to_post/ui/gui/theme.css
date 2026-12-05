@@ -442,3 +442,113 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
 }
+
+/* Override NiceGUI ui.card() and Quasar .q-dialog__inner > div defaults */
+.li2p-studio-modal {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  max-height: min(780px, calc(100vh - 48px)) !important;
+}
+.li2p-studio-header {
+  border-bottom: 1px solid var(--li2p-border);
+}
+.li2p-studio-rail {
+  background: var(--li2p-surface-subtle);
+  border-bottom: 1px solid var(--li2p-border);
+}
+@media (min-width: 768px) {
+  .li2p-studio-rail {
+    border-bottom: none;
+    border-right: 1px solid var(--li2p-border);
+  }
+}
+.li2p-studio-nav-item {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 400;
+  color: var(--li2p-text-secondary);
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+.li2p-studio-nav-item:hover {
+  background: var(--li2p-hover);
+  color: var(--li2p-text);
+}
+.li2p-studio-nav-muted {
+  opacity: 0.78;
+}
+.li2p-studio-nav-item.li2p-studio-nav-active,
+.li2p-studio-nav-item.li2p-studio-nav-active:hover {
+  background: var(--li2p-btn-soft-bg);
+  border-color: var(--li2p-border-hover);
+  color: var(--li2p-text);
+  font-weight: 500;
+  opacity: 1;
+}
+.li2p-studio-empty,
+.li2p-coming-soon-card {
+  background: var(--li2p-surface-subtle);
+  border: 1px dashed var(--li2p-border-strong);
+  border-radius: 8px;
+}
+.li2p-mode-trigger {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--li2p-border-strong);
+  background: var(--li2p-surface-subtle);
+  color: var(--li2p-text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.li2p-mode-trigger:hover {
+  border-color: var(--li2p-border-hover);
+  background: var(--li2p-btn-soft-bg);
+}
+.li2p-mode-option {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.li2p-mode-option:hover {
+  background: var(--li2p-hover);
+}
+.li2p-mode-option.li2p-mode-option-active,
+.li2p-mode-option.li2p-mode-option-active:hover {
+  background: var(--li2p-btn-soft-bg);
+  border-color: var(--li2p-border-hover);
+}
+.li2p-card-unchecked {
+  opacity: 0.62;
+  transition: opacity 0.12s ease;
+}
+.li2p-card-unchecked:hover,
+.li2p-card-unchecked:focus-within {
+  opacity: 0.86;
+}

@@ -21,7 +21,7 @@ _EMBEDDING_SIZE_HINTS: dict[str, str] = {
 
 CardSize = Literal["md", "sm", "fill", "compact", "interactive"]
 CardAccent = Literal["manual", "suggested"]
-ModalSize = Literal["md", "lg", "xl"]
+ModalSize = Literal["md", "lg", "xl", "studio"]
 SplitRatio = Literal["equal", "2:3"]
 FilterMenuSize = Literal["sm", "md", "dropdown"]
 FilterMenuAnchor = Literal["left", "right"]

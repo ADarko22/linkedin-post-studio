@@ -77,6 +77,7 @@ class LayoutClass:
         "md": "li2p-surface w-full max-w-2xl p-4 gap-2.5 overflow-x-hidden",
         "lg": "li2p-surface w-full max-w-3xl p-4 gap-2.5 overflow-x-hidden",
         "xl": "li2p-surface w-full max-w-5xl p-4 gap-2.5 overflow-x-hidden",
+        "studio": "li2p-surface li2p-studio-modal w-full max-w-5xl h-[82vh]",
     }
 
     BANNER_SUCCESS = (
@@ -204,3 +205,37 @@ class LayoutClass:
         "md": "w-32 shrink-0",
         "full": "w-full",
     }
+
+    STUDIO_HEADER = "li2p-studio-header w-full px-4 py-3 shrink-0"
+    STUDIO_BODY = (
+        "w-full flex-1 min-h-0 flex flex-col md:flex-row flex-nowrap "
+        "items-stretch gap-0 overflow-hidden"
+    )
+    STUDIO_RAIL = (
+        "li2p-studio-rail w-full md:w-56 shrink-0 flex flex-row md:flex-col "
+        "flex-nowrap gap-1 p-2.5 overflow-x-auto md:overflow-x-hidden md:overflow-y-auto"
+    )
+    STUDIO_PANE = (
+        "w-full md:w-auto flex-1 min-w-0 min-h-0 flex flex-col flex-nowrap "
+        "overflow-hidden p-4 gap-3"
+    )
+    STUDIO_NAV_ITEM = "li2p-studio-nav-item shrink-0 md:w-full"
+    STUDIO_NAV_ACTIVE = "li2p-studio-nav-active"
+    STUDIO_NAV_MUTED = "li2p-studio-nav-muted"
+    STUDIO_LIST_SCROLL = (
+        "w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col "
+        "flex-nowrap gap-2 pr-1"
+    )
+    STUDIO_EMPTY_BOX = (
+        "li2p-studio-empty w-full px-5 py-8 flex flex-col items-center "
+        "justify-center text-center gap-1.5"
+    )
+    COMING_SOON_CARD = "li2p-coming-soon-card w-full max-w-xl p-5 flex flex-col gap-3"
+    MODE_TRIGGER = "li2p-mode-trigger shrink-0"
+    MODE_MENU_CARD = "li2p-surface w-80 max-w-[92vw] p-1.5 gap-0.5"
+    MODE_OPTION_ROW = "li2p-mode-option"
+    MODE_OPTION_ACTIVE = "li2p-mode-option-active"
+    MODE_OPTION_DESC = "li2p-text-muted leading-snug"
+    MODE_INLINE_DESC = "li2p-text-muted leading-snug flex-1 min-w-0"
+    CARD_UNCHECKED = "li2p-card-unchecked"
+    CARD_FOOTER_INDENT = "w-full pl-7 pt-1.5"

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -13,6 +13,7 @@ from linkedin_idea_to_post.config import (
     PersistenceSettings,
 )
 from linkedin_idea_to_post.ui.gui import layout
+from linkedin_idea_to_post.ui.gui.styles import LayoutClass
 
 
 class _FakeNotification:
@@ -138,3 +139,7 @@ def test_run_with_embedding_feedback_dismisses_cleanly_on_error(
         assert created[0].dismiss_calls == expected_dismiss_calls
     finally:
         ctx.close()
+
+
+def test_modal_size_literal_matches_modal_widths() -> None:
+    assert set(get_args(layout.ModalSize)) == set(LayoutClass.MODAL_WIDTHS)

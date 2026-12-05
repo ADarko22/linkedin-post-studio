@@ -46,3 +46,30 @@ def test_styles_css_variables_and_tokens() -> None:
     assert "text-grey-6" not in LayoutClass.TABLE_HEADER_LABEL
     assert "text-grey-6" not in LayoutClass.TABLE_SORT_TRIGGER
     assert ".li2p-section-label" in GLOBAL_CSS
+
+
+def _iter_layout_class_values() -> list[tuple[str, str]]:
+    values: list[tuple[str, str]] = []
+    for name, raw in vars(LayoutClass).items():
+        if name.startswith("_"):
+            continue
+        if isinstance(raw, str):
+            values.append((name, raw))
+        elif isinstance(raw, dict):
+            for key, item in raw.items():
+                if isinstance(item, str):
+                    values.append((f"{name}[{key!r}]", item))
+    return values
+
+
+def test_layout_class_tokens_reference_defined_css_classes() -> None:
+    defined_classes = set(re.findall(r"\.(li2p-[a-z0-9-]+)", GLOBAL_CSS))
+    # Preserve compact select styling still used by insights_tab.py.
+    assert "li2p-select-compact" in defined_classes
+    assert "studio" in LayoutClass.MODAL_WIDTHS
+
+    for attr_name, token in _iter_layout_class_values():
+        assert "text-grey-6" not in token, f"Hardcoded grey utility in {attr_name}"
+        referenced = re.findall(r"\bli2p-[a-z0-9-]+\b", token)
+        missing = [cls for cls in referenced if cls not in defined_classes]
+        assert not missing, f"{attr_name} references undefined CSS classes: {missing}"
