@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal
 from uuid import UUID
 
@@ -17,6 +19,165 @@ from linkedin_idea_to_post.domain.post import Post
 MAX_SEARCH = 15
 Role = Literal["voice", "knowledge"]
 Source = Literal["auto", "manual"]
+ContextSectionId = Literal["voice", "knowledge", "trends"]
+ContextSectionKind = Literal["archive_role", "coming_soon"]
+
+
+@dataclass(frozen=True)
+class ContextModeOption:
+    """User-facing presentation metadata for a VoiceTuning or KnowledgeStance."""
+
+    value: str
+    label: str
+    description: str
+    icon: str
+
+
+@dataclass(frozen=True)
+class ContextSectionSpec:
+    """Declarative descriptor for a Draft Context Studio navigation section."""
+
+    id: ContextSectionId
+    label: str
+    subtitle: str
+    icon: str
+    kind: ContextSectionKind
+    role: Role | None = None
+    empty_title: str = ""
+    empty_hint: str = ""
+    preview_steps: tuple[str, ...] = ()
+
+
+# Keep GUI descriptions decoupled from adapters/ai_workflow prompt strings so
+# presentation modules never depend on the LLM adapter layer.
+VOICE_TUNING_OPTIONS: Mapping[VoiceTuning, ContextModeOption] = MappingProxyType(
+    {
+        VoiceTuning.MATCH_STYLE: ContextModeOption(
+            value=VoiceTuning.MATCH_STYLE.value,
+            label="Match style",
+            description="Follow tone, pacing, and structure closely",
+            icon="auto_fix_high",
+        ),
+        VoiceTuning.MORE_CONCISE: ContextModeOption(
+            value=VoiceTuning.MORE_CONCISE.value,
+            label="More concise",
+            description="Keep the voice, tighten sentences and cut fluff",
+            icon="compress",
+        ),
+        VoiceTuning.MORE_EXPANDED: ContextModeOption(
+            value=VoiceTuning.MORE_EXPANDED.value,
+            label="More expanded",
+            description="Keep the voice, unpack points with extra detail",
+            icon="unfold_more",
+        ),
+        VoiceTuning.PUNCHY_HOOK_ONLY: ContextModeOption(
+            value=VoiceTuning.PUNCHY_HOOK_ONLY.value,
+            label="Hook only",
+            description="Borrow the opening rhythm; let the rest flow naturally",
+            icon="bolt",
+        ),
+    }
+)
+
+KNOWLEDGE_STANCE_OPTIONS: Mapping[KnowledgeStance, ContextModeOption] = (
+    MappingProxyType(
+        {
+            KnowledgeStance.SUPPORTIVE: ContextModeOption(
+                value=KnowledgeStance.SUPPORTIVE.value,
+                label="Support",
+                description="Build on and reinforce this post's points",
+                icon="thumb_up_off_alt",
+            ),
+            KnowledgeStance.CONTRARY: ContextModeOption(
+                value=KnowledgeStance.CONTRARY.value,
+                label="Push back",
+                description="Challenge or offer a counter-perspective",
+                icon="compare_arrows",
+            ),
+            KnowledgeStance.NEUTRAL: ContextModeOption(
+                value=KnowledgeStance.NEUTRAL.value,
+                label="Background",
+                description="Use as neutral factual or historical context",
+                icon="menu_book",
+            ),
+            KnowledgeStance.EVOLVED_VIEW: ContextModeOption(
+                value=KnowledgeStance.EVOLVED_VIEW.value,
+                label="Evolved view",
+                description="Treat as a past take and show how thinking shifted",
+                icon="update",
+            ),
+        }
+    )
+)
+
+DEFAULT_CONTEXT_SECTIONS: tuple[ContextSectionSpec, ...] = (
+    ContextSectionSpec(
+        id="voice",
+        label="Voice",
+        subtitle="Tone, pacing, and structure examples from your archive.",
+        icon="record_voice_over",
+        kind="archive_role",
+        role="voice",
+        empty_title="No voice examples yet",
+        empty_hint="Run Build Context from your idea or add past posts from your archive.",
+    ),
+    ContextSectionSpec(
+        id="knowledge",
+        label="Knowledge",
+        subtitle="Prior posts to reinforce, challenge, or reference as background.",
+        icon="library_books",
+        kind="archive_role",
+        role="knowledge",
+        empty_title="No knowledge references yet",
+        empty_hint="Run Build Context or add relevant archive posts to ground your angle.",
+    ),
+    ContextSectionSpec(
+        id="trends",
+        label="Trends Research",
+        subtitle="Gather fresh signals from selected sources around your draft idea.",
+        icon="travel_explore",
+        kind="coming_soon",
+        preview_steps=(
+            "Choose trusted web, community, or feed sources for your topic.",
+            "Trigger targeted research directly from your draft idea.",
+            "Curate key findings and citations straight into your draft context.",
+        ),
+    ),
+)
+
+_SECTIONS_BY_ID: Mapping[ContextSectionId, ContextSectionSpec] = MappingProxyType(
+    {spec.id: spec for spec in DEFAULT_CONTEXT_SECTIONS}
+)
+
+
+def mode_options_for_role(role: Role) -> tuple[ContextModeOption, ...]:
+    """Return ordered presentation options for a context item's role."""
+    if role == "voice":
+        return tuple(VOICE_TUNING_OPTIONS[tuning] for tuning in VoiceTuning)
+    return tuple(KNOWLEDGE_STANCE_OPTIONS[stance] for stance in KnowledgeStance)
+
+
+def mode_option_for_item(item: ContextItem) -> ContextModeOption:
+    """Return the active presentation option for a context item."""
+    if item.role == "voice":
+        return VOICE_TUNING_OPTIONS[item.tuning]
+    return KNOWLEDGE_STANCE_OPTIONS[item.stance]
+
+
+def set_item_mode(item: ContextItem, raw_value: str) -> ContextModeOption:
+    """Validate and apply a VoiceTuning or KnowledgeStance enum value to an item."""
+    if item.role == "voice":
+        tuning = VoiceTuning(raw_value)
+        item.tuning = tuning
+        return VOICE_TUNING_OPTIONS[tuning]
+    stance = KnowledgeStance(raw_value)
+    item.stance = stance
+    return KNOWLEDGE_STANCE_OPTIONS[stance]
+
+
+def section_for_id(section_id: ContextSectionId) -> ContextSectionSpec:
+    """Look up a ContextSectionSpec by its stable section identifier."""
+    return _SECTIONS_BY_ID[section_id]
 
 
 @dataclass
@@ -36,6 +197,40 @@ class DraftContextState:
     context: DraftContext = field(default_factory=DraftContext)
     voice: list[ContextItem] = field(default_factory=list)
     knowledge: list[ContextItem] = field(default_factory=list)
+    active_section: ContextSectionId = "voice"
+
+    def select_section(self, section_id: ContextSectionId) -> None:
+        if section_id not in _SECTIONS_BY_ID:
+            raise ValueError(f"Unknown context section: {section_id!r}")
+        self.active_section = section_id
+
+    def ensure_actionable_section(self) -> ContextSectionId:
+        """Keep archive sections active; reset non-actionable sections back to voice."""
+        spec = _SECTIONS_BY_ID.get(self.active_section)
+        if spec is None or spec.kind != "archive_role" or spec.role is None:
+            self.active_section = "voice"
+        return self.active_section
+
+    def section_badge_text(self, spec: ContextSectionSpec) -> str:
+        if spec.kind == "coming_soon" or spec.role is None:
+            return "Soon"
+        return f"{self.selected_count(spec.role)}/{self.limit_for(spec.role)}"
+
+    def is_section_at_limit(self, spec: ContextSectionSpec) -> bool:
+        if spec.kind != "archive_role" or spec.role is None:
+            return False
+        return self.selected_count(spec.role) >= self.limit_for(spec.role)
+
+    def has_post_in_role(self, post_id: UUID, role: Role) -> bool:
+        return any(item.post.id == post_id for item in self.items_for(role))
+
+    def chip_summary(self) -> str:
+        vs = self.selected_count("voice")
+        ks = self.selected_count("knowledge")
+        return f"{vs}/{self.voice_limit} V · {ks}/{self.knowledge_limit} K"
+
+    def has_any_selection(self) -> bool:
+        return self.selected_count("voice") > 0 or self.selected_count("knowledge") > 0
 
     def items_for(self, role: Role) -> list[ContextItem]:
         return self.voice if role == "voice" else self.knowledge

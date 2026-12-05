@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+import ast
+from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
+from pathlib import Path
+from types import MappingProxyType
 from uuid import UUID
+
+import pytest
 
 from linkedin_idea_to_post.config import AppConfig, DraftingSettings
 from linkedin_idea_to_post.domain.drafting import (
@@ -12,9 +18,20 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceTuning,
 )
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.ui.gui import draft_context_state
 from linkedin_idea_to_post.ui.gui.draft_context_state import (
+    DEFAULT_CONTEXT_SECTIONS,
+    KNOWLEDGE_STANCE_OPTIONS,
+    VOICE_TUNING_OPTIONS,
+    ContextItem,
+    ContextModeOption,
+    ContextSectionSpec,
     DraftContextState,
     filter_search_matches,
+    mode_option_for_item,
+    mode_options_for_role,
+    section_for_id,
+    set_item_mode,
 )
 
 
@@ -178,3 +195,185 @@ def test_draft_context_state_sync_config_lowers_limits_unchecking_from_tail() ->
     assert [x.selected for x in state.voice] == [True, False, True, False]
     assert [x.post.id for x in state.knowledge] == [k1.id, k2.id]
     assert [x.selected for x in state.knowledge] == [False, False]
+
+
+def test_mode_option_registries_cover_enums_and_are_immutable() -> None:
+    assert isinstance(VOICE_TUNING_OPTIONS, MappingProxyType)
+    assert isinstance(KNOWLEDGE_STANCE_OPTIONS, MappingProxyType)
+
+    assert set(VOICE_TUNING_OPTIONS) == set(VoiceTuning)
+    for tuning, option in VOICE_TUNING_OPTIONS.items():
+        assert isinstance(option, ContextModeOption)
+        assert option.value == tuning.value
+        assert option.label.strip()
+        assert option.description.strip()
+        assert option.icon.strip()
+
+    assert set(KNOWLEDGE_STANCE_OPTIONS) == set(KnowledgeStance)
+    for stance, option in KNOWLEDGE_STANCE_OPTIONS.items():
+        assert isinstance(option, ContextModeOption)
+        assert option.value == stance.value
+        assert option.label.strip()
+        assert option.description.strip()
+        assert option.icon.strip()
+
+    voice_default = VOICE_TUNING_OPTIONS[VoiceTuning.MATCH_STYLE]
+    knowledge_default = KNOWLEDGE_STANCE_OPTIONS[KnowledgeStance.NEUTRAL]
+    with pytest.raises(TypeError):
+        VOICE_TUNING_OPTIONS[VoiceTuning.MATCH_STYLE] = voice_default  # type: ignore[index]
+    with pytest.raises(TypeError):
+        KNOWLEDGE_STANCE_OPTIONS[KnowledgeStance.NEUTRAL] = knowledge_default  # type: ignore[index]
+    with pytest.raises(FrozenInstanceError):
+        voice_default.label = "mutated"  # type: ignore[misc]
+
+
+def test_mode_helpers_for_voice_and_knowledge_items() -> None:
+    voice_opts = mode_options_for_role("voice")
+    knowledge_opts = mode_options_for_role("knowledge")
+    assert isinstance(voice_opts, tuple)
+    assert isinstance(knowledge_opts, tuple)
+    assert [opt.value for opt in voice_opts] == [t.value for t in VoiceTuning]
+    assert [opt.value for opt in knowledge_opts] == [s.value for s in KnowledgeStance]
+
+    voice_item = ContextItem(
+        post=_make_post(1), role="voice", source="manual", selected=True
+    )
+    knowledge_item = ContextItem(
+        post=_make_post(2), role="knowledge", source="manual", selected=True
+    )
+
+    assert (
+        mode_option_for_item(voice_item)
+        == VOICE_TUNING_OPTIONS[VoiceTuning.MATCH_STYLE]
+    )
+    assert (
+        mode_option_for_item(knowledge_item)
+        == KNOWLEDGE_STANCE_OPTIONS[KnowledgeStance.NEUTRAL]
+    )
+
+    updated_voice = set_item_mode(voice_item, VoiceTuning.PUNCHY_HOOK_ONLY.value)
+    assert voice_item.tuning == VoiceTuning.PUNCHY_HOOK_ONLY
+    assert updated_voice == VOICE_TUNING_OPTIONS[VoiceTuning.PUNCHY_HOOK_ONLY]
+    assert mode_option_for_item(voice_item) == updated_voice
+
+    updated_knowledge = set_item_mode(knowledge_item, KnowledgeStance.CONTRARY.value)
+    assert knowledge_item.stance == KnowledgeStance.CONTRARY
+    assert updated_knowledge == KNOWLEDGE_STANCE_OPTIONS[KnowledgeStance.CONTRARY]
+    assert mode_option_for_item(knowledge_item) == updated_knowledge
+
+    with pytest.raises(ValueError):
+        set_item_mode(voice_item, "NOT_A_TUNING")
+    with pytest.raises(ValueError):
+        set_item_mode(voice_item, KnowledgeStance.SUPPORTIVE.value)
+    assert voice_item.tuning == VoiceTuning.PUNCHY_HOOK_ONLY
+
+    with pytest.raises(ValueError):
+        set_item_mode(knowledge_item, "NOT_A_STANCE")
+    with pytest.raises(ValueError):
+        set_item_mode(knowledge_item, VoiceTuning.MATCH_STYLE.value)
+    assert knowledge_item.stance == KnowledgeStance.CONTRARY
+
+
+def test_context_section_registry_and_lookups() -> None:
+    assert isinstance(DEFAULT_CONTEXT_SECTIONS, tuple)
+    ids = [spec.id for spec in DEFAULT_CONTEXT_SECTIONS]
+    assert len(ids) == len(set(ids))
+    assert set(ids) >= {"voice", "knowledge", "trends"}
+
+    for spec in DEFAULT_CONTEXT_SECTIONS:
+        assert isinstance(spec, ContextSectionSpec)
+        if spec.kind == "archive_role":
+            assert spec.role is not None
+            assert spec.empty_title.strip()
+            assert spec.empty_hint.strip()
+        elif spec.kind == "coming_soon":
+            assert spec.role is None
+            assert len(spec.preview_steps) > 0
+            assert all(step.strip() for step in spec.preview_steps)
+
+    voice_spec = section_for_id("voice")
+    knowledge_spec = section_for_id("knowledge")
+    trends_spec = section_for_id("trends")
+
+    assert voice_spec.kind == "archive_role"
+    assert voice_spec.role == "voice"
+    assert knowledge_spec.kind == "archive_role"
+    assert knowledge_spec.role == "knowledge"
+    assert trends_spec.kind == "coming_soon"
+    assert trends_spec.role is None
+
+
+def test_draft_context_state_studio_navigation_and_badges() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=0)
+    voice_spec = section_for_id("voice")
+    knowledge_spec = section_for_id("knowledge")
+    trends_spec = section_for_id("trends")
+
+    assert state.active_section == "voice"
+    assert state.ensure_actionable_section() == "voice"
+
+    state.select_section("knowledge")
+    assert state.active_section == "knowledge"
+    assert state.ensure_actionable_section() == "knowledge"
+
+    with pytest.raises(ValueError, match="Unknown context section"):
+        state.select_section("unknown")  # type: ignore[arg-type]
+    assert state.active_section == "knowledge"
+
+    state.select_section("trends")
+    assert state.active_section == "trends"
+    assert state.ensure_actionable_section() == "voice"
+    assert state.active_section == "voice"
+
+    # Defensive recovery if active_section is ever corrupted externally
+    state.active_section = "bogus"  # type: ignore[assignment]
+    assert state.ensure_actionable_section() == "voice"
+    assert state.active_section == "voice"
+
+    assert state.section_badge_text(voice_spec) == "0/1"
+    assert state.section_badge_text(knowledge_spec) == "0/0"
+    assert state.section_badge_text(trends_spec) == "Soon"
+
+    assert state.is_section_at_limit(voice_spec) is False
+    assert state.is_section_at_limit(knowledge_spec) is True
+    assert state.is_section_at_limit(trends_spec) is False
+
+    p1, p2, p3 = _make_post(1), _make_post(2), _make_post(3)
+    assert state.has_any_selection() is False
+    assert state.chip_summary() == "0/1 V · 0/0 K"
+
+    state.add_manual(p1, "voice")
+    state.add_manual(p2, "voice")  # unchecked due to limit=1
+    assert state.section_badge_text(voice_spec) == "1/1"
+    assert state.is_section_at_limit(voice_spec) is True
+    assert state.has_post_in_role(p1.id, "voice") is True
+    assert state.has_post_in_role(p2.id, "voice") is True
+    assert state.has_post_in_role(p1.id, "knowledge") is False
+    assert state.has_any_selection() is True
+    assert state.chip_summary() == "1/1 V · 0/0 K"
+
+    state.toggle_selection(state.voice[0], False)
+    assert state.is_section_at_limit(voice_spec) is False
+    assert state.has_any_selection() is False
+    assert state.chip_summary() == "0/1 V · 0/0 K"
+
+    knowledge_only = DraftContextState(voice_limit=1, knowledge_limit=1)
+    knowledge_only.add_manual(p3, "knowledge")
+    assert knowledge_only.has_any_selection() is True
+    assert knowledge_only.chip_summary() == "0/1 V · 1/1 K"
+
+
+def test_draft_context_state_module_has_no_ui_or_adapter_imports() -> None:
+    assert draft_context_state.__file__ is not None
+    module_path = Path(draft_context_state.__file__)
+    tree = ast.parse(module_path.read_text(encoding="utf-8"))
+    forbidden_prefixes = ("nicegui", "linkedin_idea_to_post.adapters")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith(forbidden_prefixes)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            assert not node.module.startswith(forbidden_prefixes)
+            for alias in node.names:
+                imported = f"{node.module}.{alias.name}"
+                assert not imported.startswith(forbidden_prefixes)
