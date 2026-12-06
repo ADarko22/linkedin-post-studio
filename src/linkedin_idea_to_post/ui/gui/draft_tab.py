@@ -40,13 +40,12 @@ def build_draft_tab(
     active_db_path = ctx.config.storage.db_path
 
     def sync_chip() -> None:
-        vs = ctx_state.selected_count("voice")
-        ks = ctx_state.selected_count("knowledge")
-        ctx_chip.set_text(
-            f"{vs}/{ctx_state.voice_limit} V · {ks}/{ctx_state.knowledge_limit} K"
-        )
+        ctx_chip.set_text(ctx_state.chip_summary())
         primitives.set_badge_color(
-            ctx_chip, ThemeColor.PRIMARY if (vs + ks) else ThemeColor.NEUTRAL_BADGE
+            ctx_chip,
+            ThemeColor.PRIMARY
+            if ctx_state.has_any_selection()
+            else ThemeColor.NEUTRAL_BADGE,
         )
 
     with layout.page_container():
@@ -70,7 +69,7 @@ def build_draft_tab(
                     primitives.heading("Idea", level=1)
                     with primitives.row(full_width=False, gap="xs", shrink=True):
                         ctx_chip = primitives.badge(
-                            f"0/{ctx_state.voice_limit} V · 0/{ctx_state.knowledge_limit} K",
+                            ctx_state.chip_summary(),
                             color=ThemeColor.NEUTRAL_BADGE,
                             clickable=True,
                         )
@@ -81,7 +80,6 @@ def build_draft_tab(
                 ctx_dialog = DraftContextDialog(ctx, ctx_state, on_change=sync_chip)
                 ctx_chip.on("click", ctx_dialog.open)
                 tune_btn.on_click(ctx_dialog.open)
-                sync_chip()
 
                 idea_area = primitives.textarea(
                     placeholder="Write your idea or angle...", fill=True
@@ -209,7 +207,7 @@ def build_draft_tab(
                 return
             ctx_state.merge_auto(draft_ctx)
             ctx_dialog.refresh()
-            ctx_dialog.open()
+            ctx_dialog.open(focus_actionable=True)
 
         await layout.run_with_disabled([build_btn], _build)
 

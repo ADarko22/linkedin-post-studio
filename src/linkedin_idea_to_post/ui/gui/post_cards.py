@@ -146,23 +146,20 @@ def search_result_card(
     post: Post,
     *,
     on_preview: Callable[[Post], Any],
-    on_add_voice: Callable[[Post], Any],
-    on_add_knowledge: Callable[[Post], Any],
+    action_label: str,
+    on_add: Callable[[Post], Any],
+    already_added: bool = False,
 ) -> ui.card:
     def _actions() -> None:
+        if already_added:
+            primitives.pill("Added", tone="ready")
+            return
         primitives.button(
-            "Voice",
+            action_label,
             icon="add",
             variant="outline",
             size="xs",
-            on_click=lambda _, p=post: on_add_voice(p),
-        )
-        primitives.button(
-            "Knowledge",
-            icon="add",
-            variant="outline",
-            size="xs",
-            on_click=lambda _, p=post: on_add_knowledge(p),
+            on_click=lambda _, p=post: on_add(p),
         )
 
     card = layout.panel_card(size="compact")

@@ -221,6 +221,12 @@ class LayoutClass:
         "w-full md:w-auto flex-1 min-w-0 min-h-0 flex flex-col flex-nowrap "
         "overflow-hidden p-4 gap-3"
     )
+    STUDIO_ROLE_PANE = (
+        "w-full flex-1 min-h-0 flex flex-col flex-nowrap gap-3 overflow-hidden"
+    )
+    STUDIO_COMING_SOON_PANE = (
+        "w-full flex-1 min-h-0 flex flex-col flex-nowrap gap-4 overflow-y-auto"
+    )
     STUDIO_NAV_ITEM = "li2p-studio-nav-item shrink-0 md:w-full"
     STUDIO_NAV_ACTIVE = "li2p-studio-nav-active"
     STUDIO_NAV_MUTED = "li2p-studio-nav-muted"

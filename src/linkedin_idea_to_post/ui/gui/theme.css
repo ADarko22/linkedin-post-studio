@@ -475,6 +475,10 @@ body {
   padding: 8px 10px;
   border-radius: 6px;
   border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
   cursor: pointer;
   user-select: none;
   font-weight: 400;
@@ -484,6 +488,10 @@ body {
 .li2p-studio-nav-item:hover {
   background: var(--li2p-hover);
   color: var(--li2p-text);
+}
+.li2p-studio-nav-item:focus-visible {
+  outline: 2px solid var(--q-primary);
+  outline-offset: 2px;
 }
 .li2p-studio-nav-muted {
   opacity: 0.78;

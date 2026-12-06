@@ -63,7 +63,9 @@ modules so view and component modules avoid inline styling and stay unit-testabl
   `warning_expansion`, `search_results_panel`, `filter_menu`, `pagination_bar` / `PaginationBar`,
   `run_with_disabled`, `on_client_delete`).
 * Reusable feature widgets:
-    * `post_cards.py` — `post_pill`, `post_summary_card`, `context_post_card`, `expandable_post_card`,
+    * `context_mode_picker.py` — `render_context_mode_picker` (trigger pill, inline plain-English effect hint, and
+      keyboard-accessible descriptive popover menu for `VoiceTuning` and `KnowledgeStance` with in-place updates).
+    * `post_cards.py` — `post_pill`, `post_summary_card`, `context_post_card`, `set_card_muted`, `expandable_post_card`,
       `search_result_card`, `topic_cluster_card`, and `render_post_list`.
     * `post_modals.py` — `PostReaderModal` and `ManagedPostModal` (using `layout.modal_header` and `editor_toolbar`).
     * `post_filters.py` & `hashtag_dropdown.py` — `PostFilterMenuButton`, `PostTableHeader`, and
@@ -79,12 +81,14 @@ modules so view and component modules avoid inline styling and stay unit-testabl
 The header navbar uses icon-only tabs with hover labels in the following order:
 
 * **Draft**: Fixed-height 2-column workspace (`Idea` and `Draft`). Shows a setup banner jumping straight to **Config**
-  Edit mode when no API key is configured. Enter an idea, search/inspect matching posts (with word count metadata) and
-  curate **Voice** (style/length tuned) and **Knowledge** (stance-annotated) context items via `DraftContextDialog`,
-  generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the
-  draft toolbar, and navigate the last `N` drafts (with their saved context restored on selection; configured via
-  `[drafting].draft_history_limit`, default `5`). Drafting limits and API key status reactively update when settings are
-  saved without clearing unsaved drafts.
+  Edit mode when no API key is configured. Enter an idea and curate drafting context via the multi-section
+  `DraftContextDialog` studio (**Voice**, **Knowledge**, and a **Trends Research** preview section driven by
+  `DEFAULT_CONTEXT_SECTIONS`): each archive section offers contextual debounced search, breathable two-row post cards
+  with word-count metadata, and descriptive mode pickers (`context_mode_picker.py`) showing human labels and
+  plain-English effects for `VoiceTuning` and `KnowledgeStance`. Generate a draft, apply LinkedIn-native Unicode
+  Bold/Italic formatting to selected text or copy to clipboard via the draft toolbar, and navigate the last `N` drafts
+  (with their saved context restored on selection; configured via `[drafting].draft_history_limit`, default `5`).
+  Drafting limits and API key status reactively update when settings are saved without clearing unsaved drafts.
 * **Posts**: Reactive search, right-aligned `HashtagDropdownFilter` (debounced prefix DB search, paginated loading,
   `OR`/`AND` match toggle, and in-menu deselect-all icon), column sorting (`Words`, `Created Date`) and filtering
   (`Origin`, `Status`, `Created Date`) via `PostTableHeader`, concise single-line post rows with word count metadata
