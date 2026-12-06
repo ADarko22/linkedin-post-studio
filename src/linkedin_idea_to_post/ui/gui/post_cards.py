@@ -15,6 +15,7 @@ from linkedin_idea_to_post.ui.gui.formatting import (
     format_word_count,
     post_short_preview,
 )
+from linkedin_idea_to_post.ui.gui.styles import LayoutClass
 
 
 def _bind_selection_checkbox(
@@ -64,6 +65,14 @@ def post_summary_card(post: Post, on_select: Callable[[Post], Any]) -> ui.card:
     return card
 
 
+def set_card_muted(card: ui.card, muted: bool) -> None:
+    """Toggle standby muted styling on a context card in-place."""
+    if muted:
+        card.classes(add=LayoutClass.CARD_UNCHECKED)
+    else:
+        card.classes(remove=LayoutClass.CARD_UNCHECKED)
+
+
 def context_post_card(
     post: Post,
     *,
@@ -73,18 +82,33 @@ def context_post_card(
     badge_text: str | None = None,
     accent: Literal["manual", "suggested"] | None = None,
     trailing_controls: Callable[[], Any] | None = None,
+    footer_controls: Callable[[], Any] | None = None,
 ) -> tuple[ui.card, ui.checkbox]:
     card = layout.panel_card(size="compact", accent=accent)
-    with card, primitives.row(justify="between", no_wrap=True, gap="sm"):
-        cb = _bind_selection_checkbox(selected, on_toggle)
-        preview = primitives.text(
-            post_short_preview(post),
-            tone="preview",
-            grow=True,
-            clickable=True,
-        )
-        preview.on("click", lambda _, p=post: on_preview(p))
-        _post_meta_row(post, badge_text=badge_text, extra=trailing_controls)
+    set_card_muted(card, not selected)
+
+    def _on_checkbox_change(checked: bool, box: ui.checkbox) -> None:
+        if on_toggle is not None:
+            on_toggle(checked, box)
+        # Read post-callback box.value so limit rejections that revert the checkbox
+        # keep card opacity synchronized with actual selection state.
+        if not card.is_deleted:
+            set_card_muted(card, not bool(box.value))
+
+    with card:
+        with primitives.row(justify="between", no_wrap=True, gap="sm"):
+            cb = _bind_selection_checkbox(selected, _on_checkbox_change)
+            preview = primitives.text(
+                post_short_preview(post),
+                tone="preview",
+                grow=True,
+                clickable=True,
+            )
+            preview.on("click", lambda _, p=post: on_preview(p))
+            _post_meta_row(post, badge_text=badge_text, extra=trailing_controls)
+        if footer_controls is not None:
+            with ui.element("div").classes(LayoutClass.CARD_FOOTER_INDENT):
+                footer_controls()
     return card, cb
 
 

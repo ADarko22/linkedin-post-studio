@@ -71,7 +71,9 @@ class LayoutClass:
     CARD_SM = "li2p-surface w-full shrink-0 px-3 py-2 gap-1.5"
     CARD_INTERACTIVE = "li2p-row-item w-full shrink-0 px-3 py-1.5 cursor-pointer"
     CARD_FILL = "li2p-surface li2p-card-fill w-full h-full flex-1 min-h-0 px-3.5 py-2.5 overflow-hidden gap-2"
-    CARD_COMPACT_ITEM = "li2p-surface w-full shrink-0 px-2.5 py-1.5 overflow-x-hidden"
+    CARD_COMPACT_ITEM = (
+        "li2p-surface w-full shrink-0 px-2.5 py-1.5 gap-1.5 overflow-x-hidden"
+    )
 
     MODAL_WIDTHS: dict[str, str] = {
         "md": "li2p-surface w-full max-w-2xl p-4 gap-2.5 overflow-x-hidden",
@@ -236,6 +238,6 @@ class LayoutClass:
     MODE_OPTION_ROW = "li2p-mode-option"
     MODE_OPTION_ACTIVE = "li2p-mode-option-active"
     MODE_OPTION_DESC = "li2p-text-muted leading-snug"
-    MODE_INLINE_DESC = "li2p-text-muted leading-snug flex-1 min-w-0"
+    MODE_INLINE_DESC = "li2p-text-muted leading-snug flex-1 basis-44 min-w-0"
     CARD_UNCHECKED = "li2p-card-unchecked"
-    CARD_FOOTER_INDENT = "w-full pl-7 pt-1.5"
+    CARD_FOOTER_INDENT = "w-full pl-[26px]"

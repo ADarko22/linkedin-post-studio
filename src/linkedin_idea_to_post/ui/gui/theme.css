@@ -512,8 +512,10 @@ body {
   border: 1px solid var(--li2p-border-strong);
   background: var(--li2p-surface-subtle);
   color: var(--li2p-text);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 500;
+  line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -522,6 +524,11 @@ body {
 .li2p-mode-trigger:hover {
   border-color: var(--li2p-border-hover);
   background: var(--li2p-btn-soft-bg);
+}
+.li2p-mode-trigger:focus-visible,
+.li2p-mode-option:focus-visible {
+  outline: 2px solid var(--q-primary);
+  outline-offset: 2px;
 }
 .li2p-mode-option {
   display: flex;
