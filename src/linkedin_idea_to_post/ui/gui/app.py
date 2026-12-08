@@ -10,7 +10,6 @@ from nicegui import app, ui
 from linkedin_idea_to_post.app_context import AppContext, build_app_context
 from linkedin_idea_to_post.ui.gui.config_tab import build_config_tab
 from linkedin_idea_to_post.ui.gui.draft_tab import build_draft_tab
-from linkedin_idea_to_post.ui.gui.import_tab import build_import_tab
 from linkedin_idea_to_post.ui.gui.insights_tab import build_insights_tab
 from linkedin_idea_to_post.ui.gui.layout import TabNavigator, TabSpec, app_shell
 from linkedin_idea_to_post.ui.gui.posts_tab import build_posts_tab
@@ -97,7 +96,6 @@ def _build_ui(ctx: AppContext) -> None:
             ),
             TabSpec("Posts", "article", lambda: build_posts_tab(ctx)),
             TabSpec("Insights", "insights", lambda: build_insights_tab(ctx)),
-            TabSpec("Import", "upload_file", lambda: build_import_tab(ctx)),
             TabSpec(CONFIG_TAB_LABEL, "settings", _build_config),
         ),
     )

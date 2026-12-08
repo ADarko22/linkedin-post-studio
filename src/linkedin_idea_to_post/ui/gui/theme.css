@@ -24,8 +24,6 @@
   --li2p-btn-soft-hover: rgba(107, 127, 166, 0.20);
   --li2p-btn-soft-pos-bg: rgba(111, 163, 141, 0.14);
   --li2p-btn-soft-pos-hover: rgba(111, 163, 141, 0.22);
-  --li2p-banner-bg: rgba(111, 163, 141, 0.10);
-  --li2p-banner-border: rgba(111, 163, 141, 0.26);
   --li2p-banner-text: #3F6E5B;
   --li2p-warn-bg: rgba(201, 165, 107, 0.09);
   --li2p-warn-border: rgba(201, 165, 107, 0.25);
@@ -58,8 +56,6 @@ body.body--dark {
   --li2p-btn-soft-hover: rgba(107, 127, 166, 0.28);
   --li2p-btn-soft-pos-bg: rgba(111, 163, 141, 0.18);
   --li2p-btn-soft-pos-hover: rgba(111, 163, 141, 0.28);
-  --li2p-banner-bg: rgba(111, 163, 141, 0.10);
-  --li2p-banner-border: rgba(111, 163, 141, 0.24);
   --li2p-banner-text: #A7D7C5;
   --li2p-warn-bg: rgba(201, 165, 107, 0.08);
   --li2p-warn-border: rgba(201, 165, 107, 0.22);
@@ -321,12 +317,6 @@ body {
 }
 .li2p-kv-row {
   border-bottom: 1px solid var(--li2p-border);
-}
-.li2p-banner-success {
-  background: var(--li2p-banner-bg) !important;
-  border: 1px solid var(--li2p-banner-border);
-  color: var(--li2p-banner-text) !important;
-  border-radius: 6px;
 }
 .li2p-banner-warning {
   background: var(--li2p-warning-bg) !important;

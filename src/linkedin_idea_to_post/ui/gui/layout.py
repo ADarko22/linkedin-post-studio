@@ -257,18 +257,6 @@ def modal_header(
     )
 
 
-def status_banner() -> tuple[ui.row, ui.label]:
-    banner = ui.row().classes(LayoutClass.BANNER_SUCCESS)
-    banner.set_visibility(False)
-    with banner:
-        label = primitives.text("", tone="body")
-        primitives.icon_button(
-            "close",
-            on_click=lambda: banner.set_visibility(False),
-        )
-    return banner, label
-
-
 def warning_banner(
     message: str,
     *,

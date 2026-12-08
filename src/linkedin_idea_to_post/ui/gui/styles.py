@@ -82,9 +82,6 @@ class LayoutClass:
         "studio": "li2p-surface li2p-studio-modal w-full max-w-5xl h-[82vh]",
     }
 
-    BANNER_SUCCESS = (
-        "li2p-banner-success w-full items-center justify-between px-3 py-1.5"
-    )
     BANNER_WARNING = (
         "li2p-banner-warning w-full shrink-0 items-center no-wrap gap-2 px-3 py-2"
     )
@@ -99,6 +96,8 @@ class LayoutClass:
     CONFIG_GRID_3 = "w-full grid grid-cols-1 sm:grid-cols-3 gap-3"
     WARNING_EXPANSION = "li2p-warn-box w-full"
     SEARCH_PANEL = "li2p-subtle-box w-full p-2 gap-1"
+    INFO_CALLOUT = "li2p-subtle-box w-full p-3 gap-1.5"
+    LINK = "li2p-link"
     SEARCH_BOX = "w-full max-h-52 overflow-y-auto gap-1 pr-1"
 
     KV_TITLE = "text-[11px] font-semibold uppercase tracking-wider text-primary mb-0.5"

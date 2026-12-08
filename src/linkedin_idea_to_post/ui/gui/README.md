@@ -59,7 +59,7 @@ modules so view and component modules avoid inline styling and stay unit-testabl
   `cluster_grid`, `cluster_card`).
 * `layout.py` — Structural containers, shells, and reusable chrome (`app_shell` with fixed `100vh` viewport,
   `TabNavigator`, and light/dark theme toggle, `TabSpec`, `page_container`, `split_workspace`, `panel_card`,
-  `titled_card_panel`, `key_value_card`, `modal_dialog`, `modal_header` / `ModalHeader`, `status_banner`,
+  `titled_card_panel`, `key_value_card`, `modal_dialog`, `modal_header` / `ModalHeader`, `warning_banner`,
   `warning_expansion`, `search_results_panel`, `filter_menu`, `pagination_bar` / `PaginationBar`,
   `run_with_disabled`, `on_client_delete`).
 * Reusable feature widgets:
@@ -68,6 +68,8 @@ modules so view and component modules avoid inline styling and stay unit-testabl
     * `post_cards.py` — `post_pill`, `post_summary_card`, `context_post_card`, `set_card_muted`, `expandable_post_card`,
       `search_result_card`, `topic_cluster_card`, and `render_post_list`.
     * `post_modals.py` — `PostReaderModal` and `ManagedPostModal` (using `layout.modal_header` and `editor_toolbar`).
+    * `import_modal.py` — `ImportPostsModal` (LinkedIn data export guidance + two-step `Shares.csv` upload, preview,
+      and commit modal launched from the **Posts** tab).
     * `post_filters.py` & `hashtag_dropdown.py` — `PostFilterMenuButton`, `PostTableHeader`, and
       `HashtagDropdownFilter`.
     * `editor_toolbar.py` — `formatting_toolbar` (Unicode Bold/Italic selection toggles and copy action).
@@ -90,18 +92,17 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   (with their saved context restored on selection; configured via `[drafting].draft_history_limit`, default `5`).
   Drafting limits and API key status reactively update when settings are saved without clearing unsaved drafts.
 * **Posts**: Reactive search, right-aligned `HashtagDropdownFilter` (debounced prefix DB search, paginated loading,
-  `OR`/`AND` match toggle, and in-menu deselect-all icon), column sorting (`Words`, `Created Date`) and filtering
-  (`Origin`, `Status`, `Created Date`) via `PostTableHeader`, concise single-line post rows with word count metadata
-  inside a fixed-height scrollable panel, bottom icon pagination, post inspection/editing/deleting/copying (with
-  clickable links and Unicode Bold/Italic toolbar) via `ManagedPostModal`, and reactive reload when storage settings
-  (DB path or page size) change.
+  `OR`/`AND` match toggle, and in-menu deselect-all icon), toolbar **Import** button launching `ImportPostsModal`
+  (with a direct link to LinkedIn's data export page for `Shares.csv`, two-step preview/selection, and automatic list
+  refresh on commit), column sorting (`Words`, `Created Date`) and filtering (`Origin`, `Status`, `Created Date`) via
+  `PostTableHeader`, concise single-line post rows with word count metadata inside a fixed-height scrollable panel,
+  bottom icon pagination, post inspection/editing/deleting/copying (with clickable links and Unicode Bold/Italic
+  toolbar) via `ManagedPostModal`, and reactive reload when storage settings (DB path or page size) change.
 * **Insights**: Full-viewport, icon-driven topic cluster space with a cluster mode selector (currently **Hashtags**,
   with **Semantic** planned), popup `PostFilterMenuButton` (`Origin`, `Status`, `Date From/To`) that dynamically updates
   cluster counts and post lists, and sort direction toggle. Displays paginated circular `topic_cluster_card` bubbles;
   clicking a cluster opens its paginated posts modal where each post opens `ManagedPostModal`. Reactively reloads
   clusters and open cluster modals when storage settings (DB path or page size) change.
-* **Import**: 2-column workspace for importing historical posts from CSV files into the local archive and viewing import
-  summaries/warnings.
 * **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` status pill, secret masking
   toggle, LLM model presets for Google Gemini, OpenAI (ChatGPT), and Anthropic (Claude) plus custom `<provider>/<model>`
   entry, collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with dimension-change

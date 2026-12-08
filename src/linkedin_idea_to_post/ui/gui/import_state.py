@@ -7,6 +7,8 @@ from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
     CsvImporterPrepareResult,
 )
 
+LINKEDIN_DATA_EXPORT_URL = "https://www.linkedin.com/mypreferences/d/download-my-data"
+
 
 @dataclass
 class ImportState:

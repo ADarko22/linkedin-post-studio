@@ -17,6 +17,7 @@ from linkedin_idea_to_post.ui.gui import (
     primitives,
 )
 from linkedin_idea_to_post.ui.gui.helpers import TaskTracker, run_blocking
+from linkedin_idea_to_post.ui.gui.import_modal import ImportPostsModal
 from linkedin_idea_to_post.ui.gui.posts_state import (
     MAX_PAGE_SIZE,
     MIN_PAGE_SIZE,
@@ -58,6 +59,16 @@ def build_posts_tab(ctx: AppContext) -> None:
         )
 
     post_modal = post_modals.ManagedPostModal(ctx, on_mutated=load_page)
+
+    async def on_posts_imported() -> None:
+        state.reset_page()
+        hashtag_menu.sync_config(
+            ctx.config.storage.post_get_all_page_size,
+            reset=True,
+        )
+        await load_page()
+
+    import_modal = ImportPostsModal(ctx, on_imported=on_posts_imported)
 
     async def on_filter_or_search() -> None:
         state.reset_page()
@@ -112,6 +123,15 @@ def build_posts_tab(ctx: AppContext) -> None:
                 on_mode_change=handle_mode_change,
                 on_clear_hashtags=handle_clear_hashtags,
                 page_size=ctx.config.storage.post_get_all_page_size,
+            )
+
+            primitives.button(
+                "Import",
+                icon="upload_file",
+                variant="outline",
+                hover_label=True,
+                tooltip="Import posts from LinkedIn Shares.csv",
+                on_click=import_modal.open,
             )
 
         post_filters.PostTableHeader(
@@ -172,6 +192,7 @@ def build_posts_tab(ctx: AppContext) -> None:
         if db_changed:
             hashtag_menu.sync_summary(state.hashtags)
             post_modal.close()
+            import_modal.close()
         if page_size_input.value != state.limit:
             _sync_page_size_input(state.limit)
         tasks.schedule(load_page())

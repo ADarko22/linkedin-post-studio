@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import ast
 from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlparse
 from uuid import UUID
 
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.ui.gui.import_state import ImportState
+from linkedin_idea_to_post.ui.gui import import_state
+from linkedin_idea_to_post.ui.gui.import_state import (
+    LINKEDIN_DATA_EXPORT_URL,
+    ImportState,
+)
 from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
     CsvImporterPrepareResult,
 )
@@ -64,3 +71,21 @@ def test_import_state_selection_upload_buffer_and_reset() -> None:
     assert state.selected_posts() == []
     assert state.uploaded_filename is None
     assert state.uploaded_csv_text is None
+
+
+def test_linkedin_data_export_url_and_no_nicegui_imports() -> None:
+    parsed = urlparse(LINKEDIN_DATA_EXPORT_URL)
+    assert parsed.scheme == "https"
+    assert parsed.netloc == "www.linkedin.com"
+    assert "download-my-data" in parsed.path
+
+    assert import_state.__file__ is not None
+    tree = ast.parse(Path(import_state.__file__).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith("nicegui")
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            assert not node.module.startswith("nicegui")
+            for alias in node.names:
+                assert not f"{node.module}.{alias.name}".startswith("nicegui")
