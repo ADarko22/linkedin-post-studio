@@ -107,12 +107,11 @@ Set `[writer_llm].model` using CrewAI's `<provider>/<model>` format and provide 
 **Config** (stored in `APP_DIR / "secrets.toml"`) or via `WRITER_LLM__API_KEY`:
 
 - **Google Gemini**: e.g. `gemini/gemini-3.5-flash-lite` (default), `gemini/gemini-3.8-flash`,
-  `gemini/gemini-4-hydrogen`, `gemini/gemini-4-neon`, `gemini/gemini-4-carbon`, `gemini/gemini-4-argon` (`temperature`
-  `0.0–2.0`)
-- **OpenAI (ChatGPT)**: e.g. `openai/gpt-6.1-sol`, `openai/gpt-6.1-terra`, `openai/gpt-6-luna`, `openai/gpt-6-astra`,
-  `openai/gpt-5.4`, `openai/gpt-5-mini` (`temperature` `0.0–2.0`)
-- **Anthropic (Claude)**: e.g. `anthropic/claude-fable-5-2`, `anthropic/claude-mythos-5-2`, `anthropic/claude-sonnet-5-5`,
-  `anthropic/claude-opus-5-5`, `anthropic/claude-haiku-5-5`, `anthropic/claude-sonnet-4-6` (`temperature` `0.0–1.0`)
+  `gemini/gemini-4-hydrogen`, `gemini/gemini-4-neon`, `gemini/gemini-4-carbon` (`temperature` `0.0–2.0`)
+- **OpenAI (ChatGPT)**: e.g. `openai/gpt-6.2-sol`, `openai/gpt-6.2-astra`, `openai/gpt-6.1-terra`, `openai/gpt-6-luna`,
+  `openai/gpt-5.4`, `openai/gpt-5.4-mini` (`temperature` `0.0–2.0`)
+- **Anthropic (Claude)**: e.g. `anthropic/claude-sonnet-5-5`, `anthropic/claude-opus-5-5`, `anthropic/claude-haiku-5-5`,
+  `anthropic/claude-fable-5-2`, `anthropic/claude-sonnet-4-6`, `anthropic/claude-opus-4-6` (`temperature` `0.0–1.0`)
 
 ## Development Commands
 

@@ -61,7 +61,6 @@ LLM_PROVIDER_SPECS: tuple[LlmProviderSpec, ...] = (
             "gemini-4-hydrogen",
             "gemini-4-neon",
             "gemini-4-carbon",
-            "gemini-4-argon",
         ),
     ),
     LlmProviderSpec(
@@ -72,12 +71,12 @@ LLM_PROVIDER_SPECS: tuple[LlmProviderSpec, ...] = (
         bare_prefixes=("gpt-", "o1", "o3", "o4"),
         max_temperature=2.0,
         models=(
-            "gpt-6.1-sol",
+            "gpt-6.2-sol",
+            "gpt-6.2-astra",
             "gpt-6.1-terra",
             "gpt-6-luna",
-            "gpt-6-astra",
             "gpt-5.4",
-            "gpt-5-mini",
+            "gpt-5.4-mini",
         ),
     ),
     LlmProviderSpec(
@@ -88,12 +87,12 @@ LLM_PROVIDER_SPECS: tuple[LlmProviderSpec, ...] = (
         bare_prefixes=("claude-",),
         max_temperature=1.0,
         models=(
-            "claude-fable-5-2",
-            "claude-mythos-5-2",
             "claude-sonnet-5-5",
             "claude-opus-5-5",
             "claude-haiku-5-5",
+            "claude-fable-5-2",
             "claude-sonnet-4-6",
+            "claude-opus-4-6",
         ),
     ),
 )

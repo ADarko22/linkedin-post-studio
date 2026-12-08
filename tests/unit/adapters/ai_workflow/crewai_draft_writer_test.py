@@ -21,9 +21,9 @@ def test_format_llm_error_openai_401_redacts_key_fragment_and_json() -> None:
         "sk-proj-****9xYz. You can find your API key at https://platform.openai.com', "
         "'type': 'invalid_request_error', 'code': 'invalid_api_key'}}"
     )
-    msg = format_llm_error(exc, model="openai/gpt-6.1-sol")
+    msg = format_llm_error(exc, model="openai/gpt-6.2-sol")
     assert (
-        msg == "Invalid API key for OpenAI (openai/gpt-6.1-sol). "
+        msg == "Invalid API key for OpenAI (openai/gpt-6.2-sol). "
         "Check your API key in your configuration and make sure it matches the selected provider."
     )
     assert "sk-proj" not in msg
@@ -193,7 +193,7 @@ def test_crewai_draft_writer_logs_raw_exception_and_raises_friendly_error(
             raise RuntimeError("401 invalid_api_key sk-secret-fragment")
 
     monkeypatch.setattr(mod, "WriterCrew", _FailingCrew)
-    writer = CrewaiDraftWriter(SimpleNamespace(model="openai/gpt-6.1-sol"))
+    writer = CrewaiDraftWriter(SimpleNamespace(model="openai/gpt-6.2-sol"))
 
     with (
         caplog.at_level(logging.WARNING, logger=mod.__name__),
@@ -201,10 +201,10 @@ def test_crewai_draft_writer_logs_raw_exception_and_raises_friendly_error(
     ):
         writer.write(DraftRequest(idea="Test idea"))
 
-    assert "Invalid API key for OpenAI (openai/gpt-6.1-sol)" in str(exc_info.value)
+    assert "Invalid API key for OpenAI (openai/gpt-6.2-sol)" in str(exc_info.value)
     assert "sk-secret-fragment" not in str(exc_info.value)
     assert any(
-        "Draft generation failed for model openai/gpt-6.1-sol" in rec.getMessage()
+        "Draft generation failed for model openai/gpt-6.2-sol" in rec.getMessage()
         and rec.exc_info is not None
         for rec in caplog.records
     )
@@ -235,7 +235,7 @@ def test_format_llm_error_without_model_and_exception_chain() -> None:
     cause_timeout = RuntimeError("crew wrapper")
     cause_timeout.__cause__ = TimeoutError("socket read timed out")
     assert (
-        format_llm_error(cause_timeout, model="openai/gpt-6.1-sol")
+        format_llm_error(cause_timeout, model="openai/gpt-6.2-sol")
         == "OpenAI is temporarily unavailable or timed out. "
         "Please try again in a moment."
     )

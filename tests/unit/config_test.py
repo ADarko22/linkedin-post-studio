@@ -279,3 +279,38 @@ def test_resolve_llm_provider_handles_aliases_bare_prefixes_and_custom() -> None
     assert resolve_llm_provider("ollama/claude-3") is None
     assert resolve_llm_provider("custom-model") is None
     assert resolve_llm_provider("   ") is None
+
+
+def test_llm_provider_specs_are_valid_and_include_default_model() -> None:
+    seen_ids: set[str] = set()
+    seen_aliases: set[str] = set()
+    seen_models: set[str] = set()
+
+    for spec in config.LLM_PROVIDER_SPECS:
+        assert spec.id and spec.id not in seen_ids
+        seen_ids.add(spec.id)
+        assert spec.id in spec.aliases
+        assert 0.0 < spec.max_temperature <= 2.0
+        for alias in spec.aliases:
+            assert alias == alias.strip().lower()
+            assert alias not in seen_aliases
+            seen_aliases.add(alias)
+
+        assert spec.models
+        assert len(spec.models) == len(set(spec.models))
+        for model_id in spec.models:
+            assert model_id == model_id.strip()
+            assert model_id and "/" not in model_id
+            assert model_id not in seen_models
+            seen_models.add(model_id)
+            assert config.resolve_llm_provider(model_id) is spec
+            for alias in spec.aliases:
+                assert config.resolve_llm_provider(f"{alias}/{model_id}") is spec
+
+    default_model = LlmSettings().model
+    default_spec = config.resolve_llm_provider(default_model)
+    assert default_spec is not None
+    assert "/" in default_model
+    default_prefix, default_name = default_model.split("/", 1)
+    assert default_prefix == default_spec.id
+    assert default_name == default_spec.models[0]

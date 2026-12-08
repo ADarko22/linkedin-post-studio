@@ -48,7 +48,7 @@ def test_build_llm_online_without_api_key_raises_configuration_error():
         ("gemini/gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite"),
         ("google/gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite"),
         ("gemini-3.5-flash-lite", "gemini", "gemini-3.5-flash-lite"),
-        ("openai/gpt-6.1-sol", "openai", "gpt-6.1-sol"),
+        ("openai/gpt-6.2-sol", "openai", "gpt-6.2-sol"),
         ("anthropic/claude-fable-5-2", "anthropic", "claude-fable-5-2"),
     ],
 )

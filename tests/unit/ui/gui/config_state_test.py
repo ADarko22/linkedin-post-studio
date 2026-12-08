@@ -306,7 +306,7 @@ def test_validate_and_build_valid_and_invalid_field_error_mapping(
 
 
 def test_split_join_and_provider_model_catalog() -> None:
-    assert split_llm_model("openai/gpt-6.1-sol") == ("openai", "gpt-6.1-sol")
+    assert split_llm_model("openai/gpt-6.2-sol") == ("openai", "gpt-6.2-sol")
     assert split_llm_model("claude/claude-sonnet-5-5") == (
         "anthropic",
         "claude-sonnet-5-5",
@@ -319,7 +319,7 @@ def test_split_join_and_provider_model_catalog() -> None:
     assert split_llm_model("   ") == ("custom", "")
     assert split_llm_model(None) == ("custom", "")
 
-    assert join_llm_model("openai", "gpt-6.1-sol") == "openai/gpt-6.1-sol"
+    assert join_llm_model("openai", "gpt-6.2-sol") == "openai/gpt-6.2-sol"
     assert join_llm_model("openai", "openai/gpt-4o") == "openai/gpt-4o"
     assert join_llm_model("gemini", "anthropic/claude-opus-5-5") == (
         "anthropic/claude-opus-5-5"
@@ -335,7 +335,7 @@ def test_split_join_and_provider_model_catalog() -> None:
     assert join_llm_model("custom", "/") == ""
 
     assert llm_models_for_provider("gemini") == list(LLM_MODELS_BY_PROVIDER["gemini"])
-    assert llm_models_for_provider("openai", "gpt-6.1-sol") == list(
+    assert llm_models_for_provider("openai", "gpt-6.2-sol") == list(
         LLM_MODELS_BY_PROVIDER["openai"]
     )
     with_custom = llm_models_for_provider("openai", "gpt-4o")
@@ -355,7 +355,7 @@ def test_provider_changed_reminder_and_env_locks(tmp_path: Path) -> None:
     assert state.provider_changed(cfg) is False
 
     # Switching provider triggers reminder until a new API key is entered or cleared.
-    state.set_field("writer_llm.model", "openai/gpt-6.1-sol")
+    state.set_field("writer_llm.model", "openai/gpt-6.2-sol")
     assert state.provider_changed(cfg) is True
     state.set_clear_api_key(True)
     assert state.provider_changed(cfg) is False
@@ -370,7 +370,7 @@ def test_provider_changed_reminder_and_env_locks(tmp_path: Path) -> None:
     bare_cfg = _make_config(tmp_path, model="gpt-4o-mini")
     bare_state = ConfigState(resolved_path=tmp_path / "config.toml")
     bare_state.enter_edit(bare_cfg)
-    bare_state.set_field("writer_llm.model", "openai/gpt-6.1-sol")
+    bare_state.set_field("writer_llm.model", "openai/gpt-6.2-sol")
     assert bare_state.provider_changed(bare_cfg) is False
     bare_state.set_field("writer_llm.model", "claude-3-5-sonnet")
     assert bare_state.provider_changed(bare_cfg) is True
@@ -390,7 +390,7 @@ def test_provider_changed_reminder_and_env_locks(tmp_path: Path) -> None:
     )
     no_key_state = ConfigState(resolved_path=tmp_path / "config.toml")
     no_key_state.enter_edit(no_key_cfg)
-    no_key_state.set_field("writer_llm.model", "openai/gpt-6.1-sol")
+    no_key_state.set_field("writer_llm.model", "openai/gpt-6.2-sol")
     assert no_key_state.provider_changed(no_key_cfg) is False
 
     # Custom-to-custom provider switch compares normalized raw provider prefixes.
