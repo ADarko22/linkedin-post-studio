@@ -38,8 +38,21 @@ def test_build_llm_online_without_settings_raises_configuration_error():
 
 def test_build_llm_online_without_api_key_raises_configuration_error():
     default_llm_settings = LlmSettings()
-    with pytest.raises(ConfigurationError, match="LLM API key is missing."):
+    with pytest.raises(ConfigurationError, match="LLM API key is missing.") as exc_info:
         build_llm(llm_settings=default_llm_settings, offline=False)
+    assert exc_info.value.hint is not None
+    assert "WRITER_LLM__API_KEY" in exc_info.value.hint
+
+    with pytest.raises(
+        ConfigurationError, match="LLM API key is missing."
+    ) as custom_exc_info:
+        build_llm(
+            llm_settings=default_llm_settings,
+            offline=False,
+            env_var_hint="RESEARCHER_LLM__API_KEY",
+        )
+    assert custom_exc_info.value.hint is not None
+    assert "RESEARCHER_LLM__API_KEY" in custom_exc_info.value.hint
 
 
 @pytest.mark.parametrize(

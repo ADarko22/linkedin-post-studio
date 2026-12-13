@@ -26,6 +26,8 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from linkedin_idea_to_post.domain.trends import TrendSource
+
 APP_NAME = "linkedin-idea-to-post"
 APP_DIR = user_data_path(APP_NAME, appauthor=False)
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
@@ -306,6 +308,24 @@ class DraftingSettings(BaseModel):
     draft_history_limit: int = Field(default=5, ge=1, le=10)
 
 
+DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
+    TrendSource(name="Martin Fowler", target="martinfowler.com"),
+    TrendSource(name="TechCrunch", target="techcrunch.com"),
+    TrendSource(name="Hacker News", target="news.ycombinator.com"),
+    TrendSource(name="arXiv", target="arxiv.org"),
+)
+
+
+def default_trend_sources() -> list[TrendSource]:
+    return [source.model_copy() for source in DEFAULT_TREND_SOURCES]
+
+
+class TrendsSettings(BaseModel):
+    max_results: int = Field(default=5, ge=1, le=10)
+    recency_days: int = Field(default=30, ge=1, le=365)
+    sources: list[TrendSource] = Field(default_factory=default_trend_sources)
+
+
 class LlmSettings(BaseModel):
     api_key: SecretStr = Field(default_factory=lambda: SecretStr(""))
     model: str = Field(default="gemini/gemini-3.5-flash-lite")
@@ -343,17 +363,27 @@ class LlmSettings(BaseModel):
         return bool(self.api_key.get_secret_value().strip())
 
 
+class ResearcherLlmSettings(LlmSettings):
+    temperature: float = Field(default=0.2, ge=0.0, le=2.0)
+
+
 class AppConfig(BaseSettings):
     storage: PersistenceSettings = Field(default_factory=PersistenceSettings)
     drafting: DraftingSettings = Field(default_factory=DraftingSettings)
     embedding: EmbeddingSettings = Field(default_factory=EmbeddingSettings)
     writer_llm: LlmSettings = Field(default_factory=LlmSettings)
+    researcher_llm: ResearcherLlmSettings = Field(default_factory=ResearcherLlmSettings)
+    trends: TrendsSettings = Field(default_factory=TrendsSettings)
 
     model_config = SettingsConfigDict(env_nested_delimiter="__")
 
     @property
     def has_api_key(self) -> bool:
         return self.writer_llm.has_api_key
+
+    @property
+    def has_researcher_api_key(self) -> bool:
+        return self.researcher_llm.has_api_key
 
     @classmethod
     def settings_customise_sources(

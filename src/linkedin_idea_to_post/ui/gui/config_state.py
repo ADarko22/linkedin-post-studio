@@ -34,12 +34,15 @@ logger = logging.getLogger(__name__)
 
 _SECRET_HINTS = ("key", "secret", "token", "password")
 _API_KEY_FIELD = "writer_llm.api_key"
+_RESEARCHER_API_KEY_FIELD = "researcher_llm.api_key"
 _LLM_MODEL_FIELD = "writer_llm.model"
 _EMBEDDING_MODEL_FIELD = "embedding.model_name"
 _EMBEDDING_LOCAL_PATH_FIELD = "embedding.local_model_path"
-# Excluded from the generic form buffer: api_key uses 3-state secret controls and
-# local_model_path is read-only in the GUI (derived automatically on model switch).
-_NON_FORM_FIELDS = frozenset({_API_KEY_FIELD, _EMBEDDING_LOCAL_PATH_FIELD})
+# Excluded from the generic form buffer: api_key fields use 3-state secret controls
+# (or are managed outside the GUI) and local_model_path is read-only in the GUI.
+_NON_FORM_FIELDS = frozenset(
+    {_API_KEY_FIELD, _RESEARCHER_API_KEY_FIELD, _EMBEDDING_LOCAL_PATH_FIELD}
+)
 
 LLM_PROVIDERS: dict[str, str] = {spec.id: spec.label for spec in LLM_PROVIDER_SPECS}
 

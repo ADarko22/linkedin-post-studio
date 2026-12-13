@@ -13,7 +13,12 @@ from linkedin_idea_to_post.config import (
 )
 
 
-def build_llm(llm_settings: LlmSettings | None, offline: bool = False) -> BaseLLM:
+def build_llm(
+    llm_settings: LlmSettings | None,
+    offline: bool = False,
+    *,
+    env_var_hint: str = "WRITER_LLM__API_KEY",
+) -> BaseLLM:
     if offline:
         return PromptEchoLLM()
 
@@ -27,7 +32,7 @@ def build_llm(llm_settings: LlmSettings | None, offline: bool = False) -> BaseLL
     if not api_key:
         raise ConfigurationError(
             "LLM API key is missing.",
-            hint="Configure your API key in your configuration or set WRITER_LLM__API_KEY.",
+            hint=f"Configure your API key in your configuration or set {env_var_hint}.",
         )
 
     provider = resolve_llm_provider(llm_settings.model)

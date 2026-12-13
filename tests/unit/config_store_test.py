@@ -15,6 +15,7 @@ from linkedin_idea_to_post.config import (
     EmbeddingSettings,
     LlmSettings,
     PersistenceSettings,
+    ResearcherLlmSettings,
     resolve_secrets_path,
 )
 from linkedin_idea_to_post.config_store import save_config
@@ -25,6 +26,13 @@ _CONFIG_ENV_VARS = frozenset(
         "WRITER_LLM__MODEL",
         "WRITER_LLM__TEMPERATURE",
         "WRITER_LLM__MAX_TOKENS",
+        "RESEARCHER_LLM__API_KEY",
+        "RESEARCHER_LLM__MODEL",
+        "RESEARCHER_LLM__TEMPERATURE",
+        "RESEARCHER_LLM__MAX_TOKENS",
+        "TRENDS__MAX_RESULTS",
+        "TRENDS__RECENCY_DAYS",
+        "TRENDS__SOURCES",
         "STORAGE__DB_PATH",
         "STORAGE__POST_GET_ALL_PAGE_SIZE",
         "DRAFTING__VOICE_EXAMPLES_COUNT",
@@ -237,3 +245,61 @@ def test_save_config_validates_inputs_before_writing(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="must be distinct files"):
         save_config(cfg, same_path, tmp_path / "." / "same.toml", api_key_action="keep")
     assert not same_path.exists()
+
+
+def test_save_config_manages_researcher_api_key_independently_and_excludes_both_from_config(
+    tmp_path: Path,
+) -> None:
+    config_path = tmp_path / "config.toml"
+    secrets_path = tmp_path / "secrets.toml"
+    cfg = AppConfig(
+        writer_llm=LlmSettings(api_key=SecretStr("sk-writer-in-memory")),
+        researcher_llm=ResearcherLlmSettings(
+            api_key=SecretStr("sk-researcher-in-memory")
+        ),
+    )
+
+    save_config(
+        cfg,
+        config_path,
+        secrets_path,
+        api_key_action="set",
+        new_api_key="sk-writer-persisted",
+        researcher_api_key_action="set",
+        new_researcher_api_key="sk-researcher-persisted",
+    )
+
+    raw_config = config_path.read_text(encoding="utf-8")
+    for secret in (
+        "sk-writer-in-memory",
+        "sk-researcher-in-memory",
+        "sk-writer-persisted",
+        "sk-researcher-persisted",
+    ):
+        assert secret not in raw_config
+
+    parsed_config = tomllib.loads(raw_config)
+    assert "api_key" not in parsed_config.get("writer_llm", {})
+    assert "api_key" not in parsed_config.get("researcher_llm", {})
+
+    assert secrets_path.is_file()
+    assert stat.S_IMODE(secrets_path.stat().st_mode) == 0o600
+    parsed_secrets = tomllib.loads(secrets_path.read_text(encoding="utf-8"))
+    assert parsed_secrets["writer_llm"]["api_key"] == "sk-writer-persisted"
+    assert parsed_secrets["researcher_llm"]["api_key"] == "sk-researcher-persisted"
+
+    save_config(
+        cfg,
+        config_path,
+        secrets_path,
+        api_key_action="keep",
+        researcher_api_key_action="clear",
+    )
+
+    assert secrets_path.is_file()
+    assert stat.S_IMODE(secrets_path.stat().st_mode) == 0o600
+    raw_after_clear = secrets_path.read_text(encoding="utf-8")
+    assert "sk-researcher-persisted" not in raw_after_clear
+    parsed_after_clear = tomllib.loads(raw_after_clear)
+    assert parsed_after_clear["writer_llm"]["api_key"] == "sk-writer-persisted"
+    assert not parsed_after_clear.get("researcher_llm", {}).get("api_key", "")

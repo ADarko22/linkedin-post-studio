@@ -53,29 +53,46 @@ def _load_toml_or_empty(path: Path) -> dict[str, Any]:
         return tomllib.load(fh)
 
 
-def _set_api_key_secret(secrets_path: Path, api_key: str) -> None:
-    data = _load_toml_or_empty(secrets_path)
-    writer_llm = data.get("writer_llm")
-    if not isinstance(writer_llm, dict):
-        writer_llm = {}
-        data["writer_llm"] = writer_llm
-    writer_llm["api_key"] = api_key
-    _atomic_write_toml(secrets_path, data, mode=0o600)
+def _validate_api_key_action(
+    action: ApiKeyAction,
+    new_key: str | None,
+    *,
+    action_param: str,
+    key_param: str,
+) -> str:
+    if action not in _VALID_API_KEY_ACTIONS:
+        raise ValueError(f"Unsupported {action_param}: {action!r}")
+
+    cleaned_key = (new_key or "").strip()
+    if action == "set" and not cleaned_key:
+        raise ValueError(
+            f"{key_param} must be non-empty when {action_param}='set'; "
+            f"use {action_param}='clear' to remove the stored key."
+        )
+    return cleaned_key
 
 
-def _clear_api_key_secret(secrets_path: Path) -> None:
-    if not secrets_path.is_file():
+def _apply_secret_action(
+    data: dict[str, Any],
+    section: str,
+    action: ApiKeyAction,
+    cleaned_key: str,
+) -> None:
+    if action == "keep":
         return
-    data = _load_toml_or_empty(secrets_path)
-    writer_llm = data.get("writer_llm")
-    if isinstance(writer_llm, dict):
-        writer_llm.pop("api_key", None)
-        if not writer_llm:
-            data.pop("writer_llm", None)
-    if not data:
-        secrets_path.unlink(missing_ok=True)
+    if action == "set":
+        section_data = data.get(section)
+        if not isinstance(section_data, dict):
+            section_data = {}
+            data[section] = section_data
+        section_data["api_key"] = cleaned_key
         return
-    _atomic_write_toml(secrets_path, data, mode=0o600)
+
+    section_data = data.get(section)
+    if isinstance(section_data, dict):
+        section_data.pop("api_key", None)
+        if not section_data:
+            data.pop(section, None)
 
 
 def save_config(
@@ -85,30 +102,44 @@ def save_config(
     *,
     api_key_action: ApiKeyAction = "keep",
     new_api_key: str | None = None,
+    researcher_api_key_action: ApiKeyAction = "keep",
+    new_researcher_api_key: str | None = None,
 ) -> None:
-    """Persist non-secret settings to ``config_path`` and manage API key in ``secrets_path``."""
-    if api_key_action not in _VALID_API_KEY_ACTIONS:
-        raise ValueError(f"Unsupported api_key_action: {api_key_action!r}")
-
-    cleaned_key = (new_api_key or "").strip()
-    if api_key_action == "set" and not cleaned_key:
-        raise ValueError(
-            "new_api_key must be non-empty when api_key_action='set'; "
-            "use api_key_action='clear' to remove the stored key."
-        )
+    """Persist non-secret settings to ``config_path`` and manage API keys in ``secrets_path``."""
+    cleaned_writer_key = _validate_api_key_action(
+        api_key_action,
+        new_api_key,
+        action_param="api_key_action",
+        key_param="new_api_key",
+    )
+    cleaned_researcher_key = _validate_api_key_action(
+        researcher_api_key_action,
+        new_researcher_api_key,
+        action_param="researcher_api_key_action",
+        key_param="new_researcher_api_key",
+    )
 
     if config_path.resolve() == secrets_path.resolve():
         raise ValueError("config_path and secrets_path must be distinct files.")
 
     config_payload: dict[str, Any] = config.model_dump(
         mode="json",
-        exclude={"writer_llm": {"api_key"}},
+        exclude={"writer_llm": {"api_key"}, "researcher_llm": {"api_key"}},
     )
     _atomic_write_toml(config_path, config_payload)
 
-    if api_key_action == "keep":
+    actions = (api_key_action, researcher_api_key_action)
+    if all(action == "keep" for action in actions):
         return
-    if api_key_action == "set":
-        _set_api_key_secret(secrets_path, cleaned_key)
+    if not secrets_path.is_file() and "set" not in actions:
         return
-    _clear_api_key_secret(secrets_path)
+
+    data = _load_toml_or_empty(secrets_path)
+    _apply_secret_action(data, "writer_llm", api_key_action, cleaned_writer_key)
+    _apply_secret_action(
+        data, "researcher_llm", researcher_api_key_action, cleaned_researcher_key
+    )
+    if not data:
+        secrets_path.unlink(missing_ok=True)
+        return
+    _atomic_write_toml(secrets_path, data, mode=0o600)

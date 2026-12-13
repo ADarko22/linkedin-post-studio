@@ -13,6 +13,7 @@ from linkedin_idea_to_post.config import (
     EmbeddingSettings,
     LlmSettings,
     PersistenceSettings,
+    ResearcherLlmSettings,
     default_local_model_path,
 )
 from linkedin_idea_to_post.ui.gui import config_state as config_state_mod
@@ -32,6 +33,7 @@ def _make_config(
     tmp_path: Path,
     *,
     api_key: str = "existing-key",
+    researcher_api_key: str = "",
     model: str = "gemini/gemini-3.5-flash-lite",
     embedding_model: str = "BAAI/bge-large-en-v1.5",
     local_model_path: Path | None = None,
@@ -60,6 +62,9 @@ def _make_config(
             model=model,
             temperature=0.5,
             max_tokens=4096,
+        ),
+        researcher_llm=ResearcherLlmSettings(
+            api_key=SecretStr(researcher_api_key),
         ),
     )
 
@@ -104,6 +109,7 @@ def test_enter_edit_and_cancel_edit_lifecycle_and_idempotency(tmp_path: Path) ->
     assert state.form_values["embedding.model_name"] == cfg.embedding.model_name
     assert "embedding.local_model_path" not in state.form_values
     assert "writer_llm.api_key" not in state.form_values
+    assert "researcher_llm.api_key" not in state.form_values
     assert state.api_key_input == ""
     assert state.clear_api_key is False
 
@@ -441,6 +447,7 @@ def test_apply_config_save_happy_path_persists_and_reloads(
     monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
     cfg = _make_config(
         tmp_path,
+        researcher_api_key="existing-researcher-key",
         local_model_path=default_local_model_path(
             "BAAI/bge-large-en-v1.5", base_dir=tmp_path
         ),
@@ -460,11 +467,20 @@ def test_apply_config_save_happy_path_persists_and_reloads(
     assert state.mode == "view"
     assert ctx.config.writer_llm.temperature == 0.9
     assert ctx.config.writer_llm.api_key.get_secret_value() == "new-secret-key"
+    assert (
+        ctx.config.researcher_llm.api_key.get_secret_value()
+        == "existing-researcher-key"
+    )
+    assert ctx.config.trends.sources == cfg.trends.sources
 
     saved_cfg = tomllib.loads(toml_path.read_text(encoding="utf-8"))
     saved_secrets = tomllib.loads(secrets_path.read_text(encoding="utf-8"))
     assert saved_cfg["writer_llm"]["temperature"] == 0.9
     assert "api_key" not in saved_cfg["writer_llm"]
+    assert "api_key" not in saved_cfg["researcher_llm"]
+    assert saved_cfg["trends"]["sources"] == [
+        source.model_dump() for source in cfg.trends.sources
+    ]
     assert saved_secrets["writer_llm"]["api_key"] == "new-secret-key"
 
 

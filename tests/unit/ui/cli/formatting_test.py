@@ -4,7 +4,12 @@ from pathlib import Path
 from pydantic import SecretStr
 from rich.console import Console
 
-from linkedin_idea_to_post.config import AppConfig, LlmSettings, PersistenceSettings
+from linkedin_idea_to_post.config import (
+    AppConfig,
+    LlmSettings,
+    PersistenceSettings,
+    ResearcherLlmSettings,
+)
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.ui.cli.formatting import (
     format_body_for_rich,
@@ -63,22 +68,30 @@ def test_render_hashtag_clusters_renders_table_and_empty_message() -> None:
 
 
 def test_render_config_masks_non_empty_api_key() -> None:
-    raw_secret = "sk-top-secret-12345"
-    cfg = AppConfig(writer_llm=LlmSettings(api_key=SecretStr(raw_secret)))
+    raw_writer_secret = "sk-top-secret-12345"
+    raw_researcher_secret = "sk-researcher-secret-67890"
+    cfg = AppConfig(
+        writer_llm=LlmSettings(api_key=SecretStr(raw_writer_secret)),
+        researcher_llm=ResearcherLlmSettings(api_key=SecretStr(raw_researcher_secret)),
+    )
     buf = StringIO()
     console = Console(file=buf, force_terminal=False, width=120)
 
     render_config(console, cfg)
 
     output = buf.getvalue()
-    assert raw_secret not in output
+    assert raw_writer_secret not in output
+    assert raw_researcher_secret not in output
     api_key_lines = [line for line in output.splitlines() if "api_key" in line]
-    assert len(api_key_lines) == 1
-    assert "*" in api_key_lines[0]
+    assert len(api_key_lines) == 2
+    assert all("*" in line for line in api_key_lines)
 
 
 def test_render_config_handles_empty_api_key_cleanly() -> None:
-    cfg = AppConfig(writer_llm=LlmSettings(api_key=SecretStr("")))
+    cfg = AppConfig(
+        writer_llm=LlmSettings(api_key=SecretStr("")),
+        researcher_llm=ResearcherLlmSettings(api_key=SecretStr("")),
+    )
     buf = StringIO()
     console = Console(file=buf, force_terminal=False, width=120)
 
@@ -86,10 +99,10 @@ def test_render_config_handles_empty_api_key_cleanly() -> None:
 
     output = buf.getvalue()
     assert "writer_llm" in output
+    assert "researcher_llm" in output
     api_key_lines = [line for line in output.splitlines() if "api_key" in line]
-    assert len(api_key_lines) == 1
-    assert "*" not in api_key_lines[0]
-    assert "—" in api_key_lines[0]
+    assert len(api_key_lines) == 2
+    assert all("*" not in line and "—" in line for line in api_key_lines)
 
 
 def test_render_config_preserves_brackets_in_values() -> None:

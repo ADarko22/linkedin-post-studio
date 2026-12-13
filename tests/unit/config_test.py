@@ -24,6 +24,13 @@ _CONFIG_ENV_VARS = frozenset(
         "WRITER_LLM__MODEL",
         "WRITER_LLM__TEMPERATURE",
         "WRITER_LLM__MAX_TOKENS",
+        "RESEARCHER_LLM__API_KEY",
+        "RESEARCHER_LLM__MODEL",
+        "RESEARCHER_LLM__TEMPERATURE",
+        "RESEARCHER_LLM__MAX_TOKENS",
+        "TRENDS__MAX_RESULTS",
+        "TRENDS__RECENCY_DAYS",
+        "TRENDS__SOURCES",
         "STORAGE__DB_PATH",
         "STORAGE__POST_GET_ALL_PAGE_SIZE",
         "DRAFTING__VOICE_EXAMPLES_COUNT",
@@ -188,6 +195,27 @@ def test_blank_env_vars_fall_back_with_parity_across_config_resolve_and_detect(
     assert resolve_config_path() == APP_DIR / "config.toml"
 
 
+def test_researcher_api_key_is_independent_of_writer_api_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    monkeypatch.setenv("WRITER_LLM__API_KEY", "sk-writer-only")
+    writer_only = AppConfig()
+    assert writer_only.has_api_key is True
+    assert writer_only.has_researcher_api_key is False
+    assert writer_only.researcher_llm.api_key.get_secret_value() == ""
+
+    monkeypatch.setenv("RESEARCHER_LLM__API_KEY", "sk-researcher-only")
+    both = AppConfig()
+    assert both.has_api_key is True
+    assert both.has_researcher_api_key is True
+    assert both.writer_llm.api_key.get_secret_value() == "sk-writer-only"
+    assert both.researcher_llm.api_key.get_secret_value() == "sk-researcher-only"
+    assert both.researcher_llm.temperature == 0.2
+
+
 def test_detect_env_overrides_case_insensitivity_and_noise_filtering() -> None:
     overrides = config.detect_env_overrides(
         {
@@ -195,6 +223,8 @@ def test_detect_env_overrides_case_insensitivity_and_noise_filtering() -> None:
             "drafting__voice_examples_count": "6",
             "EMBEDDING__DEVICE": "mps",
             "writer_llm__api_key": "sk-lower",
+            "RESEARCHER_LLM__API_KEY": "sk-researcher",
+            "TRENDS__MAX_RESULTS": "8",
             "LI2P_CONFIG": "/tmp/custom.toml",
             "UNRELATED_ENV": "ignored",
             "STORAGE__NON_EXISTENT_FIELD": "ignored",
@@ -207,6 +237,8 @@ def test_detect_env_overrides_case_insensitivity_and_noise_filtering() -> None:
         "drafting.voice_examples_count": "drafting__voice_examples_count",
         "embedding.device": "EMBEDDING__DEVICE",
         "writer_llm.api_key": "writer_llm__api_key",
+        "researcher_llm.api_key": "RESEARCHER_LLM__API_KEY",
+        "trends.max_results": "TRENDS__MAX_RESULTS",
         "config_path": "LI2P_CONFIG",
     }
 
