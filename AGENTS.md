@@ -26,6 +26,6 @@
 ## Workflow Rules
 
 - Before modifying more than 2 files, propose a brief plan and list affected modules.
-- Every bug fix or new behavior must include or update focused, meaningful unit tests under `tests/`.
+- Every bug fix or non-trivial new behavior must include or update focused, meaningful unit tests under `tests/` (do not add tests for pure data models, Pydantic field bounds, or thin pass-through wiring).
 - Run `pytest` and linter checks before concluding any implementation task.
 - Update or generate documentation (including any added/changed environment variables and config resolution rules) relevant to the architecture, operation, configuration and usage of the application.
