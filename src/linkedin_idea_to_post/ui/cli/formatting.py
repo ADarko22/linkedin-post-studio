@@ -12,6 +12,7 @@ from linkedin_idea_to_post.config import AppConfig
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.post_helpers import split_body_urls
+from linkedin_idea_to_post.domain.trends import TrendResearchResult, TrendSource
 
 
 def format_body_for_rich(body: str, *, base_style: str = "") -> Text:
@@ -50,6 +51,15 @@ def _build_errors_table(
 def _format_config_value(value: Any) -> str:
     if isinstance(value, SecretStr):
         return "********" if value.get_secret_value().strip() else "—"
+    if isinstance(value, list):
+        if not value:
+            return "—"
+        if all(isinstance(item, TrendSource) for item in value):
+            return ", ".join(
+                f"{item.name} ({item.target})"
+                + (" [disabled]" if not item.enabled else "")
+                for item in value
+            )
     return str(value)
 
 
@@ -63,15 +73,10 @@ def render_config(console: Console, config: AppConfig) -> None:
     table.add_column("Property", style="green")
     table.add_column("Value", style="yellow")
 
-    for section_name, section_model in vars(config).items():
-        if section_model is None:
-            continue
-        items: Any = (
-            section_model.model_dump().items()
-            if hasattr(section_model, "model_dump")
-            else vars(section_model).items()
-        )
-        for key, value in items:
+    for section_name in type(config).model_fields:
+        section_model = getattr(config, section_name)
+        for key in type(section_model).model_fields:
+            value = getattr(section_model, key)
             table.add_row(section_name, key, Text(_format_config_value(value)))
 
     console.print(table)
@@ -143,3 +148,37 @@ def render_hashtag_clusters(console: Console, clusters: list[TopicCluster]) -> N
         table.add_row(cluster.label, str(cluster.count))
 
     console.print(table)
+
+
+def render_trend_result(console: Console, result: TrendResearchResult) -> None:
+    for warning in result.warnings:
+        warning_line = Text("Warning: ", style="bold yellow")
+        warning_line.append(warning, style="yellow")
+        console.print(warning_line)
+
+    if not result.items:
+        console.print("[yellow]No trends found.[/yellow]")
+        return
+
+    for idx, item in enumerate(result.items, 1):
+        meta = item.source_name
+        if item.published_at:
+            meta = f"{meta} | {item.published_at}"
+
+        content = Text()
+        content.append(f"{item.title}\n", style="bold")
+        content.append(meta, style="dim")
+        if item.summary:
+            content.append("\n\n")
+            content.append_text(format_body_for_rich(item.summary))
+        if item.url:
+            content.append("\n\n")
+            content.append_text(format_body_for_rich(item.url))
+
+        console.print(
+            Panel(
+                content,
+                title=f"Trend {idx} of {len(result.items)}",
+                border_style="cyan",
+            )
+        )

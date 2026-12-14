@@ -9,14 +9,21 @@ from linkedin_idea_to_post.config import (
     LlmSettings,
     PersistenceSettings,
     ResearcherLlmSettings,
+    TrendsSettings,
 )
 from linkedin_idea_to_post.domain.insights import TopicCluster
+from linkedin_idea_to_post.domain.trends import (
+    TrendItem,
+    TrendResearchResult,
+    TrendSource,
+)
 from linkedin_idea_to_post.ui.cli.formatting import (
     format_body_for_rich,
     render_config,
     render_dry_run_draft,
     render_hashtag_clusters,
     render_post_panel,
+    render_trend_result,
 )
 
 
@@ -115,3 +122,70 @@ def test_render_config_preserves_brackets_in_values() -> None:
 
     output = buf.getvalue()
     assert str(bracketed_path) in output
+
+
+def test_render_config_renders_trend_sources_readably() -> None:
+    cfg = AppConfig(
+        trends=TrendsSettings(
+            sources=[
+                TrendSource(name="TechCrunch", target="techcrunch.com"),
+                TrendSource(name="arXiv", target="arxiv.org", enabled=False),
+            ]
+        )
+    )
+    buf = StringIO()
+    console = Console(file=buf, force_terminal=False, width=140)
+
+    render_config(console, cfg)
+
+    output = buf.getvalue()
+    assert "TechCrunch" in output
+    assert "techcrunch.com" in output
+    assert "arXiv" in output
+    assert "arxiv.org" in output
+    assert "[disabled]" in output
+    assert "{'name':" not in output
+    assert "TrendSource(" not in output
+
+
+def test_render_trend_result_renders_items_warnings_and_empty_state() -> None:
+    buf = StringIO()
+    console = Console(file=buf, force_terminal=False, width=140)
+    result = TrendResearchResult(
+        query="AI coding agents",
+        items=[
+            TrendItem(
+                title="Agents in Production [v2]",
+                url="https://techcrunch.com/agents",
+                summary="Adoption accelerates across engineering teams.",
+                source_name="TechCrunch",
+                published_at="2026-04-10",
+            )
+        ],
+        warnings=["arXiv: could not fetch results."],
+    )
+
+    render_trend_result(console, result)
+
+    output = buf.getvalue()
+    assert "Agents in Production [v2]" in output
+    assert "TechCrunch" in output
+    assert "Adoption accelerates across engineering teams." in output
+    assert "https://techcrunch.com/agents" in output
+    assert "arXiv: could not fetch results." in output
+
+    empty_buf = StringIO()
+    empty_console = Console(file=empty_buf, force_terminal=False, width=100)
+    render_trend_result(
+        empty_console,
+        TrendResearchResult(
+            query="obscure topic",
+            items=[],
+            warnings=["TechCrunch: could not fetch results."],
+        ),
+    )
+
+    empty_output = empty_buf.getvalue()
+    assert "no " in empty_output.lower()
+    assert "found" in empty_output.lower()
+    assert "TechCrunch: could not fetch results." in empty_output

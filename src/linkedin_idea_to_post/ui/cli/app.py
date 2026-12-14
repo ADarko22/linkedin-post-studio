@@ -8,6 +8,7 @@ import click
 from click.exceptions import Exit
 from rich.console import Console
 from rich.panel import Panel
+from rich.text import Text
 
 from linkedin_idea_to_post.app_context import AppContext, build_app_context
 from linkedin_idea_to_post.config import ConfigurationError
@@ -20,6 +21,7 @@ from linkedin_idea_to_post.domain.query import (
     SortDirection,
 )
 from linkedin_idea_to_post.domain.storage import PostGetQuery
+from linkedin_idea_to_post.domain.trends import TrendResearchError
 from linkedin_idea_to_post.ui.cli.formatting import (
     render_config,
     render_dry_run_draft,
@@ -27,6 +29,7 @@ from linkedin_idea_to_post.ui.cli.formatting import (
     render_import_errors,
     render_import_summary,
     render_post_panel,
+    render_trend_result,
 )
 
 console = Console()
@@ -47,9 +50,11 @@ def _app_context(*, offline: bool = False) -> Iterator[AppContext]:
 
 
 def _handle_config_error(exc: ConfigurationError) -> None:
-    console.print(f"[bold red]Configuration error:[/bold red] {exc}")
+    error_line = Text("Configuration error: ", style="bold red")
+    error_line.append(str(exc))
+    console.print(error_line)
     if exc.hint:
-        console.print(f"[dim]Hint: {exc.hint}[/dim]")
+        console.print(Text(f"Hint: {exc.hint}", style="dim"))
     raise Exit(code=1) from exc
 
 
@@ -103,6 +108,59 @@ def draft(idea: str, dry_run: bool, offline: bool) -> None:
         except DraftGenerationError as exc:
             message = exc.message or str(exc)
             console.print(f"[bold red]Draft generation failed:[/bold red] {message}")
+            raise Exit(code=1) from exc
+
+
+@cli.command("research")
+@click.argument("query", type=str, required=True)
+@click.option(
+    "--source",
+    multiple=True,
+    type=str,
+    help="Filter to specific configured source name(s).",
+)
+@click.option(
+    "--max-results",
+    type=click.IntRange(min=1, max=10),
+    default=None,
+    help="Maximum number of trend items to propose.",
+)
+@click.option(
+    "--recency-days",
+    type=click.IntRange(min=1, max=365),
+    default=None,
+    help="Lookback window in days.",
+)
+@click.option(
+    "--offline",
+    is_flag=True,
+    help="Preview research without network or LLM calls.",
+)
+def research(
+    query: str,
+    source: tuple[str, ...],
+    max_results: int | None,
+    recency_days: int | None,
+    offline: bool,
+) -> None:
+    """Research recent trends for a topic across configured web sources."""
+    with _app_context(offline=offline) as app:
+        try:
+            with console.status("[bold green]Researching trends...[/bold green]"):
+                result = app.trend_research_service.research(
+                    query,
+                    source_names=source or None,
+                    max_results=max_results,
+                    recency_days=recency_days,
+                )
+            render_trend_result(console, result)
+        except ConfigurationError as exc:
+            _handle_config_error(exc)
+        except TrendResearchError as exc:
+            message = exc.message or str(exc)
+            error_text = Text("Trend research failed: ", style="bold red")
+            error_text.append(message)
+            console.print(error_text)
             raise Exit(code=1) from exc
 
 
