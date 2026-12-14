@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal
@@ -15,12 +15,13 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceTuning,
 )
 from linkedin_idea_to_post.domain.post import Post
+from linkedin_idea_to_post.domain.trends import TrendItem
 
 MAX_SEARCH = 15
 Role = Literal["voice", "knowledge"]
 Source = Literal["auto", "manual"]
 ContextSectionId = Literal["voice", "knowledge", "trends"]
-ContextSectionKind = Literal["archive_role", "coming_soon"]
+ContextSectionKind = Literal["archive_role", "trends"]
 
 
 @dataclass(frozen=True)
@@ -136,12 +137,9 @@ DEFAULT_CONTEXT_SECTIONS: tuple[ContextSectionSpec, ...] = (
         label="Trends Research",
         subtitle="Gather fresh signals from selected sources around your draft idea.",
         icon="travel_explore",
-        kind="coming_soon",
-        preview_steps=(
-            "Choose trusted web, community, or feed sources for your topic.",
-            "Trigger targeted research directly from your draft idea.",
-            "Curate key findings and citations straight into your draft context.",
-        ),
+        kind="trends",
+        empty_title="No trend findings yet",
+        empty_hint="Run Research to gather fresh web signals for your idea.",
     ),
 )
 
@@ -191,12 +189,19 @@ class ContextItem:
 
 
 @dataclass
+class TrendContextItem:
+    item: TrendItem
+    selected: bool = False
+
+
+@dataclass
 class DraftContextState:
     voice_limit: int
     knowledge_limit: int
     context: DraftContext = field(default_factory=DraftContext)
     voice: list[ContextItem] = field(default_factory=list)
     knowledge: list[ContextItem] = field(default_factory=list)
+    trends: list[TrendContextItem] = field(default_factory=list)
     active_section: ContextSectionId = "voice"
 
     def select_section(self, section_id: ContextSectionId) -> None:
@@ -205,15 +210,15 @@ class DraftContextState:
         self.active_section = section_id
 
     def ensure_actionable_section(self) -> ContextSectionId:
-        """Keep archive sections active; reset non-actionable sections back to voice."""
+        """Keep archive sections active; reset other sections back to voice."""
         spec = _SECTIONS_BY_ID.get(self.active_section)
-        if spec is None or spec.kind != "archive_role" or spec.role is None:
+        if spec is None or spec.kind != "archive_role":
             self.active_section = "voice"
         return self.active_section
 
     def section_badge_text(self, spec: ContextSectionSpec) -> str:
-        if spec.kind == "coming_soon" or spec.role is None:
-            return "Soon"
+        if spec.kind == "trends" or spec.role is None:
+            return str(self.selected_trends_count())
         return f"{self.selected_count(spec.role)}/{self.limit_for(spec.role)}"
 
     def is_section_at_limit(self, spec: ContextSectionSpec) -> bool:
@@ -227,10 +232,35 @@ class DraftContextState:
     def chip_summary(self) -> str:
         vs = self.selected_count("voice")
         ks = self.selected_count("knowledge")
-        return f"{vs}/{self.voice_limit} V · {ks}/{self.knowledge_limit} K"
+        ts = self.selected_trends_count()
+        return f"{vs}/{self.voice_limit} V · {ks}/{self.knowledge_limit} K · {ts} T"
 
     def has_any_selection(self) -> bool:
-        return self.selected_count("voice") > 0 or self.selected_count("knowledge") > 0
+        return (
+            self.selected_count("voice") > 0
+            or self.selected_count("knowledge") > 0
+            or self.selected_trends_count() > 0
+        )
+
+    def selected_trends_count(self) -> int:
+        return sum(1 for item in self.trends if item.selected)
+
+    def toggle_trend(self, target: TrendContextItem, checked: bool) -> None:
+        target.selected = checked
+
+    def remove_trend(self, target: TrendContextItem) -> None:
+        self.trends = [x for x in self.trends if x is not target]
+
+    def merge_trend_results(self, items: Sequence[TrendItem]) -> None:
+        kept = [x for x in self.trends if x.selected]
+        seen_urls = {x.item.url.strip().casefold() for x in kept}
+        for item in items:
+            key = item.url.strip().casefold()
+            if key in seen_urls:
+                continue
+            seen_urls.add(key)
+            kept.append(TrendContextItem(item=item, selected=False))
+        self.trends = kept
 
     def items_for(self, role: Role) -> list[ContextItem]:
         return self.voice if role == "voice" else self.knowledge
@@ -332,6 +362,7 @@ class DraftContextState:
                 for x in self.knowledge
                 if x.selected
             ][: self.knowledge_limit],
+            trend_items=[x.item for x in self.trends if x.selected],
             target_word_count=target_word_count,
         )
 
@@ -358,6 +389,9 @@ class DraftContextState:
             )
             for sel in self.context.knowledge_selections
             if sel.post_id in self.context.relevant_posts
+        ]
+        self.trends = [
+            TrendContextItem(item=t, selected=True) for t in self.context.trend_items
         ]
         _trim_selected(self.voice, self.voice_limit)
         _trim_selected(self.knowledge, self.knowledge_limit)

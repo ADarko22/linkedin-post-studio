@@ -18,6 +18,7 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceTuning,
 )
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_idea_to_post.domain.trends import TrendItem
 from linkedin_idea_to_post.ui.gui import draft_context_state
 from linkedin_idea_to_post.ui.gui.draft_context_state import (
     DEFAULT_CONTEXT_SECTIONS,
@@ -47,6 +48,22 @@ def _make_post(
         status=PostStatus.PUBLISHED,
         created_at=datetime(2026, 3, 15, 14, 30, tzinfo=UTC),
         updated_at=datetime(2026, 3, 15, 14, 30, tzinfo=UTC),
+    )
+
+
+def _make_trend(
+    idx: int,
+    *,
+    url: str | None = None,
+    title: str | None = None,
+    source_name: str = "Source",
+) -> TrendItem:
+    return TrendItem(
+        title=title or f"Trend {idx}",
+        url=url if url is not None else f"https://example.com/trend-{idx}",
+        summary=f"Summary {idx}",
+        source_name=source_name,
+        published_at="2026-04-01",
     )
 
 
@@ -286,10 +303,8 @@ def test_context_section_registry_and_lookups() -> None:
             assert spec.role is not None
             assert spec.empty_title.strip()
             assert spec.empty_hint.strip()
-        elif spec.kind == "coming_soon":
+        elif spec.kind == "trends":
             assert spec.role is None
-            assert len(spec.preview_steps) > 0
-            assert all(step.strip() for step in spec.preview_steps)
 
     voice_spec = section_for_id("voice")
     knowledge_spec = section_for_id("knowledge")
@@ -299,7 +314,7 @@ def test_context_section_registry_and_lookups() -> None:
     assert voice_spec.role == "voice"
     assert knowledge_spec.kind == "archive_role"
     assert knowledge_spec.role == "knowledge"
-    assert trends_spec.kind == "coming_soon"
+    assert trends_spec.kind == "trends"
     assert trends_spec.role is None
 
 
@@ -332,7 +347,7 @@ def test_draft_context_state_studio_navigation_and_badges() -> None:
 
     assert state.section_badge_text(voice_spec) == "0/1"
     assert state.section_badge_text(knowledge_spec) == "0/0"
-    assert state.section_badge_text(trends_spec) == "Soon"
+    assert state.section_badge_text(trends_spec) == "0"
 
     assert state.is_section_at_limit(voice_spec) is False
     assert state.is_section_at_limit(knowledge_spec) is True
@@ -340,7 +355,7 @@ def test_draft_context_state_studio_navigation_and_badges() -> None:
 
     p1, p2, p3 = _make_post(1), _make_post(2), _make_post(3)
     assert state.has_any_selection() is False
-    assert state.chip_summary() == "0/1 V · 0/0 K"
+    assert state.chip_summary() == "0/1 V · 0/0 K · 0 T"
 
     state.add_manual(p1, "voice")
     state.add_manual(p2, "voice")  # unchecked due to limit=1
@@ -350,17 +365,105 @@ def test_draft_context_state_studio_navigation_and_badges() -> None:
     assert state.has_post_in_role(p2.id, "voice") is True
     assert state.has_post_in_role(p1.id, "knowledge") is False
     assert state.has_any_selection() is True
-    assert state.chip_summary() == "1/1 V · 0/0 K"
+    assert state.chip_summary() == "1/1 V · 0/0 K · 0 T"
 
     state.toggle_selection(state.voice[0], False)
     assert state.is_section_at_limit(voice_spec) is False
     assert state.has_any_selection() is False
-    assert state.chip_summary() == "0/1 V · 0/0 K"
+    assert state.chip_summary() == "0/1 V · 0/0 K · 0 T"
 
     knowledge_only = DraftContextState(voice_limit=1, knowledge_limit=1)
     knowledge_only.add_manual(p3, "knowledge")
     assert knowledge_only.has_any_selection() is True
-    assert knowledge_only.chip_summary() == "0/1 V · 1/1 K"
+    assert knowledge_only.chip_summary() == "0/1 V · 1/1 K · 0 T"
+
+
+def test_draft_context_state_merge_trend_results_preserves_selected_and_deduplicates_urls() -> (
+    None
+):
+    state = DraftContextState(voice_limit=2, knowledge_limit=2)
+    t1 = _make_trend(1, url="https://Example.com/Post-1 ")
+    t2 = _make_trend(2, url="https://example.com/post-2")
+
+    state.merge_trend_results([t1, t2])
+    assert [(x.item.title, x.selected) for x in state.trends] == [
+        ("Trend 1", False),
+        ("Trend 2", False),
+    ]
+
+    state.toggle_trend(state.trends[0], True)
+
+    t1_dup = _make_trend(10, url="  https://example.com/post-1")
+    t3 = _make_trend(3, url="https://example.com/post-3")
+    t3_dup = _make_trend(30, url="HTTPS://EXAMPLE.COM/POST-3 ")
+    state.merge_trend_results([t1_dup, t3, t3_dup])
+
+    assert [(x.item.title, x.selected) for x in state.trends] == [
+        ("Trend 1", True),
+        ("Trend 3", False),
+    ]
+
+
+def test_draft_context_state_trend_toggle_remove_and_summary_metrics() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=1)
+    trends_spec = section_for_id("trends")
+    t1, t2 = _make_trend(1), _make_trend(2)
+
+    state.merge_trend_results([t1, t2])
+    state.toggle_trend(state.trends[0], True)
+    assert state.section_badge_text(trends_spec) == "1"
+    assert state.chip_summary() == "0/1 V · 0/1 K · 1 T"
+    assert state.has_any_selection() is True
+
+    state.remove_trend(state.trends[0])
+    assert [x.item.title for x in state.trends] == ["Trend 2"]
+    assert state.section_badge_text(trends_spec) == "0"
+    assert state.chip_summary() == "0/1 V · 0/1 K · 0 T"
+    assert state.has_any_selection() is False
+
+
+def test_draft_context_state_merge_auto_preserves_trends() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=1)
+    t1, t2 = _make_trend(1), _make_trend(2)
+    state.merge_trend_results([t1, t2])
+    state.toggle_trend(state.trends[0], True)
+
+    p1 = _make_post(1, body="Auto voice")
+    ctx = DraftContext(
+        relevant_posts={p1.id: p1},
+        voice_selections=[VoiceSelection(post_id=p1.id)],
+    )
+    state.merge_auto(ctx)
+
+    assert [x.post.id for x in state.voice] == [p1.id]
+    assert [(x.item.title, x.selected) for x in state.trends] == [
+        ("Trend 1", True),
+        ("Trend 2", False),
+    ]
+
+
+def test_draft_context_state_trends_build_and_restore_round_trip() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=1)
+    t1, t2, t3 = _make_trend(1), _make_trend(2), _make_trend(3)
+    state.merge_trend_results([t1, t2, t3])
+    state.toggle_trend(state.trends[0], True)
+    state.toggle_trend(state.trends[2], True)
+
+    built = state.build_draft_context(target_word_count=200)
+    assert built.trend_items == [t1, t3]
+
+    restored = DraftContextState(voice_limit=1, knowledge_limit=1)
+    restored.merge_trend_results([_make_trend(99)])
+    restored.restore_context(built)
+    assert [(x.item, x.selected) for x in restored.trends] == [
+        (t1, True),
+        (t3, True),
+    ]
+    assert restored.selected_trends_count() == 2
+    assert restored.has_any_selection() is True
+
+    restored.restore_context(DraftContext())
+    assert restored.trends == []
 
 
 def test_draft_context_state_module_has_no_ui_or_adapter_imports() -> None:
