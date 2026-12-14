@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from linkedin_idea_to_post.domain.post import Post
+from linkedin_idea_to_post.domain.trends import TrendItem
 
 
 class VoiceTuning(StrEnum):
@@ -35,6 +36,7 @@ class DraftContext(BaseModel):
     relevant_posts: dict[UUID, Post] = Field(default_factory=dict)
     voice_selections: list[VoiceSelection] = Field(default_factory=list)
     knowledge_selections: list[KnowledgeSelection] = Field(default_factory=list)
+    trend_items: list[TrendItem] = Field(default_factory=list)
     target_word_count: int = Field(default_factory=int)
 
 
