@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from pydantic import SecretStr
@@ -150,11 +151,15 @@ def render_hashtag_clusters(console: Console, clusters: list[TopicCluster]) -> N
     console.print(table)
 
 
-def render_trend_result(console: Console, result: TrendResearchResult) -> None:
-    for warning in result.warnings:
+def render_trend_warnings(console: Console, warnings: Sequence[str]) -> None:
+    for warning in warnings:
         warning_line = Text("Warning: ", style="bold yellow")
         warning_line.append(warning, style="yellow")
         console.print(warning_line)
+
+
+def render_trend_result(console: Console, result: TrendResearchResult) -> None:
+    render_trend_warnings(console, result.warnings)
 
     if not result.items:
         console.print("[yellow]No trends found.[/yellow]")

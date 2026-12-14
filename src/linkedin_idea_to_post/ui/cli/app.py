@@ -30,6 +30,7 @@ from linkedin_idea_to_post.ui.cli.formatting import (
     render_import_summary,
     render_post_panel,
     render_trend_result,
+    render_trend_warnings,
 )
 
 console = Console()
@@ -55,6 +56,14 @@ def _handle_config_error(exc: ConfigurationError) -> None:
     console.print(error_line)
     if exc.hint:
         console.print(Text(f"Hint: {exc.hint}", style="dim"))
+    raise Exit(code=1) from exc
+
+
+def _handle_trend_error(exc: TrendResearchError) -> None:
+    message = exc.message or str(exc)
+    error_line = Text("Trend research failed: ", style="bold red")
+    error_line.append(message)
+    console.print(error_line)
     raise Exit(code=1) from exc
 
 
@@ -88,11 +97,39 @@ def show_config() -> None:
     is_flag=True,
     help="No LLM is used. The draft is simply the prompt that would be sent to an LLM.",
 )
-def draft(idea: str, dry_run: bool, offline: bool) -> None:
+@click.option(
+    "--trends",
+    is_flag=True,
+    help="Research recent trends for the idea and include them as drafting context.",
+)
+def draft(idea: str, dry_run: bool, offline: bool, trends: bool) -> None:
     """Generate a post from the given idea and store it in the database."""
     with _app_context(offline=offline) as app:
         try:
+            trend_result = None
+            if trends:
+                # Research before archive retrieval so trend/config errors fail fast before loading embeddings.
+                with console.status("[bold green]Researching trends...[/bold green]"):
+                    trend_result = app.trend_research_service.research(idea)
+                render_trend_warnings(console, trend_result.warnings)
+                if trend_result.items:
+                    console.print(
+                        Text(
+                            f"Found {len(trend_result.items)} trend(s) for context.",
+                            style="dim green",
+                        )
+                    )
+                else:
+                    console.print(
+                        Text(
+                            "No trends found; continuing without trend context.",
+                            style="yellow",
+                        )
+                    )
+
             draft_context = app.draft_context_service.create_context(idea=idea)
+            if trend_result is not None:
+                draft_context.trend_items = trend_result.items
             draft_request = DraftRequest(idea=idea, context=draft_context)
 
             draft_post = app.draft_service.compose(draft_request)
@@ -105,6 +142,8 @@ def draft(idea: str, dry_run: bool, offline: bool) -> None:
                 render_post_panel(console, post, title="Generated Post")
         except ConfigurationError as exc:
             _handle_config_error(exc)
+        except TrendResearchError as exc:
+            _handle_trend_error(exc)
         except DraftGenerationError as exc:
             message = exc.message or str(exc)
             console.print(f"[bold red]Draft generation failed:[/bold red] {message}")
@@ -157,11 +196,7 @@ def research(
         except ConfigurationError as exc:
             _handle_config_error(exc)
         except TrendResearchError as exc:
-            message = exc.message or str(exc)
-            error_text = Text("Trend research failed: ", style="bold red")
-            error_text.append(message)
-            console.print(error_text)
-            raise Exit(code=1) from exc
+            _handle_trend_error(exc)
 
 
 @cli.command("import-csv")

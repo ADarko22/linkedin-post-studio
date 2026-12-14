@@ -18,9 +18,15 @@ from linkedin_idea_to_post.config import (
     ResearcherLlmSettings,
     TrendsSettings,
 )
+from linkedin_idea_to_post.domain.drafting import Draft, DraftContext
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.query import ClusterSortField, SortDirection
-from linkedin_idea_to_post.domain.trends import TrendResearchError, TrendSource
+from linkedin_idea_to_post.domain.trends import (
+    TrendItem,
+    TrendResearchError,
+    TrendResearchResult,
+    TrendSource,
+)
 from linkedin_idea_to_post.ui.cli import app as cli_app
 
 
@@ -172,3 +178,175 @@ def test_cli_research_translates_errors_to_exit_code_one(
     assert "Traceback" not in result.output
     for snippet in expected_snippets:
         assert snippet in result.output
+
+
+def test_cli_draft_without_trends_skips_trend_research(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_context_service = MagicMock()
+    mock_context_service.create_context.return_value = DraftContext()
+    mock_draft_service = MagicMock()
+    mock_draft_service.compose.return_value = Draft(
+        idea="AI coding agents",
+        generated_content="Generated draft",
+    )
+
+    @contextmanager
+    def fake_ctx(*, offline: bool = False):
+        yield SimpleNamespace(
+            draft_context_service=mock_context_service,
+            draft_service=mock_draft_service,
+        )
+
+    monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
+
+    runner = CliRunner()
+    result = runner.invoke(cli_app.cli, ["draft", "AI coding agents", "--dry-run"])
+
+    assert result.exit_code == 0
+    request = mock_draft_service.compose.call_args.args[0]
+    assert request.context.trend_items == []
+
+
+def test_cli_draft_with_trends_researches_before_context_and_attaches_items(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    call_order: list[str] = []
+    trend_item = TrendItem(
+        title="Agents in 2026",
+        url="https://techcrunch.com/agents",
+        summary="Key agent developments.",
+        source_name="TechCrunch",
+    )
+    trend_result = TrendResearchResult(
+        query="AI coding agents",
+        items=[trend_item],
+        warnings=["Partial source timeout."],
+    )
+
+    def fake_research(query: str) -> TrendResearchResult:
+        call_order.append("research")
+        return trend_result
+
+    def fake_create_context(*, idea: str) -> DraftContext:
+        call_order.append("create_context")
+        return DraftContext()
+
+    mock_trends = MagicMock()
+    mock_trends.research.side_effect = fake_research
+    mock_context_service = MagicMock()
+    mock_context_service.create_context.side_effect = fake_create_context
+    mock_draft_service = MagicMock()
+    mock_draft_service.compose.return_value = Draft(
+        idea="AI coding agents",
+        generated_content="Generated draft",
+    )
+
+    @contextmanager
+    def fake_ctx(*, offline: bool = False):
+        yield SimpleNamespace(
+            trend_research_service=mock_trends,
+            draft_context_service=mock_context_service,
+            draft_service=mock_draft_service,
+        )
+
+    monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
+
+    runner = CliRunner()
+    result = runner.invoke(
+        cli_app.cli, ["draft", "AI coding agents", "--trends", "--dry-run"]
+    )
+
+    assert result.exit_code == 0
+    assert call_order == ["research", "create_context"]
+    mock_trends.research.assert_called_once_with("AI coding agents")
+    mock_context_service.create_context.assert_called_once_with(idea="AI coding agents")
+    assert "Partial source timeout." in result.output
+    request = mock_draft_service.compose.call_args.args[0]
+    assert request.context.trend_items == [trend_item]
+    assert "Generated draft" in result.output
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_snippets"),
+    [
+        (
+            TrendResearchError("Search provider failed."),
+            ("Search provider failed.",),
+        ),
+        (
+            ConfigurationError(
+                "Missing [researcher_llm] API key.",
+                hint="Set RESEARCHER_LLM__API_KEY.",
+            ),
+            ("Missing [researcher_llm] API key.", "RESEARCHER_LLM__API_KEY"),
+        ),
+    ],
+)
+def test_cli_draft_with_trends_fails_fast_on_research_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    expected_snippets: tuple[str, ...],
+) -> None:
+    mock_trends = MagicMock()
+    mock_trends.research.side_effect = error
+    mock_context_service = MagicMock()
+    mock_draft_service = MagicMock()
+
+    @contextmanager
+    def fake_ctx(*, offline: bool = False):
+        yield SimpleNamespace(
+            trend_research_service=mock_trends,
+            draft_context_service=mock_context_service,
+            draft_service=mock_draft_service,
+        )
+
+    monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
+
+    runner = CliRunner()
+    result = runner.invoke(cli_app.cli, ["draft", "AI coding agents", "--trends"])
+
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output
+    for snippet in expected_snippets:
+        assert snippet in result.output
+    mock_context_service.create_context.assert_not_called()
+    mock_draft_service.compose.assert_not_called()
+
+
+def test_cli_draft_with_trends_completes_when_no_items_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_trends = MagicMock()
+    mock_trends.research.return_value = TrendResearchResult(
+        query="AI coding agents",
+        items=[],
+    )
+    mock_context_service = MagicMock()
+    mock_context_service.create_context.return_value = DraftContext()
+    mock_draft_service = MagicMock()
+    mock_draft_service.compose.return_value = Draft(
+        idea="AI coding agents",
+        generated_content="Generated draft",
+    )
+
+    @contextmanager
+    def fake_ctx(*, offline: bool = False):
+        yield SimpleNamespace(
+            trend_research_service=mock_trends,
+            draft_context_service=mock_context_service,
+            draft_service=mock_draft_service,
+        )
+
+    monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
+
+    runner = CliRunner()
+    result = runner.invoke(
+        cli_app.cli, ["draft", "AI coding agents", "--trends", "--dry-run"]
+    )
+
+    assert result.exit_code == 0
+    mock_trends.research.assert_called_once_with("AI coding agents")
+    request = mock_draft_service.compose.call_args.args[0]
+    assert request.context.trend_items == []
+    assert "Generated draft" in result.output
