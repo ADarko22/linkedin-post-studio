@@ -1,9 +1,9 @@
 """NiceGUI Configuration tab with single-column View <-> Edit flow.
 
-View mode renders active settings across AI Writer, Drafting, and a collapsed
-Advanced Settings drawer; Edit mode binds controls to an isolated ``ConfigState``
-buffer. Env-overridden fields show lock badges and stay read-only, while ``AppContext``
-config-change events keep View mode reactively synchronized across tabs.
+View mode renders active settings across AI Writer, AI Researcher, Drafting, and a
+collapsed Advanced Settings drawer; Edit mode binds controls to an isolated
+``ConfigState`` buffer. Env-overridden fields show lock badges and stay read-only, while
+``AppContext`` config-change events keep View mode reactively synchronized across tabs.
 """
 
 from __future__ import annotations
@@ -27,11 +27,14 @@ from linkedin_idea_to_post.ui.gui import layout, primitives
 from linkedin_idea_to_post.ui.gui.config_state import (
     DEVICE_OPTIONS,
     LLM_PROVIDERS,
+    LLM_SECTIONS,
     ConfigState,
+    LlmSection,
     apply_config_save,
     embedding_model_options,
     format_config_value,
     llm_models_for_provider,
+    llm_settings,
     split_llm_model,
 )
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props, ThemeColor
@@ -39,7 +42,12 @@ from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props, ThemeColor
 _EMBEDDING_PRESETS = {p.model_name: p for p in EMBEDDING_MODEL_PRESETS}
 _ADVANCED_PREFIXES = ("embedding.", "storage.")
 _MONO_FIELDS = frozenset(
-    {"writer_llm.api_key", "embedding.local_model_path", "storage.db_path"}
+    {
+        "writer_llm.api_key",
+        "researcher_llm.api_key",
+        "embedding.local_model_path",
+        "storage.db_path",
+    }
 )
 _EMBEDDING_CHANGE_WARNING = (
     "Changing the embedding model can change vector dimensions. Existing post "
@@ -61,6 +69,12 @@ _PRIMARY_VIEW_SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
         ("Temperature", "writer_llm.temperature"),
         ("Max Tokens", "writer_llm.max_tokens"),
     ),
+    "AI Researcher": (
+        ("Model", "researcher_llm.model"),
+        ("API Key", "researcher_llm.api_key"),
+        ("Temperature", "researcher_llm.temperature"),
+        ("Max Tokens", "researcher_llm.max_tokens"),
+    ),
     "Drafting": (
         ("Voice Examples", "drafting.voice_examples_count"),
         ("Knowledge Examples", "drafting.knowledge_examples_count"),
@@ -78,10 +92,14 @@ _ADVANCED_VIEW_SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
         ("Posts Page Size", "storage.post_get_all_page_size"),
     ),
 }
-# Numeric field specs: (field_key, label, min, max, step); bounds mirror config.py.
-_WRITER_NUM_FIELDS = (
-    ("writer_llm.temperature", "Temperature", 0.0, 2.0, 0.1),
-    ("writer_llm.max_tokens", "Max Tokens", 128, 65536, 256),
+_LLM_EDIT_CARDS: tuple[tuple[str, LlmSection], ...] = (
+    ("AI Writer", "writer_llm"),
+    ("AI Researcher", "researcher_llm"),
+)
+# Numeric field specs: (field_name_or_key, label, min, max, step); bounds mirror config.py.
+_LLM_NUM_FIELDS = (
+    ("temperature", "Temperature", 0.0, 2.0, 0.1),
+    ("max_tokens", "Max Tokens", 128, 65536, 256),
 )
 _DRAFTING_NUM_FIELDS = (
     ("drafting.voice_examples_count", "Voice Examples", 0, 10, 1),
@@ -102,12 +120,12 @@ def _embedding_description(model_name: str) -> str:
 def _display_value(cfg: AppConfig, state: ConfigState, field_key: str) -> str:
     section_name, field_name = field_key.split(".", 1)
     raw = getattr(getattr(cfg, section_name), field_name)
-    if field_key == "writer_llm.model":
+    if section_name in LLM_SECTIONS and field_name == "model":
         provider, model_name = split_llm_model(str(raw))
         if provider in LLM_PROVIDERS and model_name:
             return f"{LLM_PROVIDERS[provider]} — {model_name}"
         return str(raw) or "—"
-    if field_key == "writer_llm.api_key":
+    if section_name in LLM_SECTIONS and field_name == "api_key":
         return format_config_value("api_key", raw, reveal_secrets=state.reveal_secrets)
     if field_key == "embedding.model_name":
         preset = _EMBEDDING_PRESETS.get(str(raw).strip())
@@ -220,8 +238,12 @@ def _render_view_mode(ctx: AppContext, state: ConfigState) -> None:
                 _render_kv_rows(ctx.config, state, rows)
 
 
-def _api_key_placeholder(ctx: AppContext, state: ConfigState, provider: str) -> str:
-    if ctx.config.has_api_key and not state.provider_changed(ctx.config):
+def _api_key_placeholder(
+    ctx: AppContext, state: ConfigState, section: LlmSection, provider: str
+) -> str:
+    if llm_settings(ctx.config, section).has_api_key and not state.provider_changed(
+        ctx.config, section
+    ):
         return "Leave blank to keep existing key"
     if provider_label := LLM_PROVIDERS.get(provider):
         return f"Enter {provider_label} API key..."
@@ -231,37 +253,40 @@ def _api_key_placeholder(ctx: AppContext, state: ConfigState, provider: str) -> 
 def _render_edit_api_key(
     ctx: AppContext,
     state: ConfigState,
+    section: LlmSection,
     *,
     on_key_change: Callable[[], None] | None = None,
 ) -> ui.input:
     # Never pre-fill existing secret material into password inputs; empty input means
     # "keep", while typing a key and toggling "Clear saved API key" stay mutually exclusive.
-    with _field_block(state, "writer_llm.api_key") as locked:
+    with _field_block(state, f"{section}.api_key") as locked:
         api_input = primitives.text_input(
             "API Key",
-            value=state.api_key_input,
+            value=state.api_key_inputs[section],
             clearable=not locked,
             password=True,
             password_toggle_button=True,
             disabled=locked,
         )
         clear_cb = (
-            primitives.checkbox("Clear saved API key", value=state.clear_api_key)
-            if ctx.config.has_api_key and not locked
+            primitives.checkbox(
+                "Clear saved API key", value=state.clear_api_keys[section]
+            )
+            if llm_settings(ctx.config, section).has_api_key and not locked
             else None
         )
 
         def _on_key_change(ev: Any) -> None:
-            state.set_api_key_input(ev.value)
-            if clear_cb is not None and clear_cb.value != state.clear_api_key:
-                clear_cb.value = state.clear_api_key
+            state.set_api_key_input(ev.value, section)
+            if clear_cb is not None and clear_cb.value != state.clear_api_keys[section]:
+                clear_cb.value = state.clear_api_keys[section]
             if on_key_change is not None:
                 on_key_change()
 
         def _on_clear_toggle(ev: Any) -> None:
-            state.set_clear_api_key(bool(ev.value))
-            if api_input.value != state.api_key_input:
-                api_input.value = state.api_key_input
+            state.set_clear_api_key(bool(ev.value), section)
+            if api_input.value != state.api_key_inputs[section]:
+                api_input.value = state.api_key_inputs[section]
             if on_key_change is not None:
                 on_key_change()
 
@@ -271,11 +296,14 @@ def _render_edit_api_key(
     return api_input
 
 
-def _render_edit_writer_llm(ctx: AppContext, state: ConfigState) -> None:
-    model_str = str(state.form_values.get("writer_llm.model") or "")
+def _render_edit_llm_section(
+    ctx: AppContext, state: ConfigState, section: LlmSection
+) -> None:
+    model_field = f"{section}.model"
+    model_str = str(state.form_values.get(model_field) or "")
     initial_provider, initial_model = split_llm_model(model_str)
 
-    with _field_block(state, "writer_llm.model") as model_locked:
+    with _field_block(state, model_field) as model_locked:
         with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
             provider_sel = primitives.select_input(
                 _PROVIDER_OPTIONS,
@@ -302,18 +330,20 @@ def _render_edit_writer_llm(ctx: AppContext, state: ConfigState) -> None:
     provider_banner, provider_banner_lbl = layout.warning_banner("")
 
     def _sync_provider_ui() -> None:
-        current_model = str(state.form_values.get("writer_llm.model") or "")
+        current_model = str(state.form_values.get(model_field) or "")
         current_provider, _ = split_llm_model(current_model)
         provider_label = LLM_PROVIDERS.get(current_provider, "another provider")
         provider_banner_lbl.set_text(
             f"You switched to {provider_label}. "
             "Make sure your API key matches this provider."
         )
-        provider_banner.set_visibility(state.provider_changed(ctx.config))
-        placeholder = _api_key_placeholder(ctx, state, current_provider)
+        provider_banner.set_visibility(state.provider_changed(ctx.config, section))
+        placeholder = _api_key_placeholder(ctx, state, section, current_provider)
         api_input.props(f'placeholder="{placeholder}"')
 
-    api_input = _render_edit_api_key(ctx, state, on_key_change=_sync_provider_ui)
+    api_input = _render_edit_api_key(
+        ctx, state, section, on_key_change=_sync_provider_ui
+    )
     _sync_provider_ui()
 
     syncing = False
@@ -325,7 +355,9 @@ def _render_edit_writer_llm(ctx: AppContext, state: ConfigState) -> None:
         new_provider = str(ev.value or "")
         if not new_provider:
             return
-        options, selected_model = state.select_provider(new_provider, ctx.config)
+        options, selected_model = state.select_provider(
+            new_provider, ctx.config, section
+        )
         syncing = True
         try:
             model_sel.set_options(options, value=selected_model)
@@ -340,7 +372,7 @@ def _render_edit_writer_llm(ctx: AppContext, state: ConfigState) -> None:
         selected_provider = str(provider_sel.value or "")
         selected_model = str(ev.value or "").strip()
         resolved_provider, options, resolved_model = state.select_model(
-            selected_provider, selected_model
+            selected_provider, selected_model, section
         )
         if (
             resolved_provider != selected_provider
@@ -357,6 +389,12 @@ def _render_edit_writer_llm(ctx: AppContext, state: ConfigState) -> None:
 
     provider_sel.on_value_change(_on_provider_change)
     model_sel.on_value_change(_on_model_change)
+
+    with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
+        for field_name, label, min_val, max_val, step in _LLM_NUM_FIELDS:
+            _render_number_field(
+                state, f"{section}.{field_name}", label, min_val, max_val, step
+            )
 
 
 def _render_edit_embedding(ctx: AppContext, state: ConfigState) -> None:
@@ -417,12 +455,10 @@ def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
             general_error, icon="error_outline", icon_color=ThemeColor.NEGATIVE
         )
 
-    with layout.panel_card(size="md"):
-        ui.label("AI Writer").classes(LayoutClass.KV_TITLE)
-        _render_edit_writer_llm(ctx, state)
-        with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
-            for spec in _WRITER_NUM_FIELDS:
-                _render_number_field(state, *spec)
+    for title, section in _LLM_EDIT_CARDS:
+        with layout.panel_card(size="md"):
+            ui.label(title).classes(LayoutClass.KV_TITLE)
+            _render_edit_llm_section(ctx, state, section)
 
     with layout.panel_card(size="md"):
         ui.label("Drafting").classes(LayoutClass.KV_TITLE)

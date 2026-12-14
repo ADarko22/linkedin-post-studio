@@ -35,6 +35,7 @@ def _make_config(
     api_key: str = "existing-key",
     researcher_api_key: str = "",
     model: str = "gemini/gemini-3.5-flash-lite",
+    researcher_model: str = "gemini/gemini-3.5-flash-lite",
     embedding_model: str = "BAAI/bge-large-en-v1.5",
     local_model_path: Path | None = None,
 ) -> AppConfig:
@@ -65,6 +66,7 @@ def _make_config(
         ),
         researcher_llm=ResearcherLlmSettings(
             api_key=SecretStr(researcher_api_key),
+            model=researcher_model,
         ),
     )
 
@@ -110,25 +112,25 @@ def test_enter_edit_and_cancel_edit_lifecycle_and_idempotency(tmp_path: Path) ->
     assert "embedding.local_model_path" not in state.form_values
     assert "writer_llm.api_key" not in state.form_values
     assert "researcher_llm.api_key" not in state.form_values
-    assert state.api_key_input == ""
-    assert state.clear_api_key is False
+    assert state.api_key_inputs["writer_llm"] == ""
+    assert state.clear_api_keys["writer_llm"] is False
 
     # Re-entering edit mode while already editing must preserve in-progress edits.
     state.set_field("writer_llm.temperature", 1.2)
-    state.api_key_input = "draft-key"
-    state.clear_api_key = True
+    state.api_key_inputs["writer_llm"] = "draft-key"
+    state.clear_api_keys["writer_llm"] = True
     state.field_errors["writer_llm.model"] = "invalid"
     state.enter_edit(cfg)
     assert state.mode == "edit"
     assert state.form_values["writer_llm.temperature"] == 1.2
-    assert state.api_key_input == "draft-key"
-    assert state.clear_api_key is True
+    assert state.api_key_inputs["writer_llm"] == "draft-key"
+    assert state.clear_api_keys["writer_llm"] is True
 
     state.cancel_edit()
     assert state.mode == "view"
     assert state.field_errors == {}
-    assert state.api_key_input == ""
-    assert state.clear_api_key is False
+    assert state.api_key_inputs["writer_llm"] == ""
+    assert state.clear_api_keys["writer_llm"] is False
 
 
 def test_embedding_model_switch_derives_local_path_via_validate_and_build(
@@ -219,9 +221,9 @@ def test_api_key_edit_semantics_and_env_lock(tmp_path: Path) -> None:
     state.set_api_key_input("   ")
     assert state.resolve_api_key_action() == ("keep", None)
     state.set_api_key_input(None)
-    assert state.api_key_input == ""
+    assert state.api_key_inputs["writer_llm"] == ""
     assert state.resolve_api_key_action() == ("keep", None)
-    state.api_key_input = None  # type: ignore[assignment]
+    state.api_key_inputs["writer_llm"] = None  # type: ignore[assignment]
     assert state.resolve_api_key_action() == ("keep", None)
     built, errors = state.validate_and_build(cfg)
     assert errors == {}
@@ -230,25 +232,25 @@ def test_api_key_edit_semantics_and_env_lock(tmp_path: Path) -> None:
 
     # Mutators enforce mutual exclusion between new input and clear flag.
     state.set_clear_api_key(True)
-    assert state.clear_api_key is True
-    assert state.api_key_input == ""
+    assert state.clear_api_keys["writer_llm"] is True
+    assert state.api_key_inputs["writer_llm"] == ""
     # Mutators clear stale writer_llm.api_key field errors.
     state.field_errors["writer_llm.api_key"] = "stale error"
     state.set_api_key_input("  new-secret-key  ")
     assert "writer_llm.api_key" not in state.field_errors
-    assert state.clear_api_key is False
+    assert state.clear_api_keys["writer_llm"] is False
     assert state.resolve_api_key_action() == ("set", "new-secret-key")
     built, errors = state.validate_and_build(cfg)
     assert errors == {}
     assert built is not None
     assert built.writer_llm.api_key.get_secret_value() == "new-secret-key"
 
-    # set_clear_api_key(True) clears any drafted api_key_input and stale errors.
+    # set_clear_api_key(True) clears any drafted api_key_inputs and stale errors.
     state.field_errors["writer_llm.api_key"] = "stale error"
     state.set_clear_api_key(True)
     assert "writer_llm.api_key" not in state.field_errors
-    assert state.api_key_input == ""
-    assert state.clear_api_key is True
+    assert state.api_key_inputs["writer_llm"] == ""
+    assert state.clear_api_keys["writer_llm"] is True
     assert state.resolve_api_key_action() == ("clear", None)
     built, errors = state.validate_and_build(cfg)
     assert errors == {}
@@ -261,8 +263,8 @@ def test_api_key_edit_semantics_and_env_lock(tmp_path: Path) -> None:
         env_overrides={"writer_llm.api_key": "WRITER_LLM__API_KEY"},
     )
     locked.enter_edit(cfg)
-    locked.api_key_input = "attempted-override"
-    locked.clear_api_key = True
+    locked.api_key_inputs["writer_llm"] = "attempted-override"
+    locked.clear_api_keys["writer_llm"] = True
     assert locked.resolve_api_key_action() == ("keep", None)
     built, errors = locked.validate_and_build(cfg)
     assert errors == {}
@@ -643,3 +645,190 @@ def test_apply_config_save_reload_failure_reports_disk_saved(
     assert "reload exploded" in result.message
     assert toml_path.exists()
     assert state.mode == "edit"
+
+
+def test_researcher_secret_edit_lifecycle_isolated_from_writer(tmp_path: Path) -> None:
+    cfg = _make_config(
+        tmp_path,
+        api_key="writer-existing",
+        researcher_api_key="researcher-existing",
+    )
+    state = ConfigState(resolved_path=tmp_path / "config.toml")
+    state.enter_edit(cfg)
+
+    assert state.resolve_api_key_action() == ("keep", None)
+    assert state.resolve_api_key_action(section="researcher_llm") == ("keep", None)
+
+    # Researcher key input and writer clear flag stay independent.
+    state.field_errors["researcher_llm.api_key"] = "stale error"
+    state.set_api_key_input("  new-researcher-key  ", section="researcher_llm")
+    assert "researcher_llm.api_key" not in state.field_errors
+    assert state.resolve_api_key_action(section="researcher_llm") == (
+        "set",
+        "new-researcher-key",
+    )
+    assert state.resolve_api_key_action() == ("keep", None)
+
+    state.set_api_key_input("new-writer-key")
+    state.set_clear_api_key(True, section="researcher_llm")
+    assert state.resolve_api_key_action() == ("set", "new-writer-key")
+    assert state.resolve_api_key_action(section="researcher_llm") == ("clear", None)
+
+    built, errors = state.validate_and_build(cfg)
+    assert errors == {}
+    assert built is not None
+    assert built.writer_llm.api_key.get_secret_value() == "new-writer-key"
+    assert built.researcher_llm.api_key.get_secret_value() == ""
+
+    # Re-entering edit while already editing must preserve researcher secret edits.
+    state.enter_edit(cfg)
+    assert state.resolve_api_key_action(section="researcher_llm") == ("clear", None)
+
+    # cancel_edit resets researcher secret state alongside writer state.
+    state.cancel_edit()
+    assert state.resolve_api_key_action() == ("keep", None)
+    assert state.resolve_api_key_action(section="researcher_llm") == ("keep", None)
+
+
+def test_researcher_llm_provider_model_and_env_locks_isolated_from_writer(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(
+        tmp_path,
+        api_key="writer-key",
+        researcher_api_key="researcher-key",
+        model="gemini/gemini-3.5-flash-lite",
+        researcher_model="openai/gpt-4o",
+    )
+    state = ConfigState(resolved_path=tmp_path / "config.toml")
+    state.enter_edit(cfg)
+
+    # Switching researcher provider/model does not touch writer state.
+    _, selected = state.select_provider("gemini", cfg, section="researcher_llm")
+    assert state.form_values["researcher_llm.model"] == f"gemini/{selected}"
+    assert state.form_values["writer_llm.model"] == "gemini/gemini-3.5-flash-lite"
+    assert state.provider_changed(cfg, section="researcher_llm") is True
+    assert state.provider_changed(cfg) is False
+
+    state.select_model("gemini", "claude/claude-sonnet-5-5", section="researcher_llm")
+    assert state.form_values["researcher_llm.model"] == "anthropic/claude-sonnet-5-5"
+    assert state.form_values["writer_llm.model"] == "gemini/gemini-3.5-flash-lite"
+
+    # Researcher without an active key never raises provider_changed even if writer has a key.
+    no_researcher_key_cfg = _make_config(
+        tmp_path,
+        api_key="writer-key",
+        researcher_api_key="",
+        researcher_model="openai/gpt-4o",
+    )
+    no_key_state = ConfigState(resolved_path=tmp_path / "config.toml")
+    no_key_state.enter_edit(no_researcher_key_cfg)
+    no_key_state.select_provider(
+        "gemini", no_researcher_key_cfg, section="researcher_llm"
+    )
+    assert (
+        no_key_state.provider_changed(no_researcher_key_cfg, section="researcher_llm")
+        is False
+    )
+
+    # Env locks on researcher_llm block researcher mutations while leaving writer editable.
+    locked = ConfigState(
+        resolved_path=tmp_path / "config.toml",
+        env_overrides={
+            "researcher_llm.model": "RESEARCHER_LLM__MODEL",
+            "researcher_llm.api_key": "RESEARCHER_LLM__API_KEY",
+        },
+    )
+    locked.enter_edit(cfg)
+    locked.select_provider("gemini", cfg, section="researcher_llm")
+    locked.select_model(
+        "openai", "anthropic/claude-sonnet-5-5", section="researcher_llm"
+    )
+    locked.set_api_key_input("blocked-key", section="researcher_llm")
+    locked.set_clear_api_key(True, section="researcher_llm")
+    assert locked.resolve_api_key_action(section="researcher_llm") == ("keep", None)
+    assert locked.provider_changed(cfg, section="researcher_llm") is False
+
+    locked.select_provider("openai", cfg)
+    assert locked.provider_changed(cfg) is True
+    locked.set_api_key_input("writer-updated")
+
+    built, errors = locked.validate_and_build(cfg)
+    assert errors == {}
+    assert built is not None
+    assert built.researcher_llm.model == "openai/gpt-4o"
+    assert built.researcher_llm.api_key.get_secret_value() == "researcher-key"
+    assert built.writer_llm.model.startswith("openai/")
+    assert built.writer_llm.api_key.get_secret_value() == "writer-updated"
+
+
+def test_apply_config_save_persists_researcher_settings_and_secret_actions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
+    cfg = _make_config(
+        tmp_path,
+        api_key="writer-key",
+        researcher_api_key="",
+        local_model_path=default_local_model_path(
+            "BAAI/bge-large-en-v1.5", base_dir=tmp_path
+        ),
+    )
+    ctx = AppContext(config=cfg)
+    toml_path = tmp_path / "config.toml"
+    secrets_path = tmp_path / "secrets.toml"
+    secrets_path.write_text('[writer_llm]\napi_key = "writer-key"\n', encoding="utf-8")
+    state = ConfigState(resolved_path=toml_path, secrets_path=secrets_path)
+
+    # 1. Set researcher key + settings while keeping writer key untouched.
+    state.enter_edit(ctx.config)
+    state.set_field("researcher_llm.model", "openai/gpt-6.2-sol")
+    state.set_field("researcher_llm.temperature", 0.4)
+    state.set_api_key_input("researcher-secret-1", section="researcher_llm")
+
+    result = apply_config_save(ctx, state)
+    assert result.ok is True
+    assert ctx.config.researcher_llm.model == "openai/gpt-6.2-sol"
+    assert ctx.config.researcher_llm.temperature == 0.4
+    assert ctx.config.researcher_llm.api_key.get_secret_value() == "researcher-secret-1"
+    assert ctx.config.writer_llm.api_key.get_secret_value() == "writer-key"
+
+    saved_cfg = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    saved_secrets = tomllib.loads(secrets_path.read_text(encoding="utf-8"))
+    assert saved_cfg["researcher_llm"]["model"] == "openai/gpt-6.2-sol"
+    assert saved_cfg["researcher_llm"]["temperature"] == 0.4
+    assert "api_key" not in saved_cfg["writer_llm"]
+    assert "api_key" not in saved_cfg["researcher_llm"]
+    assert saved_secrets["writer_llm"]["api_key"] == "writer-key"
+    assert saved_secrets["researcher_llm"]["api_key"] == "researcher-secret-1"
+
+    # 2. Keep researcher key while updating researcher settings and rotating writer key.
+    state.enter_edit(ctx.config)
+    state.set_field("researcher_llm.temperature", 0.1)
+    state.set_api_key_input("writer-key-2")
+
+    result = apply_config_save(ctx, state)
+    assert result.ok is True
+    assert ctx.config.researcher_llm.temperature == 0.1
+    assert ctx.config.researcher_llm.api_key.get_secret_value() == "researcher-secret-1"
+    assert ctx.config.writer_llm.api_key.get_secret_value() == "writer-key-2"
+
+    saved_secrets = tomllib.loads(secrets_path.read_text(encoding="utf-8"))
+    assert saved_secrets["writer_llm"]["api_key"] == "writer-key-2"
+    assert saved_secrets["researcher_llm"]["api_key"] == "researcher-secret-1"
+
+    # 3. Clear researcher key without removing writer key or leaking secrets to config.toml.
+    state.enter_edit(ctx.config)
+    state.set_clear_api_key(True, section="researcher_llm")
+
+    result = apply_config_save(ctx, state)
+    assert result.ok is True
+    assert ctx.config.researcher_llm.api_key.get_secret_value() == ""
+    assert ctx.config.writer_llm.api_key.get_secret_value() == "writer-key-2"
+
+    saved_cfg = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    saved_secrets = tomllib.loads(secrets_path.read_text(encoding="utf-8"))
+    assert "api_key" not in saved_cfg["writer_llm"]
+    assert "api_key" not in saved_cfg["researcher_llm"]
+    assert saved_secrets["writer_llm"]["api_key"] == "writer-key-2"
+    assert "researcher_llm" not in saved_secrets

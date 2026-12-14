@@ -23,6 +23,7 @@ from linkedin_idea_to_post.config import (
     EMBEDDING_MODEL_PRESETS,
     LLM_PROVIDER_SPECS,
     AppConfig,
+    LlmSettings,
     detect_env_overrides,
     ensure_app_dirs,
     resolve_llm_provider,
@@ -32,16 +33,16 @@ from linkedin_idea_to_post.config_store import ApiKeyAction, save_config
 
 logger = logging.getLogger(__name__)
 
+LlmSection = Literal["writer_llm", "researcher_llm"]
+LLM_SECTIONS: tuple[LlmSection, ...] = ("writer_llm", "researcher_llm")
+
 _SECRET_HINTS = ("key", "secret", "token", "password")
-_API_KEY_FIELD = "writer_llm.api_key"
-_RESEARCHER_API_KEY_FIELD = "researcher_llm.api_key"
-_LLM_MODEL_FIELD = "writer_llm.model"
 _EMBEDDING_MODEL_FIELD = "embedding.model_name"
 _EMBEDDING_LOCAL_PATH_FIELD = "embedding.local_model_path"
 # Excluded from the generic form buffer: api_key fields use 3-state secret controls
-# (or are managed outside the GUI) and local_model_path is read-only in the GUI.
+# and local_model_path is read-only in the GUI.
 _NON_FORM_FIELDS = frozenset(
-    {_API_KEY_FIELD, _RESEARCHER_API_KEY_FIELD, _EMBEDDING_LOCAL_PATH_FIELD}
+    {*(f"{section}.api_key" for section in LLM_SECTIONS), _EMBEDDING_LOCAL_PATH_FIELD}
 )
 
 LLM_PROVIDERS: dict[str, str] = {spec.id: spec.label for spec in LLM_PROVIDER_SPECS}
@@ -178,6 +179,11 @@ def _map_validation_errors(exc: ValidationError) -> dict[str, str]:
     return errors
 
 
+def llm_settings(config: AppConfig, section: LlmSection) -> LlmSettings:
+    settings: LlmSettings = getattr(config, section)
+    return settings
+
+
 @dataclass
 class ConfigState:
     """Pure view/edit state machine and validation for application configuration."""
@@ -188,9 +194,17 @@ class ConfigState:
     mode: Literal["view", "edit"] = "view"
     env_overrides: dict[str, str] = field(default_factory=dict)
     form_values: dict[str, Any] = field(default_factory=dict)
-    api_key_input: str = ""
-    clear_api_key: bool = False
+    api_key_inputs: dict[LlmSection, str] = field(
+        default_factory=lambda: dict.fromkeys(LLM_SECTIONS, "")
+    )
+    clear_api_keys: dict[LlmSection, bool] = field(
+        default_factory=lambda: dict.fromkeys(LLM_SECTIONS, False)
+    )
     field_errors: dict[str, str] = field(default_factory=dict)
+
+    def _reset_secret_inputs(self) -> None:
+        self.api_key_inputs = dict.fromkeys(LLM_SECTIONS, "")
+        self.clear_api_keys = dict.fromkeys(LLM_SECTIONS, False)
 
     def toggle_secrets(self) -> bool:
         self.reveal_secrets = not self.reveal_secrets
@@ -219,16 +233,14 @@ class ConfigState:
             return
         self.form_values = _flatten_config(config)
         # Never pre-fill secrets into password inputs; blank means "keep existing".
-        self.api_key_input = ""
-        self.clear_api_key = False
+        self._reset_secret_inputs()
         self.field_errors = {}
         self.mode = "edit"
 
     def cancel_edit(self) -> None:
         self.mode = "view"
         self.form_values = {}
-        self.api_key_input = ""
-        self.clear_api_key = False
+        self._reset_secret_inputs()
         self.field_errors = {}
 
     def set_field(self, field_key: str, value: Any) -> None:
@@ -239,33 +251,43 @@ class ConfigState:
         self.field_errors.pop(field_key, None)
 
     def select_provider(
-        self, new_provider: str, active_config: AppConfig
+        self,
+        new_provider: str,
+        active_config: AppConfig,
+        section: LlmSection = "writer_llm",
     ) -> tuple[list[str], str | None]:
         """Switch LLM provider, restoring the active model when returning to its provider."""
-        if self.is_env_locked(_LLM_MODEL_FIELD):
+        model_field = f"{section}.model"
+        if self.is_env_locked(model_field):
             cur_provider, cur_model = split_llm_model(
-                str(self.form_values.get(_LLM_MODEL_FIELD) or "")
+                str(self.form_values.get(model_field) or "")
             )
             return (
                 llm_models_for_provider(cur_provider, cur_model or None),
                 cur_model or None,
             )
-        active_provider, active_model = split_llm_model(active_config.writer_llm.model)
+        active_provider, active_model = split_llm_model(
+            llm_settings(active_config, section).model
+        )
         preserved = (
             active_model if new_provider == active_provider and active_model else None
         )
         options = llm_models_for_provider(new_provider, preserved)
         selected_model = preserved or (options[0] if options else "")
-        self.set_field(_LLM_MODEL_FIELD, join_llm_model(new_provider, selected_model))
+        self.set_field(model_field, join_llm_model(new_provider, selected_model))
         return (options, selected_model or None)
 
     def select_model(
-        self, current_provider: str, raw_model: str | None
+        self,
+        current_provider: str,
+        raw_model: str | None,
+        section: LlmSection = "writer_llm",
     ) -> tuple[str, list[str], str | None]:
         """Apply a model selection or custom ID, canonicalizing cross-provider entries."""
-        if self.is_env_locked(_LLM_MODEL_FIELD):
+        model_field = f"{section}.model"
+        if self.is_env_locked(model_field):
             cur_provider, cur_model = split_llm_model(
-                str(self.form_values.get(_LLM_MODEL_FIELD) or "")
+                str(self.form_values.get(model_field) or "")
             )
             return (
                 cur_provider,
@@ -274,7 +296,7 @@ class ConfigState:
             )
         selected_model = (raw_model or "").strip()
         full_model = join_llm_model(current_provider, selected_model)
-        self.set_field(_LLM_MODEL_FIELD, full_model)
+        self.set_field(model_field, full_model)
         if "/" in selected_model and full_model:
             resolved_provider, resolved_model = split_llm_model(full_model)
             options = llm_models_for_provider(resolved_provider, resolved_model or None)
@@ -282,36 +304,46 @@ class ConfigState:
         options = llm_models_for_provider(current_provider, selected_model or None)
         return (current_provider, options, selected_model or None)
 
-    def set_api_key_input(self, value: str | None) -> None:
-        if self.is_env_locked(_API_KEY_FIELD):
+    def set_api_key_input(
+        self, value: str | None, section: LlmSection = "writer_llm"
+    ) -> None:
+        api_key_field = f"{section}.api_key"
+        if self.is_env_locked(api_key_field):
             return
-        self.api_key_input = "" if value is None else value
-        if self.api_key_input.strip():
-            self.clear_api_key = False
-        self.field_errors.pop(_API_KEY_FIELD, None)
+        cleaned = "" if value is None else value
+        self.api_key_inputs[section] = cleaned
+        if cleaned.strip():
+            self.clear_api_keys[section] = False
+        self.field_errors.pop(api_key_field, None)
 
-    def set_clear_api_key(self, clear: bool) -> None:
-        if self.is_env_locked(_API_KEY_FIELD):
+    def set_clear_api_key(
+        self, clear: bool, section: LlmSection = "writer_llm"
+    ) -> None:
+        api_key_field = f"{section}.api_key"
+        if self.is_env_locked(api_key_field):
             return
-        self.clear_api_key = bool(clear)
-        if self.clear_api_key:
-            self.api_key_input = ""
-        self.field_errors.pop(_API_KEY_FIELD, None)
+        self.clear_api_keys[section] = bool(clear)
+        if self.clear_api_keys[section]:
+            self.api_key_inputs[section] = ""
+        self.field_errors.pop(api_key_field, None)
 
-    def provider_changed(self, active_config: AppConfig) -> bool:
+    def provider_changed(
+        self, active_config: AppConfig, section: LlmSection = "writer_llm"
+    ) -> bool:
         """True when editing a different LLM provider without a new API key yet."""
-        if not active_config.has_api_key:
+        active_llm = llm_settings(active_config, section)
+        if not active_llm.has_api_key:
             return False
-        if self.is_env_locked(_LLM_MODEL_FIELD) or self.is_env_locked(_API_KEY_FIELD):
+        model_field = f"{section}.model"
+        api_key_field = f"{section}.api_key"
+        if self.is_env_locked(model_field) or self.is_env_locked(api_key_field):
             return False
-        if self.clear_api_key or (self.api_key_input or "").strip():
+        if self.clear_api_keys[section] or (self.api_key_inputs[section] or "").strip():
             return False
-        current = self.form_values.get(_LLM_MODEL_FIELD)
+        current = self.form_values.get(model_field)
         if current is None or not str(current).strip():
             return False
-        return provider_prefix(str(current)) != provider_prefix(
-            active_config.writer_llm.model
-        )
+        return provider_prefix(str(current)) != provider_prefix(active_llm.model)
 
     def embedding_model_changed(self, active_config: AppConfig) -> bool:
         if self.is_env_locked(_EMBEDDING_MODEL_FIELD):
@@ -324,13 +356,15 @@ class ConfigState:
             return False
         return cleaned != active_config.embedding.model_name.strip()
 
-    def resolve_api_key_action(self) -> tuple[ApiKeyAction, str | None]:
+    def resolve_api_key_action(
+        self, section: LlmSection = "writer_llm"
+    ) -> tuple[ApiKeyAction, str | None]:
         """Resolve the 3-state secret action: ``keep``, ``set``, or ``clear``."""
-        if self.is_env_locked(_API_KEY_FIELD):
+        if self.is_env_locked(f"{section}.api_key"):
             return ("keep", None)
-        if self.clear_api_key:
+        if self.clear_api_keys[section]:
             return ("clear", None)
-        cleaned = (self.api_key_input or "").strip()
+        cleaned = (self.api_key_inputs[section] or "").strip()
         if cleaned:
             return ("set", cleaned)
         # Empty input intentionally means "keep" because existing secrets are never pre-filled.
@@ -360,11 +394,12 @@ class ConfigState:
             # EmbeddingSettings._derive_local_model_path for the newly selected model.
             payload["embedding"]["local_model_path"] = ""
 
-        action, new_key = self.resolve_api_key_action()
-        if action == "set" and new_key is not None:
-            payload["writer_llm"]["api_key"] = SecretStr(new_key)
-        elif action == "clear":
-            payload["writer_llm"]["api_key"] = SecretStr("")
+        for section in LLM_SECTIONS:
+            action, new_key = self.resolve_api_key_action(section)
+            if action == "set" and new_key is not None:
+                payload[section]["api_key"] = SecretStr(new_key)
+            elif action == "clear":
+                payload[section]["api_key"] = SecretStr("")
 
         try:
             built = AppConfig.model_validate(payload)
@@ -424,14 +459,19 @@ def apply_config_save(ctx: AppContext, state: ConfigState) -> SaveResult:
             tone="negative",
         )
 
-    action, new_key = state.resolve_api_key_action()
+    writer_action, new_writer_key = state.resolve_api_key_action("writer_llm")
+    researcher_action, new_researcher_key = state.resolve_api_key_action(
+        "researcher_llm"
+    )
     try:
         save_config(
             built,
             state.resolved_path,
             state.secrets_path,
-            api_key_action=action,
-            new_api_key=new_key,
+            api_key_action=writer_action,
+            new_api_key=new_writer_key,
+            researcher_api_key_action=researcher_action,
+            new_researcher_api_key=new_researcher_key,
         )
     except (OSError, ValueError) as exc:
         return SaveResult(
