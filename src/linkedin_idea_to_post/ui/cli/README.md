@@ -20,7 +20,7 @@ uv run li2p --help
 | Command       | Description                                                                                               |
 |---------------|-----------------------------------------------------------------------------------------------------------|
 | `show-config` | Show active application settings—including `[writer_llm]`, `[researcher_llm]`, and `[trends]` (with configured sources)—with API keys always masked. |
-| `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI.                                                        |
+| `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI (supports `--dry-run`, `--offline`, and `--trends`, which runs fail-fast trend research before drafting and works with `--offline` and `--dry-run`). |
 | `research`    | Research recent trends for a topic across configured web sources (supports `--source`, `--max-results`, `--recency-days`, `--offline`).                 |
 | `import-csv`  | Import historical posts from a LinkedIn export CSV (such as `Shares.csv`; supports `--commit`, `--verbose`).                            |
 | `list-posts`  | List posts stored in the local SQLite database (supports `--hashtag`, `--sort`, `--limit`).                                             |
@@ -40,6 +40,7 @@ li2p import-csv path/to/Shares.csv --commit
 li2p list-posts --hashtag python --sort asc -n 5 -I
 li2p insights --sort desc --limit 20 --page 1
 li2p draft "Why boring architectures beat over-engineered microservices" --dry-run
+li2p draft "AI coding agents in production" --trends --dry-run
 li2p research "AI coding agents" --offline
 li2p research "AI coding agents" --source "Martin Fowler" --source "TechCrunch" --max-results 5 --recency-days 14
 ```

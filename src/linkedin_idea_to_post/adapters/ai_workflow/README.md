@@ -76,17 +76,18 @@ sequenceDiagram
 
 The `CrewaiDraftWriter` class implements the `DraftWriter` contract using CrewAI to execute the writing workflow.
 
-| Method                                  | Description                                                                                                                      |
-|-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
-| `write(request: DraftRequest) -> Draft` | Formats voice and knowledge examples, invokes `WriterCrew`, converts Markdown output via `markdown_to_unicode`, returns `Draft`. |
+| Method                                  | Description                                                                                                                                             |
+|-----------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `write(request: DraftRequest) -> Draft` | Formats voice examples, knowledge references, and external trends (`<trend_context>`), invokes `WriterCrew`, converts Markdown output via `markdown_to_unicode`, returns `Draft`. |
 
 The writer receives an LLM instance through its constructor and passes it to the crew.
 
 #### The [prompt_helpers.py](prompt_helpers.py)
 
 Maps domain enums (`VoiceTuning`, `KnowledgeStance`) to LLM prompt instructions (`voice_tuning_instruction`,
-`knowledge_stance_instruction`) and formats `<example>` / `<reference>` XML blocks (`format_voice_examples`,
-`format_knowledge_examples`), keeping prompt copy out of the `domain` package.
+`knowledge_stance_instruction`) and formats `<example>`, `<reference>`, and `<trend>` XML blocks
+(`format_voice_examples`, `format_knowledge_examples`, `format_trend_context`), keeping prompt copy out of the `domain`
+package.
 
 #### The [llm_factory.py](llm_factory.py)
 
@@ -119,7 +120,9 @@ Any crew/LLM failure is translated via `format_llm_error(..., operation="Trend r
 The `WriterCrew` class defines and orchestrates the CrewAI agent and task responsible for generating the post.
 
 - **Agent:** Configures the `writer` agent with the injected LLM.
-- **Task:** Defines the `write_post` task bound in code to `writer()`.
+- **Task:** Defines the `write_post` task bound in code to `writer()`, injecting `<voice_examples>`,
+  `<knowledge_context>`, and `<trend_context>` (treating trends as third-party sources and requiring exact raw URL
+  citations whenever referencing a trend).
 - **Process:** Executes the workflow sequentially.
 
 ### The [ResearcherCrew](researcher_crew.py) & `CrewaiSearchTool`

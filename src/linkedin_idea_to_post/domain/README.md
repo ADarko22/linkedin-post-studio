@@ -30,8 +30,9 @@ Defines the `PostEmbedding` class, presenting the embedding of a `Post`.
 
 ### 2. [drafting.py](drafting.py)
 
-Defines the `DraftWriter` protocol, which abstracts the logic responsible for transforming the user's idea into a
-LinkedIn post draft.
+Defines the drafting models (`DraftContext`, `DraftRequest`, `Draft`, `VoiceSelection`, `KnowledgeSelection`)—including
+`DraftContext.trend_items: list[TrendItem]` for optional grounded trend context—and the `DraftWriter` protocol, which
+abstracts transforming the user's idea into a LinkedIn post draft.
 
 | Method                                  | Description                                           |
 |-----------------------------------------|-------------------------------------------------------|

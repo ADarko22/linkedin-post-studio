@@ -15,12 +15,13 @@ style and stance.
 1. **Context Selection (`DraftContextService`)**: Embeds your idea, runs full-text and semantic retrieval over stored
    posts, fuses rankings, and selects voice examples (human-authored posts tuned by style/length) and knowledge
    references (contextual posts with explicit stances).
-2. **Draft Generation (`DraftService` + CrewAI)**: Injects the core idea, tuned voice examples, and stance-annotated
-   knowledge posts into a structured writer task to produce a LinkedIn-ready draft.
+2. **Draft Generation (`DraftService` + CrewAI)**: Injects the core idea, tuned voice examples, stance-annotated
+   knowledge posts, and optional researched trends (`<trend_context>` via `li2p draft --trends`) into `WriterCrew` to
+   produce a LinkedIn-ready draft.
 3. **Trends Research (`TrendResearchService` + CrewAI)**: Searches configured web domains (`web_domain` via DuckDuckGo)
-   for recent developments on a topic via `li2p research` and returns grounded trend items with verified source URLs
-   *(interactive GUI Trends pane and `DraftContext` drafting integration are planned follow-ups)*. See
-   [Trends Research Documentation](src/linkedin_idea_to_post/use_case/trends/README.md).
+   for recent developments on a topic via `li2p research`, or attaches grounded trend items directly to `DraftContext`
+   via `li2p draft --trends` *(interactive GUI Trends pane and GUI `[researcher_llm]`/`[trends]` config controls are
+   planned follow-ups)*. See [Trends Research Documentation](src/linkedin_idea_to_post/use_case/trends/README.md).
 4. **Persistence & Import**: Stores and queries posts locally in SQLite and supports importing historical posts from
    CSV (`Shares.csv`).
 

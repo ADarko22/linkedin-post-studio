@@ -82,12 +82,20 @@ The source types below are **planned for future incremental iterations** (not ye
 | **Reddit Subreddits**                                 | Pull topical community threads from curated subreddits via feed endpoints             | [Reddit RSS Feeds Guide](https://www.reddit.com/wiki/rss/)                                                                                                                                |
 | **Dedicated Search API Providers (`TrendSearchTool`)** | Swap `DuckDuckGoSearchTool` for an API-backed search adapter implementing `TrendSearchTool` | [Tavily Search API](https://docs.tavily.com/), [Brave Search API](https://brave.com/search/api/)                                                                                          |
 
-### Planned Integrations
+### Integrations
 
-In Iteration 1, Trend Research runs standalone through the CLI (`li2p research`). Planned follow-up iterations will add:
+#### Implemented
 
-- **Drafting integration**: Attaching curated `TrendItem` results to `DraftContext` and injecting them into `WriterCrew` prompts (and `li2p draft --trends`).
-- **GUI integration**: Configuring `[researcher_llm]` and `[trends]` in the NiceGUI **Config** tab and replacing the `Coming soon` **Trends Research** pane in Draft Context Studio.
+- **Standalone CLI (`li2p research`)**: Runs trend research directly for a topic with optional `--source`,
+  `--max-results`, `--recency-days`, and `--offline` flags.
+- **Drafting integration (`li2p draft --trends`)**: Attaches researched `TrendItem` results to
+  `DraftContext.trend_items` and injects them into `WriterCrew` prompts via `<trend_context>` (requiring exact raw URL
+  citations whenever a trend is referenced).
+
+#### Planned
+
+- **GUI integration**: Configuring `[researcher_llm]` and `[trends]` in the NiceGUI **Config** tab and replacing the
+  `Coming soon` **Trends Research** pane in Draft Context Studio.
 
 ### External Boundaries
 
