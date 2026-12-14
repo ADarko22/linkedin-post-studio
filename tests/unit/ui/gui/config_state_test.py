@@ -832,3 +832,110 @@ def test_apply_config_save_persists_researcher_settings_and_secret_actions(
     assert "api_key" not in saved_cfg["researcher_llm"]
     assert saved_secrets["writer_llm"]["api_key"] == "writer-key-2"
     assert "researcher_llm" not in saved_secrets
+
+
+def test_trend_sources_edit_buffer_isolation_and_env_lock(tmp_path: Path) -> None:
+    cfg = _make_config(tmp_path)
+    original_sources = [source.model_copy() for source in cfg.trends.sources]
+    state = ConfigState(resolved_path=tmp_path / "config.toml")
+    state.enter_edit(cfg)
+
+    new_idx = len(original_sources)
+    state.add_trend_source()
+    state.update_trend_source(0, "enabled", False)
+    state.update_trend_source(new_idx, "name", "InfoQ")
+    state.update_trend_source(new_idx, "target", "infoq.com")
+    state.remove_trend_source(1)
+
+    # Active config must remain untouched while editing the buffer.
+    assert cfg.trends.sources == original_sources
+    buffered = state.form_values["trends.sources"]
+    assert len(buffered) == len(original_sources)
+    assert buffered[0]["enabled"] is False
+    assert buffered[-1]["name"] == "InfoQ"
+    assert buffered[-1]["target"] == "infoq.com"
+    assert buffered[-1]["enabled"] is True
+
+    # Env-locked trends.sources ignores add, update, and remove mutations.
+    locked = ConfigState(
+        resolved_path=tmp_path / "config.toml",
+        env_overrides={"trends.sources": "TRENDS__SOURCES"},
+    )
+    locked.enter_edit(cfg)
+    snapshot_before = [dict(row) for row in locked.form_values["trends.sources"]]
+    locked.add_trend_source()
+    locked.update_trend_source(0, "name", "Blocked")
+    locked.remove_trend_source(0)
+
+    assert locked.form_values["trends.sources"] == snapshot_before
+    built, errors = locked.validate_and_build(cfg)
+    assert errors == {}
+    assert built is not None
+    assert built.trends.sources == original_sources
+
+
+def test_trend_sources_validation_trimming_and_apply_config_save(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
+    cfg = _make_config(
+        tmp_path,
+        local_model_path=default_local_model_path(
+            "BAAI/bge-large-en-v1.5", base_dir=tmp_path
+        ),
+    )
+    ctx = AppContext(config=cfg)
+    toml_path = tmp_path / "config.toml"
+    secrets_path = tmp_path / "secrets.toml"
+    state = ConfigState(resolved_path=toml_path, secrets_path=secrets_path)
+    state.enter_edit(cfg)
+
+    new_idx = len(cfg.trends.sources)
+    state.update_trend_source(0, "name", "   ")
+    state.add_trend_source()
+    state.update_trend_source(new_idx, "target", "   ")
+
+    built, errors = state.validate_and_build(cfg)
+    assert built is None
+    assert "trends.sources.0.name" in errors
+    assert f"trends.sources.{new_idx}.name" in errors
+    assert f"trends.sources.{new_idx}.target" in errors
+    assert state.field_errors == errors
+
+    # Editing a row clears only its matching field error; removing clears that row's errors.
+    state.update_trend_source(0, "name", "  Martin Fowler Blog  ")
+    state.update_trend_source(0, "target", "  martinfowler.com  ")
+    assert "trends.sources.0.name" not in state.field_errors
+    assert f"trends.sources.{new_idx}.name" in state.field_errors
+    assert f"trends.sources.{new_idx}.target" in state.field_errors
+
+    state.remove_trend_source(new_idx)
+    assert f"trends.sources.{new_idx}.name" not in state.field_errors
+    assert f"trends.sources.{new_idx}.target" not in state.field_errors
+
+    # Add a valid source with extra whitespace and update trends scalar settings.
+    state.add_trend_source()
+    state.update_trend_source(new_idx, "name", "  InfoQ  ")
+    state.update_trend_source(new_idx, "target", "  infoq.com  ")
+    state.update_trend_source(new_idx, "enabled", False)
+    state.set_field("trends.max_results", 7)
+    state.set_field("trends.recency_days", 14)
+
+    result = apply_config_save(ctx, state)
+    assert result.ok is True
+    assert state.mode == "view"
+    assert ctx.config.trends.max_results == 7
+    assert ctx.config.trends.recency_days == 14
+    assert ctx.config.trends.sources[0].name == "Martin Fowler Blog"
+    assert ctx.config.trends.sources[0].target == "martinfowler.com"
+    assert ctx.config.trends.sources[-1].name == "InfoQ"
+    assert ctx.config.trends.sources[-1].target == "infoq.com"
+    assert ctx.config.trends.sources[-1].enabled is False
+
+    saved_cfg = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    assert saved_cfg["trends"]["max_results"] == 7
+    assert saved_cfg["trends"]["recency_days"] == 14
+    assert saved_cfg["trends"]["sources"][0]["name"] == "Martin Fowler Blog"
+    assert saved_cfg["trends"]["sources"][-1]["name"] == "InfoQ"
+    assert saved_cfg["trends"]["sources"][-1]["target"] == "infoq.com"
+    assert saved_cfg["trends"]["sources"][-1]["enabled"] is False

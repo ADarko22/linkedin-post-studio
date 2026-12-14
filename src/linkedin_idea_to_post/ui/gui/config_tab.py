@@ -1,6 +1,6 @@
 """NiceGUI Configuration tab with single-column View <-> Edit flow.
 
-View mode renders active settings across AI Writer, AI Researcher, Drafting, and a
+View mode renders active settings across AI Writer, AI Researcher, Drafting, Trends, and a
 collapsed Advanced Settings drawer; Edit mode binds controls to an isolated
 ``ConfigState`` buffer. Env-overridden fields show lock badges and stay read-only, while
 ``AppContext`` config-change events keep View mode reactively synchronized across tabs.
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +106,14 @@ _DRAFTING_NUM_FIELDS = (
     ("drafting.voice_examples_count", "Voice Examples", 0, 10, 1),
     ("drafting.knowledge_examples_count", "Knowledge Examples", 0, 20, 1),
     ("drafting.draft_history_limit", "Draft History Limit", 1, 10, 1),
+)
+_TRENDS_VIEW_ROWS: tuple[tuple[str, str], ...] = (
+    ("Max Results", "trends.max_results"),
+    ("Recency (days)", "trends.recency_days"),
+)
+_TRENDS_NUM_FIELDS = (
+    ("trends.max_results", "Max Results", 1, 10, 1),
+    ("trends.recency_days", "Recency (days)", 1, 365, 1),
 )
 
 
@@ -218,11 +227,39 @@ def _render_select_field(
         sel.on_value_change(lambda e, k=field_key: state.set_field(k, e.value))
 
 
+def _render_view_trends(ctx: AppContext, state: ConfigState) -> None:
+    with layout.panel_card(size="md"):
+        ui.label("Trends").classes(LayoutClass.KV_TITLE)
+        _render_kv_rows(ctx.config, state, _TRENDS_VIEW_ROWS)
+
+        with primitives.column(gap="xs"):
+            with primitives.row(full_width=False, gap="xs", wrap=True):
+                ui.label("Sources").classes(LayoutClass.KV_KEY)
+                _render_env_badge(state, "trends.sources")
+
+            sources = ctx.config.trends.sources
+            if not sources:
+                primitives.text("No trend sources configured.", tone="muted")
+                return
+
+            for source in sources:
+                with ui.row().classes(LayoutClass.KV_ROW):
+                    with primitives.row(full_width=False, gap="sm", wrap=True):
+                        primitives.text(source.name, tone="body")
+                        primitives.text(source.target, tone="mono")
+                    primitives.pill(
+                        "Enabled" if source.enabled else "Disabled",
+                        tone="ready" if source.enabled else "neutral",
+                    )
+
+
 def _render_view_mode(ctx: AppContext, state: ConfigState) -> None:
     for title, rows in _PRIMARY_VIEW_SECTIONS.items():
         with layout.panel_card(size="md"):
             ui.label(title).classes(LayoutClass.KV_TITLE)
             _render_kv_rows(ctx.config, state, rows)
+
+    _render_view_trends(ctx, state)
 
     with (
         ui.expansion("Advanced Settings", icon="tune", value=False)
@@ -449,6 +486,112 @@ def _render_edit_storage(ctx: AppContext, state: ConfigState) -> None:
         )
 
 
+def _render_trend_source_row(
+    state: ConfigState,
+    idx: int,
+    source: dict[str, Any],
+    *,
+    locked: bool,
+    on_remove: Callable[[], None],
+) -> None:
+    with primitives.row(align="start", gap="sm", no_wrap=True):
+        cb = primitives.checkbox(
+            value=bool(source.get("enabled", True)),
+            compact=True,
+            disabled=locked,
+        )
+        cb.tooltip("Enable or disable source")
+        cb.on_value_change(
+            lambda e, i=idx: state.update_trend_source(i, "enabled", bool(e.value))
+        )
+
+        for field_name, label, placeholder in (
+            ("name", "Name", "e.g. Martin Fowler"),
+            ("target", "Domain", "e.g. martinfowler.com"),
+        ):
+            with primitives.column(gap="xs", full_width=False, grow=True):
+                inp = primitives.text_input(
+                    label,
+                    value=str(source.get(field_name) or ""),
+                    placeholder=placeholder,
+                    clearable=False,
+                    disabled=locked,
+                )
+                inp.on_value_change(
+                    lambda e, i=idx, f=field_name: state.update_trend_source(
+                        i, f, e.value or ""
+                    )
+                )
+                if err := state.field_errors.get(f"trends.sources.{idx}.{field_name}"):
+                    ui.label(err).classes(LayoutClass.FIELD_ERROR)
+
+        del_btn = primitives.icon_button(
+            "delete",
+            color=ThemeColor.NEGATIVE,
+            tooltip="Remove source",
+            shrink=True,
+            on_click=on_remove,
+        )
+        if locked:
+            del_btn.disable()
+
+
+def _render_edit_trends(state: ConfigState) -> None:
+    sources_locked = state.is_env_locked("trends.sources")
+    with layout.panel_card(size="md"):
+        ui.label("Trends").classes(LayoutClass.KV_TITLE)
+        with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
+            for spec in _TRENDS_NUM_FIELDS:
+                _render_number_field(state, *spec)
+
+        with primitives.row(justify="between", wrap=True):
+            with primitives.row(full_width=False, gap="xs", wrap=True):
+                ui.label("Sources").classes(LayoutClass.KV_KEY)
+                _render_env_badge(state, "trends.sources")
+            add_btn = primitives.button(
+                "Add source",
+                icon="add",
+                variant="outline",
+                tooltip="Add a web domain source",
+            )
+            if sources_locked:
+                add_btn.disable()
+
+        if sources_err := state.field_errors.get("trends.sources"):
+            ui.label(sources_err).classes(LayoutClass.FIELD_ERROR)
+
+        sources_box = primitives.column(gap="sm")
+
+        def _render_sources() -> None:
+            if sources_box.is_deleted:
+                return
+            sources_box.clear()
+            with sources_box:
+                sources = state.trend_sources()
+                if not sources:
+                    primitives.text("No trend sources configured.", tone="muted")
+                    return
+                for idx, source in enumerate(sources):
+                    _render_trend_source_row(
+                        state,
+                        idx,
+                        source,
+                        locked=sources_locked,
+                        on_remove=partial(_on_remove, idx),
+                    )
+
+        def _on_add() -> None:
+            state.add_trend_source()
+            _render_sources()
+
+        def _on_remove(index: int) -> None:
+            state.remove_trend_source(index)
+            _render_sources()
+
+        add_btn.on_click(_on_add)
+        _render_sources()
+
+
 def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
     if general_error := state.field_errors.get("__all__"):
         layout.warning_banner(
@@ -465,6 +608,8 @@ def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
         with ui.element("div").classes(LayoutClass.CONFIG_GRID_3):
             for spec in _DRAFTING_NUM_FIELDS:
                 _render_number_field(state, *spec)
+
+    _render_edit_trends(state)
 
     should_open = any(
         k.startswith(_ADVANCED_PREFIXES) for k in state.field_errors

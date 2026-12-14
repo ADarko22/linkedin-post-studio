@@ -23,3 +23,27 @@ max_tokens = 4096
 [trends]
 max_results = 5
 recency_days = 30
+
+[[trends.sources]]
+name = "Martin Fowler"
+target = "martinfowler.com"
+kind = "web_domain"
+enabled = true
+
+[[trends.sources]]
+name = "TechCrunch"
+target = "techcrunch.com"
+kind = "web_domain"
+enabled = true
+
+[[trends.sources]]
+name = "Hacker News"
+target = "news.ycombinator.com"
+kind = "web_domain"
+enabled = true
+
+[[trends.sources]]
+name = "arXiv"
+target = "arxiv.org"
+kind = "web_domain"
+enabled = true

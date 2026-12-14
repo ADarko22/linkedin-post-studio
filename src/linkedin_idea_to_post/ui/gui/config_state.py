@@ -30,6 +30,7 @@ from linkedin_idea_to_post.config import (
     resolve_secrets_path,
 )
 from linkedin_idea_to_post.config_store import ApiKeyAction, save_config
+from linkedin_idea_to_post.domain.trends import TrendSourceKind
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ LLM_SECTIONS: tuple[LlmSection, ...] = ("writer_llm", "researcher_llm")
 _SECRET_HINTS = ("key", "secret", "token", "password")
 _EMBEDDING_MODEL_FIELD = "embedding.model_name"
 _EMBEDDING_LOCAL_PATH_FIELD = "embedding.local_model_path"
+_TREND_SOURCES_FIELD = "trends.sources"
 # Excluded from the generic form buffer: api_key fields use 3-state secret controls
 # and local_model_path is read-only in the GUI.
 _NON_FORM_FIELDS = frozenset(
@@ -152,6 +154,14 @@ def format_config_value(key: str, value: Any, *, reveal_secrets: bool) -> str:
     return str(raw)
 
 
+def _copy_form_value(raw_value: Any) -> Any:
+    if isinstance(raw_value, Path):
+        return str(raw_value)
+    if isinstance(raw_value, list):
+        return [dict(item) if isinstance(item, dict) else item for item in raw_value]
+    return raw_value
+
+
 def _flatten_config(config: AppConfig) -> dict[str, Any]:
     values: dict[str, Any] = {}
     for section_name, section_data in config.model_dump().items():
@@ -161,10 +171,26 @@ def _flatten_config(config: AppConfig) -> dict[str, Any]:
             field_key = f"{section_name}.{field_name}"
             if field_key in _NON_FORM_FIELDS:
                 continue
-            values[field_key] = (
-                str(raw_value) if isinstance(raw_value, Path) else raw_value
-            )
+            values[field_key] = _copy_form_value(raw_value)
     return values
+
+
+def _clean_trend_sources(
+    rows: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    cleaned_rows: list[dict[str, Any]] = []
+    errors: dict[str, str] = {}
+    for idx, row in enumerate(rows):
+        name = str(row.get("name") or "").strip()
+        target = str(row.get("target") or "").strip()
+        if not name:
+            errors[f"{_TREND_SOURCES_FIELD}.{idx}.name"] = "Source name is required."
+        if not target:
+            errors[f"{_TREND_SOURCES_FIELD}.{idx}.target"] = (
+                "Source domain is required."
+            )
+        cleaned_rows.append({**row, "name": name, "target": target})
+    return cleaned_rows, errors
 
 
 def _map_validation_errors(exc: ValidationError) -> dict[str, str]:
@@ -249,6 +275,51 @@ class ConfigState:
             return
         self.form_values[field_key] = value
         self.field_errors.pop(field_key, None)
+
+    def trend_sources(self) -> list[dict[str, Any]]:
+        raw = self.form_values.get(_TREND_SOURCES_FIELD)
+        return raw if isinstance(raw, list) else []
+
+    def add_trend_source(self) -> None:
+        if self.is_env_locked(_TREND_SOURCES_FIELD):
+            return
+        sources = self.form_values.setdefault(_TREND_SOURCES_FIELD, [])
+        sources.append(
+            {
+                "name": "",
+                "target": "",
+                "kind": TrendSourceKind.WEB_DOMAIN.value,
+                "enabled": True,
+            }
+        )
+        self.field_errors.pop(_TREND_SOURCES_FIELD, None)
+
+    def update_trend_source(self, index: int, field_name: str, value: Any) -> None:
+        if self.is_env_locked(_TREND_SOURCES_FIELD):
+            return
+        sources = self.trend_sources()
+        if not (0 <= index < len(sources)):
+            return
+        if field_name == "enabled":
+            sources[index][field_name] = bool(value)
+        else:
+            sources[index][field_name] = "" if value is None else value
+        self.field_errors.pop(f"{_TREND_SOURCES_FIELD}.{index}.{field_name}", None)
+        self.field_errors.pop(_TREND_SOURCES_FIELD, None)
+
+    def remove_trend_source(self, index: int) -> None:
+        if self.is_env_locked(_TREND_SOURCES_FIELD):
+            return
+        sources = self.trend_sources()
+        if not (0 <= index < len(sources)):
+            return
+        sources.pop(index)
+        prefix = f"{_TREND_SOURCES_FIELD}."
+        self.field_errors = {
+            k: v
+            for k, v in self.field_errors.items()
+            if k != _TREND_SOURCES_FIELD and not k.startswith(prefix)
+        }
 
     def select_provider(
         self,
@@ -384,7 +455,18 @@ class ConfigState:
                 if field_key in _NON_FORM_FIELDS or self.is_env_locked(field_key):
                     continue
                 if field_key in self.form_values:
-                    section_data[field_name] = self.form_values[field_key]
+                    section_data[field_name] = _copy_form_value(
+                        self.form_values[field_key]
+                    )
+
+        source_errors: dict[str, str] = {}
+        raw_sources = payload["trends"].get("sources")
+        if not self.is_env_locked(_TREND_SOURCES_FIELD) and isinstance(
+            raw_sources, list
+        ):
+            payload["trends"]["sources"], source_errors = _clean_trend_sources(
+                raw_sources
+            )
 
         if self.embedding_model_changed(active_config) and not self.is_env_locked(
             _EMBEDDING_LOCAL_PATH_FIELD
@@ -404,9 +486,13 @@ class ConfigState:
         try:
             built = AppConfig.model_validate(payload)
         except ValidationError as exc:
-            errors = _map_validation_errors(exc)
+            errors = {**_map_validation_errors(exc), **source_errors}
             self.field_errors = errors
             return (None, dict(errors))
+
+        if source_errors:
+            self.field_errors = source_errors
+            return (None, dict(source_errors))
 
         self.field_errors = {}
         return (built, {})
