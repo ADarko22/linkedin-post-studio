@@ -32,9 +32,10 @@ DuckDuckGo's `timelimit` parameter uses coarse buckets, mapped from `request.rec
 
 - **Deduplication**: Tracks `seen_urls` across all sources in a single `search()` call and skips hits with missing
   `title`, missing `href`, or a previously seen URL.
-- **Per-Source Fault Isolation**: Each source query is wrapped in `try ... except Exception`. On failure, the full
-  exception is logged internally and a plain warning (`"<source.name>: could not fetch results."`) is appended to
-  `TrendResearchResult.warnings` so remaining sources still complete normally.
+- **Per-Source Fault Isolation**: Each source query is wrapped in `try ... except Exception`. `DDGSException("No results found.")`
+  (raised by `ddgs` when a narrow query returns zero hits) is treated silently as an empty result set. For genuine
+  failures, a concise warning line is logged and a plain warning (`"<source.name>: could not fetch results."`) is
+  appended to `TrendResearchResult.warnings` so remaining sources still complete normally.
 
 ## Swapping Search Tool Adapters
 

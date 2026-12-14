@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from ddgs.exceptions import DDGSException
 
 from linkedin_idea_to_post.adapters.web_research.ddg_search_tool import (
     DuckDuckGoSearchTool,
@@ -179,7 +180,14 @@ def test_search_deduplicates_urls_across_sources_and_skips_incomplete_hits() -> 
     assert result.items[1].source_name == "Source B"
 
 
-def test_search_warns_and_continues_when_one_source_raises() -> None:
+@pytest.mark.parametrize(
+    "exc",
+    [
+        RuntimeError("upstream 503 internal trace"),
+        DDGSException("202 Ratelimit"),
+    ],
+)
+def test_search_warns_and_continues_when_one_source_raises(exc: Exception) -> None:
     sources = [
         TrendSource(name="Flaky Source", target="flaky.example.com"),
         TrendSource(name="Healthy Source", target="healthy.example.com"),
@@ -189,7 +197,7 @@ def test_search_warns_and_continues_when_one_source_raises() -> None:
         query: str, _timelimit: str | None, _max_results: int | None
     ) -> list[dict[str, Any]]:
         if "flaky.example.com" in query:
-            raise RuntimeError("upstream 503 internal trace")
+            raise exc
         return [
             {
                 "title": "Healthy Result",
@@ -208,4 +216,33 @@ def test_search_warns_and_continues_when_one_source_raises() -> None:
     assert result.items[0].url == "https://healthy.example.com/article"
     assert len(result.warnings) == 1
     assert "Flaky Source" in result.warnings[0]
-    assert "upstream 503 internal trace" not in result.warnings[0]
+    assert str(exc) not in result.warnings[0]
+
+
+def test_search_treats_ddgs_no_results_as_empty_without_warning() -> None:
+    sources = [
+        TrendSource(name="Martin Fowler", target="martinfowler.com"),
+        TrendSource(name="TechCrunch", target="techcrunch.com"),
+    ]
+
+    def _handler(
+        query: str, _timelimit: str | None, _max_results: int | None
+    ) -> list[dict[str, Any]]:
+        if "martinfowler.com" in query:
+            raise DDGSException("No results found.")
+        return [
+            {
+                "title": "AI Agents Update",
+                "href": "https://techcrunch.com/ai-agents",
+                "body": "Summary.",
+            }
+        ]
+
+    fake_client = _FakeDdgClient(_handler)
+    tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
+
+    result = tool.search(TrendResearchRequest(query="AI agents", sources=sources))
+
+    assert len(result.items) == 1
+    assert result.items[0].source_name == "TechCrunch"
+    assert result.warnings == []

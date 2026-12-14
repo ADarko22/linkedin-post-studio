@@ -5,6 +5,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ddgs import DDGS
+from ddgs.exceptions import DDGSException
 
 from linkedin_idea_to_post.domain.trends import (
     TrendItem,
@@ -45,12 +46,18 @@ class DuckDuckGoSearchTool(TrendSearchTool):
                         timelimit=timelimit,
                         max_results=request.max_results,
                     )
-                except Exception:
+                except Exception as exc:
+                    # ddgs raises DDGSException("No results found.") on empty search results.
+                    if (
+                        isinstance(exc, DDGSException)
+                        and "no results found" in str(exc).lower()
+                    ):
+                        continue
                     logger.warning(
-                        "DuckDuckGo search failed for source '%s' (%s)",
+                        "DuckDuckGo search failed for source '%s' (%s): %s",
                         source.name,
                         source.target,
-                        exc_info=True,
+                        exc,
                     )
                     warnings.append(f"{source.name}: could not fetch results.")
                     continue
