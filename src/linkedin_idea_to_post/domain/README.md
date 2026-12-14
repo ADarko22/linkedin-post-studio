@@ -88,3 +88,22 @@ semantic search.
 |-------------------|--------|-----------------|-----------------------------------------------------------|
 | `generate(Post)`  | `Post` | `PostEmbedding` | Generates a dense vector embedding for a `Post` object.   |
 | `embed_text(str)` | `str`  | `TextEmbedding` | Generates a dense vector embedding for an arbitrary text. |
+
+### 7. [trends.py](trends.py)
+
+Defines the domain models, error type, and boundary protocols for trend research:
+
+- **`TrendSourceKind`**: `StrEnum` identifying supported source types (currently `WEB_DOMAIN = "web_domain"`).
+- **`TrendSource`**: Configured publication/domain (`name`, `target`, `kind`, `enabled`).
+- **`TrendItem`**: Individual finding returned by a search tool or curated by the researcher (`title`, `url`, `summary`,
+  `source_name`, optional `published_at`).
+- **`TrendResearchRequest`**: Shared input contract (`query`, `sources`, `max_results` `1–10`, `recency_days` `1–365`).
+- **`TrendResearchResult`**: Shared output contract (`query`, `items`, `warnings`).
+- **`TrendResearchError`**: Domain `RuntimeError` carrying a user-facing `message` when trend research cannot complete.
+
+Defines two protocols separating raw search execution from agentic research synthesis:
+
+| Protocol          | Method                                                          | Description                                                                   |
+|-------------------|-----------------------------------------------------------------|-------------------------------------------------------------------------------|
+| `TrendSearchTool` | `search(request: TrendResearchRequest) -> TrendResearchResult`  | Fetches raw `TrendItem` results and any per-source warnings from sources.     |
+| `TrendResearcher` | `research(request: TrendResearchRequest) -> TrendResearchResult` | Researches a topic using configured sources and proposes curated `TrendItem`s. |

@@ -17,7 +17,11 @@ style and stance.
    references (contextual posts with explicit stances).
 2. **Draft Generation (`DraftService` + CrewAI)**: Injects the core idea, tuned voice examples, and stance-annotated
    knowledge posts into a structured writer task to produce a LinkedIn-ready draft.
-3. **Persistence & Import**: Stores and queries posts locally in SQLite and supports importing historical posts from
+3. **Trends Research (`TrendResearchService` + CrewAI)**: Searches configured web domains (`web_domain` via DuckDuckGo)
+   for recent developments on a topic via `li2p research` and returns grounded trend items with verified source URLs
+   *(interactive GUI Trends pane and `DraftContext` drafting integration are planned follow-ups)*. See
+   [Trends Research Documentation](src/linkedin_idea_to_post/use_case/trends/README.md).
+4. **Persistence & Import**: Stores and queries posts locally in SQLite and supports importing historical posts from
    CSV (`Shares.csv`).
 
 ## Requirements & Setup
@@ -61,8 +65,9 @@ The active `config.toml` path is resolved in order (first match wins):
     - Linux: `~/.local/share/linkedin-idea-to-post/config.toml`
     - Windows: `%LOCALAPPDATA%\linkedin-idea-to-post\config.toml`
 
-API keys are **never** written into `config.toml`. Secrets saved from the GUI are stored separately in
-`APP_DIR / "secrets.toml"` with `0o600` permissions so credentials are never accidentally committed to a repository.
+API keys are **never** written into `config.toml`. Secrets (both `[writer_llm].api_key` and `[researcher_llm].api_key`)
+are stored separately in `APP_DIR / "secrets.toml"` with `0o600` permissions so credentials are never accidentally
+committed to a repository. `[researcher_llm]` uses its own API key with **no fallback** to `[writer_llm].api_key`.
 
 #### 2. Local Project (Development) vs. Installed App (End-User)
 
@@ -83,28 +88,36 @@ API keys are **never** written into `config.toml`. Secrets saved from the GUI ar
 Settings follow 12-factor precedence (highest to lowest):
 
 1. **Process environment variables** (`SECTION__FIELD`, case-insensitive; blank/whitespace values are ignored).
-2. **`APP_DIR / "secrets.toml"`** (secret values such as `[writer_llm].api_key`).
-3. **Resolved `config.toml`** (non-secret settings).
-4. **Built-in defaults** in `config.py` (including `embedding.device = "auto"` and model-derived cache paths).
+2. **`APP_DIR / "secrets.toml"`** (secret values such as `[writer_llm].api_key` and `[researcher_llm].api_key`).
+3. **Resolved `config.toml`** (non-secret settings, including `[trends]` defaults such as `max_results`, `recency_days`,
+   and optional `[[trends.sources]]` overrides, plus `[researcher_llm]` model/temperature/max_tokens).
+4. **Built-in defaults** in `config.py` (including `embedding.device = "auto"`, model-derived cache paths, default
+   `[researcher_llm].temperature = 0.2`, and default `[trends].sources` web domains).
 
-Any setting overridden by an environment variable is locked in the GUI **Config** tab with a `Set via <ENV_VAR>` badge.
+Any setting overridden by an environment variable is locked in the GUI **Config** tab with a `Set via <ENV_VAR>` badge
+(GUI editing currently covers `writer_llm`, `drafting`, `embedding`, and `storage`; GUI controls for `researcher_llm`
+and `trends` are planned).
 
-| Environment Variable      | Scope     | Default      | Description                                                                                        |
-|---------------------------|-----------|--------------|----------------------------------------------------------------------------------------------------|
-| `LI2P_CONFIG`             | CLI & GUI | *(auto)*     | Explicit path to `config.toml`, bypassing `./config.toml` and `APP_DIR / "config.toml"`.           |
-| `LI2P_PORT`               | GUI       | `8080`       | Preferred `127.0.0.1` port (`1–65535`). Falls back automatically to a free localhost port if busy. |
-| `LI2P_NO_BROWSER`         | GUI       | `0`          | Set to `1` to disable automatically opening the browser on `li2p-gui` startup.                     |
-| `LI2P_DEV_RELOAD`         | GUI (dev) | `0`          | Set to `1` to enable NiceGUI/Uvicorn live reload watching `src/` during development.               |
-| `WRITER_LLM__API_KEY`     | CLI & GUI | *(unset)*    | LLM provider API key (overrides `secrets.toml`).                                                   |
-| `WRITER_LLM__<FIELD>`       | CLI & GUI | *(see file)* | Override `API_KEY`, `MODEL`, `TEMPERATURE`, or `MAX_TOKENS`.                                    |
-| `DRAFTING__<FIELD>`       | CLI & GUI | *(see file)* | Override `VOICE_EXAMPLES_COUNT`, `KNOWLEDGE_EXAMPLES_COUNT`, or `DRAFT_HISTORY_LIMIT`.             |
-| `EMBEDDING__<FIELD>`      | CLI & GUI | *(see file)* | Override `MODEL_NAME`, `LOCAL_MODEL_PATH`, or `DEVICE` (`auto`, `cpu`, `cuda`, `mps`).             |
-| `STORAGE__<FIELD>`        | CLI & GUI | *(see file)* | Override `DB_PATH` or `POST_GET_ALL_PAGE_SIZE`.                                                    |
+| Environment Variable      | Scope               | Default      | Description                                                                                        |
+|---------------------------|---------------------|--------------|----------------------------------------------------------------------------------------------------|
+| `LI2P_CONFIG`             | CLI & GUI           | *(auto)*     | Explicit path to `config.toml`, bypassing `./config.toml` and `APP_DIR / "config.toml"`.           |
+| `LI2P_PORT`               | GUI                 | `8080`       | Preferred `127.0.0.1` port (`1–65535`). Falls back automatically to a free localhost port if busy. |
+| `LI2P_NO_BROWSER`         | GUI                 | `0`          | Set to `1` to disable automatically opening the browser on `li2p-gui` startup.                     |
+| `LI2P_DEV_RELOAD`         | GUI (dev)           | `0`          | Set to `1` to enable NiceGUI/Uvicorn live reload watching `src/` during development.               |
+| `WRITER_LLM__API_KEY`     | CLI & GUI           | *(unset)*    | Writer LLM provider API key (overrides `secrets.toml`).                                            |
+| `WRITER_LLM__<FIELD>`     | CLI & GUI           | *(see file)* | Override writer `API_KEY`, `MODEL`, `TEMPERATURE`, or `MAX_TOKENS`.                                |
+| `RESEARCHER_LLM__API_KEY` | CLI *(GUI planned)* | *(unset)*    | Researcher LLM provider API key (overrides `secrets.toml`; never falls back to `WRITER_LLM`).      |
+| `RESEARCHER_LLM__<FIELD>` | CLI *(GUI planned)* | *(see file)* | Override researcher `API_KEY`, `MODEL`, `TEMPERATURE` (default `0.2`), or `MAX_TOKENS`.            |
+| `TRENDS__<FIELD>`         | CLI *(GUI planned)* | *(see file)* | Override `MAX_RESULTS` (`1–10`), `RECENCY_DAYS` (`1–365`), or `SOURCES` (JSON list of sources).    |
+| `DRAFTING__<FIELD>`       | CLI & GUI           | *(see file)* | Override `VOICE_EXAMPLES_COUNT`, `KNOWLEDGE_EXAMPLES_COUNT`, or `DRAFT_HISTORY_LIMIT`.             |
+| `EMBEDDING__<FIELD>`      | CLI & GUI           | *(see file)* | Override `MODEL_NAME`, `LOCAL_MODEL_PATH`, or `DEVICE` (`auto`, `cpu`, `cuda`, `mps`).             |
+| `STORAGE__<FIELD>`        | CLI & GUI           | *(see file)* | Override `DB_PATH` or `POST_GET_ALL_PAGE_SIZE`.                                                    |
 
 #### 4. Supported LLM Providers
 
-Set `[writer_llm].model` using CrewAI's `<provider>/<model>` format and provide the matching provider API key in
-**Config** (stored in `APP_DIR / "secrets.toml"`) or via `WRITER_LLM__API_KEY`:
+Set `[writer_llm].model` and `[researcher_llm].model` independently using CrewAI's `<provider>/<model>` format and
+provide the matching provider API key for each section in `APP_DIR / "secrets.toml"` (or via `WRITER_LLM__API_KEY` /
+`RESEARCHER_LLM__API_KEY`; `[researcher_llm]` does not fall back to `[writer_llm].api_key`):
 
 - **Google Gemini**: e.g. `gemini/gemini-3.5-flash-lite` (default), `gemini/gemini-3.8-flash`,
   `gemini/gemini-4-hydrogen`, `gemini/gemini-4-neon`, `gemini/gemini-4-carbon` (`temperature` `0.0–2.0`)
@@ -135,7 +148,8 @@ uv run pre-commit install
 | [Click](https://github.com/pallets/click)                                                                                            | CLI commands and options                         | `ui/cli/`               |
 | [Rich](https://github.com/Textualize/rich)                                                                                           | Formatted terminal output                        | `ui/cli/`               |
 | [NiceGUI](https://nicegui.io/)                                                                                                       | Browser-based GUI                                | `ui/gui/`               |
-| [CrewAI](https://github.com/crewaiinc/crewai)                                                                                        | Writer agent and task orchestration              | `adapters/ai_workflow/` |
+| [CrewAI](https://github.com/crewaiinc/crewai)                                                                                        | Writer and trend researcher agent/task orchestration | `adapters/ai_workflow/` |
+| [`ddgs`](https://pypi.org/project/ddgs/)                                                                                             | Keyless DuckDuckGo web search for trend research     | `adapters/web_research/` |
 | [NumPy](https://numpy.org/)                                                                                                          | Vector math and embedding serialization          | `adapters/embedding/`   |
 | [Sentence-Transformers](https://www.sbert.net/) & [PyTorch](https://pytorch.org/)                                                    | Dense semantic embeddings (`cpu`, `cuda`, `mps`) | `adapters/embedding/`   |
 | [Pydantic](https://github.com/pydantic/pydantic) & [Pydantic Settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/) | Domain models, validation, and TOML/env settings | `domain/`, `config.py`  |

@@ -1,7 +1,7 @@
 # linkedin-idea-to-post - CLI (`li2p`)
 
-Command-line interface for inspecting configuration, importing historical posts, browsing stored posts, and generating
-LinkedIn post drafts.
+Command-line interface for inspecting configuration, researching recent industry trends, importing historical posts,
+browsing stored posts, and generating LinkedIn post drafts.
 
 ## Requirements & Running
 
@@ -19,11 +19,12 @@ uv run li2p --help
 
 | Command       | Description                                                                                               |
 |---------------|-----------------------------------------------------------------------------------------------------------|
-| `show-config` | Show the resolved config path and active application settings (API keys are always masked in CLI output). |
-| `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI. |
-| `csv-import`  | Import historical posts from a LinkedIn export CSV (such as `Shares.csv`).                       |
-| `list-posts`  | List posts stored in the local SQLite database (supports `--hashtag`, `--sort`, `--limit`).      |
-| `insights`    | Show post counts grouped by hashtag (supports `--hashtag`, `--sort`, `--limit`, `--page`).       |
+| `show-config` | Show active application settings—including `[writer_llm]`, `[researcher_llm]`, and `[trends]` (with configured sources)—with API keys always masked. |
+| `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI.                                                        |
+| `research`    | Research recent trends for a topic across configured web sources (supports `--source`, `--max-results`, `--recency-days`, `--offline`).                 |
+| `import-csv`  | Import historical posts from a LinkedIn export CSV (such as `Shares.csv`; supports `--commit`, `--verbose`).                            |
+| `list-posts`  | List posts stored in the local SQLite database (supports `--hashtag`, `--sort`, `--limit`).                                             |
+| `insights`    | Show post counts grouped by hashtag (supports `--sort`, `--limit`, `--page`).                                                           |
 
 ## Configuration
 
@@ -35,8 +36,10 @@ See the root [README](../../../../README.md#configuration) for details.
 
 ```bash
 li2p show-config
-li2p csv-import path/to/Shares.csv
+li2p import-csv path/to/Shares.csv --commit
 li2p list-posts --hashtag python --sort asc -n 5 -I
 li2p insights --sort desc --limit 20 --page 1
-li2p draft "Why boring architectures beat over-engineered microservices" --commit
+li2p draft "Why boring architectures beat over-engineered microservices" --dry-run
+li2p research "AI coding agents" --offline
+li2p research "AI coding agents" --source "Martin Fowler" --source "TechCrunch" --max-results 5 --recency-days 14
 ```

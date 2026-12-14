@@ -1,10 +1,11 @@
 # LinkedIn Idea to Post – AI Workflow
 
-This directory contains the AI workflow implementation responsible for generating a post draft from the user's idea.
+This directory contains the CrewAI workflow implementations responsible for generating LinkedIn post drafts from a
+user's idea and researching recent industry trends across configured sources.
 
-The main class is [`CrewaiDraftWriter`](crewai_draft_writer.py), which implements the `DraftWriter` contract by
-preparing
-the workflow inputs, invoking the `WriterCrew`, and transforming its output into a Draft.
+The main adapter classes are [`CrewaiDraftWriter`](crewai_draft_writer.py) (implementing `DraftWriter` via `WriterCrew`)
+and [`CrewaiTrendResearcher`](crewai_trend_researcher.py) (implementing `TrendResearcher` via `ResearcherCrew` and
+`CrewaiSearchTool`).
 
 ## AI Workflow Sequence Diagrams
 
@@ -31,6 +32,44 @@ sequenceDiagram
 
 ```
 
+### Researcher Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Researcher as CrewaiTrendResearcher
+    participant Crew as ResearcherCrew
+    participant Bridge as CrewaiSearchTool
+    participant Tool as TrendSearchTool
+    Note over User, Tool: Research Trends Operation
+    User ->> Researcher: research(TrendResearchRequest)
+    activate Researcher
+    alt offline=True
+        Researcher -->> User: offline preview TrendResearchResult
+    else online
+        Note over Researcher: Wrap TrendSearchTool in CrewaiSearchTool & prepare inputs
+        Researcher ->> Crew: crew().kickoff(inputs=inputs)
+        activate Crew
+        loop Up to max_calls (default 3)
+            Crew ->> Bridge: search_trend_sources(search_query)
+            activate Bridge
+            Bridge ->> Tool: search(sub_request)
+            activate Tool
+            Tool -->> Bridge: TrendResearchResult
+            deactivate Tool
+            Note over Bridge: Record warnings & format hits
+            Bridge -->> Crew: formatted search hits
+            deactivate Bridge
+        end
+        Crew -->> Researcher: CrewOutput (TrendResearchOutput)
+        deactivate Crew
+        Note over Researcher: Slice items to max_results & attach warnings
+        Researcher -->> User: TrendResearchResult
+    end
+    deactivate Researcher
+```
+
 ## Main Components
 
 ### The [CrewaiDraftWriter](crewai_draft_writer.py)
@@ -51,30 +90,62 @@ Maps domain enums (`VoiceTuning`, `KnowledgeStance`) to LLM prompt instructions 
 
 #### The [llm_factory.py](llm_factory.py)
 
-The `build_llm` factory method builds a `BaseLLM` based on the `LlmSettings` from [config.py](../../config.py).
-A custom `PromptEchoLLM` class, which extends `BaseLLM`, is provided as an 'offline' option, useful for development and
-debugging what prompts would be sent to an 'online' LLM.
+The `build_llm` factory method builds a `BaseLLM` based on the `LlmSettings` from [config.py](../../config.py), taking an
+optional `env_var_hint` (default `"WRITER_LLM__API_KEY"`, passed as `"RESEARCHER_LLM__API_KEY"` for the researcher) so
+missing-key `ConfigurationError` hints point to the right variable. A custom `PromptEchoLLM` class, which extends
+`BaseLLM`, is provided as an 'offline' option, useful for development and debugging what prompts would be sent to an
+'online' LLM.
+
+#### The [llm_errors.py](llm_errors.py)
+
+`format_llm_error(exc, *, model="", operation="Draft generation")` translates raw provider SDK exceptions (walking
+`__cause__` / `__context__` chains and HTTP status codes `401`, `403`, `404`, `429`, `500`, `502`, `503`, `529`) into
+concise, actionable user-facing messages. For unrecognized errors, it strips raw JSON/dict payloads and redacts API key
+fragments (`Bearer`, `x-api-key`, `sk-...`, `AIza...`, query-string keys) before returning a bounded message so secrets
+and raw SDK dumps never reach CLI or GUI output.
+
+### The [CrewaiTrendResearcher](crewai_trend_researcher.py)
+
+The `CrewaiTrendResearcher` class implements the `TrendResearcher` contract using CrewAI to run grounded web research.
+
+| Method                                                            | Description                                                                                                                                    |
+|-------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
+| `research(request: TrendResearchRequest) -> TrendResearchResult`  | Returns an immediate preview in `offline=True` mode; otherwise runs `ResearcherCrew`, caps output to `max_results`, and attaches tool warnings. |
+
+Any crew/LLM failure is translated via `format_llm_error(..., operation="Trend research")` into a `TrendResearchError`.
 
 ### The [WriterCrew](writer_crew.py)
 
-The `WriterCrew` class defines and orchestrates the CrewAI agents and tasks responsible for generating the post.
+The `WriterCrew` class defines and orchestrates the CrewAI agent and task responsible for generating the post.
 
-- **Agent:** Configures the writer agent with the injected LLM.
-- **Task:** Defines the `write_post` task assigned to the writer agent.
+- **Agent:** Configures the `writer` agent with the injected LLM.
+- **Task:** Defines the `write_post` task bound in code to `writer()`.
 - **Process:** Executes the workflow sequentially.
 
-The crew configuration is loaded from YAML files:
+### The [ResearcherCrew](researcher_crew.py) & `CrewaiSearchTool`
 
-1. [agents.yaml](config/agents.yaml): the agents participating in the workflow, including their roles, goals, and
-   backstories.
+`ResearcherCrew` orchestrates the trend research workflow, paired with `CrewaiSearchTool` (`search_trend_sources`), a
+CrewAI `BaseTool` bridge around the domain `TrendSearchTool` that caps tool invocations (`max_calls=3` by default),
+formats search hits for the agent, and collects per-source warnings without duplicates.
 
-2. [tasks.yaml](config/tasks.yaml): the tasks assigned to the agents, including their descriptions and expected outputs.
+- **Agent:** Configures the `trend_researcher` agent with `tools=[search_tool]`, `max_iter=4`, and the injected LLM.
+- **Task:** Defines the `research_trends` task bound in code to `trend_researcher()` with
+  `output_pydantic=TrendResearchOutput` so returned items match the domain `TrendItem` schema.
+- **Process:** Executes the workflow sequentially.
+
+The crew configurations are loaded from shared YAML files (each crew binds its task's `agent` in Python because
+`@CrewBase` eagerly resolves YAML `agent:` entries across shared task files):
+
+1. [agents.yaml](config/agents.yaml): defines the `writer` and `trend_researcher` agents (roles, goals, backstories).
+2. [tasks.yaml](config/tasks.yaml): defines the `write_post` and `research_trends` tasks (descriptions and expected
+   outputs).
 
 ### External Boundaries
 
-1. [DraftWriter](../../domain/drafting.py) (from domain): the contract for generating a `Draft` from a `DraftRequest`.
-2. [DraftRequest](../../domain/drafting.py) and [Draft](../../domain/drafting.py) (from domain): the input and output
-   models
-   defining the boundary of the drafting workflow.
-3. **CrewAI:** the framework used to define agents, tasks, and their execution.
-4. **LLM:** injected into `CrewaiDraftWriter` and passed to the `WriterCrew` to power the writing agent.
+1. [DraftWriter](../../domain/drafting.py), [DraftRequest](../../domain/drafting.py), and
+   [Draft](../../domain/drafting.py) (from domain): contract and models defining the drafting workflow boundary.
+2. [TrendResearcher](../../domain/trends.py), [TrendSearchTool](../../domain/trends.py),
+   [TrendResearchRequest](../../domain/trends.py), [TrendResearchResult](../../domain/trends.py), and
+   [TrendResearchError](../../domain/trends.py) (from domain): contracts and models defining the trend research boundary.
+3. **CrewAI:** the framework used to define agents, tasks, tools, and their execution.
+4. **LLM:** injected into `CrewaiDraftWriter` and `CrewaiTrendResearcher` to power each crew's agent.
