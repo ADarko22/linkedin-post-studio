@@ -23,7 +23,9 @@ class WriterCrew:
     @task
     def write_post(self) -> Task:
         config = cast(dict[str, Any], self.tasks_config)
-        return Task(config=config["write_post"])  # type: ignore[call-arg]
+        # Bind agent in code rather than tasks.yaml because multiple crews share tasks.yaml
+        # and @CrewBase eagerly resolves every task's YAML `agent:` entry on init.
+        return Task(config=config["write_post"], agent=self.writer())  # type: ignore[call-arg]
 
     @crew
     def crew(self) -> Crew:

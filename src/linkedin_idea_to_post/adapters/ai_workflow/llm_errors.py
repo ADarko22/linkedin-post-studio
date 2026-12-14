@@ -123,7 +123,12 @@ def _extract_status_code(chain: Sequence[BaseException]) -> int | None:
     return None
 
 
-def format_llm_error(exc: Exception, *, model: str = "") -> str:
+def format_llm_error(
+    exc: Exception,
+    *,
+    model: str = "",
+    operation: str = "Draft generation",
+) -> str:
     """Translate raw LLM SDK exceptions into concise, actionable messages."""
     clean_model = model.strip()
     provider = _provider_label(clean_model)
@@ -174,9 +179,9 @@ def format_llm_error(exc: Exception, *, model: str = "") -> str:
 
     cleaned = _redact_secrets(_strip_brace_blobs(str(exc)))
     if not cleaned:
-        return f"Draft generation failed for {target}. Please try again."
+        return f"{operation} failed for {target}. Please try again."
 
-    message = f"Draft generation failed: {cleaned}"
+    message = f"{operation} failed: {cleaned}"
     if len(message) > _MAX_FALLBACK_LEN:
         message = f"{message[: _MAX_FALLBACK_LEN - 3].rstrip()}..."
     return message

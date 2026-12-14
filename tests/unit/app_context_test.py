@@ -457,3 +457,49 @@ def test_csv_preview_and_delete_post_do_not_load_sentence_transformer(
         assert saved.id == post.id
     finally:
         ctx.close()
+
+
+def test_reload_config_invalidates_trend_research_service_only_for_researcher_or_trends(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, "app", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    try:
+        draft_service = ctx.draft_service
+        trend_service = ctx.trend_research_service
+
+        # Unrelated section change preserves cached trend_research_service.
+        drafting_cfg = cfg.model_copy(
+            update={
+                "drafting": cfg.drafting.model_copy(update={"voice_examples_count": 7})
+            }
+        )
+        ctx.reload_config(drafting_cfg)
+        assert ctx.__dict__["trend_research_service"] is trend_service
+
+        # Changing researcher_llm invalidates trend_research_service without touching draft_service.
+        researcher_cfg = drafting_cfg.model_copy(
+            update={
+                "researcher_llm": drafting_cfg.researcher_llm.model_copy(
+                    update={"temperature": 0.7}
+                )
+            }
+        )
+        ctx.reload_config(researcher_cfg)
+        assert "trend_research_service" not in ctx.__dict__
+        assert ctx.__dict__["draft_service"] is draft_service
+
+        rebuilt_service = ctx.trend_research_service
+        assert rebuilt_service is not trend_service
+
+        # Changing trends invalidates trend_research_service without touching draft_service.
+        trends_cfg = researcher_cfg.model_copy(
+            update={
+                "trends": researcher_cfg.trends.model_copy(update={"max_results": 3})
+            }
+        )
+        ctx.reload_config(trends_cfg)
+        assert "trend_research_service" not in ctx.__dict__
+        assert ctx.__dict__["draft_service"] is draft_service
+    finally:
+        ctx.close()

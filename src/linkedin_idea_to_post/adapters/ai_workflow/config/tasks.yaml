@@ -64,4 +64,26 @@ write_post:
     A publication-ready LinkedIn post of roughly {target_word_count} words using LinkedIn-native Unicode formatting (no Markdown),
     capturing the core idea, applying each voice example's tuning rule, honoring each knowledge post's stance, using minimal emojis,
     and ending with hashtags on the final line.
-  agent: writer
+
+research_trends:
+  description: >
+    Research recent, high-signal trends related to the following topic:
+
+    <topic>
+    {query}
+    </topic>
+
+    <sources>
+    {sources_summary}
+    </sources>
+
+    ### INSTRUCTIONS
+
+    - Use your search tool (`search_trend_sources`) to look up recent articles on the configured sources within roughly the last {recency_days} days.
+    - You may refine the search query once or twice if needed, then stop and synthesize your findings.
+    - Select up to {max_results} of the strongest, most relevant, non-duplicate findings for a LinkedIn content creator.
+    - CRITICAL GROUNDING RULE: Propose ONLY findings backed by exact URLs returned by the search tool during this run. Never invent, guess, or alter URLs, titles, or source names.
+    - For each finding, write a concise 1-2 sentence summary explaining why it matters and preserve the source name from the tool results.
+
+  expected_output: >
+    A structured list of up to {max_results} grounded trend items (title, exact URL from tool output, concise summary, source_name, and optional published_at).

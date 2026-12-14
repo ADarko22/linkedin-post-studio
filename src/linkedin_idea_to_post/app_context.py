@@ -11,6 +11,9 @@ from typing import TYPE_CHECKING
 from linkedin_idea_to_post.adapters.ai_workflow.crewai_draft_writer import (
     CrewaiDraftWriter,
 )
+from linkedin_idea_to_post.adapters.ai_workflow.crewai_trend_researcher import (
+    CrewaiTrendResearcher,
+)
 from linkedin_idea_to_post.adapters.ai_workflow.llm_factory import build_llm
 from linkedin_idea_to_post.adapters.embedding.embedding_generator import (
     PyTorchEmbeddingGenerator,
@@ -32,6 +35,9 @@ from linkedin_idea_to_post.adapters.persistence.sqlite_post_storage import (
 from linkedin_idea_to_post.adapters.persistence.sqllite_unit_of_work import (
     SqliteUnitOfWork,
 )
+from linkedin_idea_to_post.adapters.web_research.ddg_search_tool import (
+    DuckDuckGoSearchTool,
+)
 from linkedin_idea_to_post.config import AppConfig, ensure_app_dirs
 from linkedin_idea_to_post.use_case.drafting.draft_context_service import (
     DraftContextService,
@@ -41,6 +47,9 @@ from linkedin_idea_to_post.use_case.linkedin_ingestion.csv_importer import CsvIm
 from linkedin_idea_to_post.use_case.linkedin_ingestion.csv_parser import CsvParser
 from linkedin_idea_to_post.use_case.post_management.post_post_management_service import (
     PostStoreManagementService,
+)
+from linkedin_idea_to_post.use_case.trends.trend_research_service import (
+    TrendResearchService,
 )
 
 if TYPE_CHECKING:
@@ -164,6 +173,23 @@ class AppContext:
         )
 
     @cached_property
+    def trend_research_service(self) -> TrendResearchService:
+        llm = build_llm(
+            llm_settings=self.config.researcher_llm,
+            offline=self.offline,
+            env_var_hint="RESEARCHER_LLM__API_KEY",
+        )
+        researcher = CrewaiTrendResearcher(
+            llm=llm,
+            search_tool=DuckDuckGoSearchTool(),
+            offline=self.offline,
+        )
+        return TrendResearchService(
+            researcher=researcher,
+            settings=self.config.trends,
+        )
+
+    @cached_property
     def csv_importer(self) -> CsvImporter:
         return CsvImporter(
             parser=CsvParser(),
@@ -248,6 +274,8 @@ class AppContext:
                 to_invalidate.add("draft_context_service")
             if "writer_llm" in changed:
                 to_invalidate.add("draft_service")
+            if "researcher_llm" in changed or "trends" in changed:
+                to_invalidate.add("trend_research_service")
 
             self._invalidate_cached_services(to_invalidate)
             self.config = new_config
