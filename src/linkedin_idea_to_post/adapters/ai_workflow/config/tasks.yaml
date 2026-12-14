@@ -41,7 +41,23 @@ write_post:
     </knowledge_context>
 
 
-    ### 3. FORMATTING & LENGTH CONSTRAINTS
+    ### 3. RECENT TRENDS & EXTERNAL SOURCES
+    
+    Use the recent trends below as optional, grounded third-party developments relevant to the core idea.
+    
+    Treat these strictly as external third-party sources—never attribute them as your own past posts or prior opinions.
+    
+    Whenever you reference one of these trends, include its exact raw URL verbatim (never invent, shorten, or alter URLs).
+
+
+    <trend_context>
+    
+    {trend_context}
+    
+    </trend_context>
+
+
+    ### 4. FORMATTING & LENGTH CONSTRAINTS
     
     - Target length: approximately {target_word_count} words.
     
@@ -62,8 +78,8 @@ write_post:
 
   expected_output: >
     A publication-ready LinkedIn post of roughly {target_word_count} words using LinkedIn-native Unicode formatting (no Markdown),
-    capturing the core idea, applying each voice example's tuning rule, honoring each knowledge post's stance, using minimal emojis,
-    and ending with hashtags on the final line.
+    capturing the core idea, applying each voice example's tuning rule, honoring each knowledge post's stance, optionally weaving in
+    grounded trend references with their exact raw URLs, using minimal emojis, and ending with hashtags on the final line.
 
 research_trends:
   description: >

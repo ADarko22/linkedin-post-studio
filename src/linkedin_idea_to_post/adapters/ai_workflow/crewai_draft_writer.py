@@ -6,6 +6,7 @@ from typing import Any
 from linkedin_idea_to_post.adapters.ai_workflow.llm_errors import format_llm_error
 from linkedin_idea_to_post.adapters.ai_workflow.prompt_helpers import (
     format_knowledge_examples,
+    format_trend_context,
     format_voice_examples,
 )
 from linkedin_idea_to_post.adapters.ai_workflow.writer_crew import WriterCrew
@@ -29,6 +30,7 @@ class CrewaiDraftWriter(DraftWriter):
             "idea": request.idea,
             "voice_examples": format_voice_examples(request),
             "knowledge_examples": format_knowledge_examples(request),
+            "trend_context": format_trend_context(request),
             "target_word_count": request.context.target_word_count,
         }
         model = str(getattr(self.llm, "model", "") or "")

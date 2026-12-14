@@ -1,5 +1,8 @@
+import re
+
 from linkedin_idea_to_post.adapters.ai_workflow.prompt_helpers import (
     format_knowledge_examples,
+    format_trend_context,
     format_voice_examples,
     knowledge_stance_instruction,
     voice_tuning_instruction,
@@ -12,6 +15,7 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceSelection,
     VoiceTuning,
 )
+from linkedin_idea_to_post.domain.trends import TrendItem
 
 
 def test_format_voice_examples_with_no_examples() -> None:
@@ -156,3 +160,54 @@ def test_format_examples_strips_outer_whitespace(post_factory) -> None:
     assert "Content:\nFirst line\n\nSecond line\n</reference>" in (
         format_knowledge_examples(request)
     )
+
+
+def test_format_trend_context_with_no_trends() -> None:
+    request = DraftRequest(idea="test", context=DraftContext())
+
+    formatted = format_trend_context(request)
+
+    assert formatted.strip()
+    assert "<trend" not in formatted
+
+
+def test_format_trend_context_renders_indexed_items_and_optional_fields() -> None:
+    trend_full = TrendItem(
+        title="AI Coding Agents Reach Production",
+        url="https://example.com/ai-agents",
+        source_name="Engineering Weekly",
+        published_at="2026-04-01",
+        summary="  Teams report faster PR turnaround with scoped agents.  ",
+    )
+    trend_minimal = TrendItem(
+        title="Minimal Trend Without Summary",
+        url="https://example.com/minimal",
+        source_name="Dev News",
+        published_at=None,
+        summary="   ",
+    )
+    request = DraftRequest(
+        idea="test",
+        context=DraftContext(trend_items=[trend_full, trend_minimal]),
+    )
+
+    formatted = format_trend_context(request)
+    blocks = re.findall(r'<trend index="(\d+)">(.*?)</trend>', formatted, re.DOTALL)
+
+    assert [idx for idx, _ in blocks] == ["1", "2"]
+
+    first_block = blocks[0][1]
+    assert "Title: AI Coding Agents Reach Production" in first_block
+    assert "Source: Engineering Weekly" in first_block
+    assert "Published: 2026-04-01" in first_block
+    assert "URL: https://example.com/ai-agents" in first_block
+    assert (
+        "Summary: Teams report faster PR turnaround with scoped agents." in first_block
+    )
+
+    second_block = blocks[1][1]
+    assert "Title: Minimal Trend Without Summary" in second_block
+    assert "Source: Dev News" in second_block
+    assert "URL: https://example.com/minimal" in second_block
+    assert "Published:" not in second_block
+    assert "Summary:" not in second_block

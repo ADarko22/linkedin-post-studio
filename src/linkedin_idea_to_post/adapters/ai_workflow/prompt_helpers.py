@@ -82,3 +82,29 @@ def format_knowledge_examples(request: DraftRequest) -> str:
             "</reference>"
         )
     return "\n\n".join(blocks)
+
+
+def format_trend_context(request: DraftRequest) -> str:
+    """Format selected external trend items into prompt trend blocks."""
+    if not request.context.trend_items:
+        return "No external trends provided."
+
+    blocks: list[str] = []
+    for idx, item in enumerate(request.context.trend_items, start=1):
+        published = (item.published_at or "").strip()
+        source_line = f"Source: {item.source_name.strip()}"
+        if published:
+            source_line = f"{source_line} | Published: {published}"
+
+        lines = [
+            f'<trend index="{idx}">',
+            f"Title: {item.title.strip()}",
+            source_line,
+            f"URL: {item.url.strip()}",
+        ]
+        summary = item.summary.strip()
+        if summary:
+            lines.append(f"Summary: {summary}")
+        lines.append("</trend>")
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
