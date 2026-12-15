@@ -301,7 +301,12 @@ def build_draft_tab(
             sync_status()
             ui.notify(f"Saved ({saved_label}).", type="positive")
 
-        await layout.run_with_disabled([save_draft_btn, save_pub_btn], _save)
+        buttons = (
+            [save_pub_btn, save_draft_btn]
+            if status == PostStatus.PUBLISHED
+            else [save_draft_btn, save_pub_btn]
+        )
+        await layout.run_with_disabled(buttons, _save)
 
     def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
         nonlocal active_db_path

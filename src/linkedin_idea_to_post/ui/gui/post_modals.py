@@ -228,7 +228,7 @@ class ManagedPostModal:
 
         confirm_del_btn.on_click(
             lambda: layout.run_with_disabled(
-                [cancel_del_btn, confirm_del_btn], _confirm_delete
+                [confirm_del_btn, cancel_del_btn], _confirm_delete
             )
         )
         self._confirm_dialog = confirm_dialog

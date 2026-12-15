@@ -287,13 +287,22 @@ def pagination_bar(
 
 
 async def run_with_disabled[T](
-    buttons: Sequence[ui.button], fn: Callable[[], Awaitable[T]]
+    buttons: Sequence[ui.button],
+    fn: Callable[[], Awaitable[T]],
+    *,
+    loading: bool = True,
 ) -> T:
+    """Disable buttons while awaiting fn; buttons[0] receives the loading spinner when loading=True."""
     for btn in buttons:
         btn.disable()
+    primary = buttons[0] if loading and buttons else None
+    if primary is not None:
+        primary.props("loading")
     try:
         return await fn()
     finally:
+        if primary is not None and not primary.is_deleted:
+            primary.props(remove="loading")
         for btn in buttons:
             if not btn.is_deleted:
                 btn.enable()

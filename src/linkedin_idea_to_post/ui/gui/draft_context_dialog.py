@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from nicegui import ui
 
@@ -10,7 +11,7 @@ from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.config import ConfigurationError
 from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.storage import PostGetQuery
-from linkedin_idea_to_post.domain.trends import TrendResearchError
+from linkedin_idea_to_post.domain.trends import TrendItem, TrendResearchError
 from linkedin_idea_to_post.ui.gui import (
     context_mode_picker,
     layout,
@@ -340,6 +341,61 @@ class _ArchiveRolePane:
                 )
 
 
+def _safe_http_url(raw: str) -> str:
+    url = raw.strip()
+    parsed = urlsplit(url)
+    return url if parsed.scheme in {"http", "https"} and parsed.netloc else ""
+
+
+class _TrendReaderModal:
+    """Compact detail modal for reading a trend finding's full summary and source link."""
+
+    def __init__(self) -> None:
+        with layout.modal_dialog("md", blur="blur(3px)") as (dialog, _):
+            self._dialog = dialog
+            header = layout.modal_header("Trend Finding", on_close=dialog.close)
+            self._title = header.title_label
+            self._meta_row = primitives.row(gap="sm", shrink=True, wrap=True)
+            with primitives.scroll_box(height="sm"):
+                self._summary = primitives.text("", tone="prose")
+            self._url_row = primitives.row(gap="xs", shrink=True)
+            self._footer = primitives.row(justify="end", shrink=True)
+
+    def open(self, item: TrendItem) -> None:
+        self._title.set_text(item.title)
+        self._meta_row.clear()
+        with self._meta_row:
+            primitives.pill(item.source_name)
+            if item.published_at:
+                primitives.text(item.published_at, tone="muted", shrink=True)
+
+        self._summary.set_text(item.summary.strip() or "No summary provided.")
+
+        url = _safe_http_url(item.url)
+        self._url_row.clear()
+        self._url_row.set_visibility(bool(url))
+        if url:
+            with self._url_row:
+                ui.link(url, url, new_tab=True).classes(
+                    f"{LayoutClass.LINK} {LayoutClass.BREAK_ALL}"
+                )
+
+        self._footer.clear()
+        with self._footer:
+            primitives.button("Close", variant="flat", on_click=self._dialog.close)
+            if url:
+                open_btn = primitives.button(
+                    "Open Source",
+                    icon="open_in_new",
+                    variant="primary",
+                )
+                open_btn.props["href"] = url
+                open_btn.props["target"] = "_blank"
+                open_btn.props["rel"] = "noopener noreferrer"
+
+        self._dialog.open()
+
+
 class _TrendsPane:
     """Section pane for researching and curating live web trend findings."""
 
@@ -360,6 +416,7 @@ class _TrendsPane:
         self._on_change = on_change
         self._researching = False
         self._empty_research_btn: ui.button | None = None
+        self._reader = _TrendReaderModal()
 
         self.container = ui.element("div").classes(LayoutClass.STUDIO_ROLE_PANE)
         with self.container:
@@ -395,6 +452,14 @@ class _TrendsPane:
                     ).classes(LayoutClass.SHRINK_0)
 
             self._sources_lbl = primitives.text("", tone="muted", shrink=True)
+            self._status_row = primitives.row(gap="xs", shrink=True)
+            self._status_row.set_visibility(False)
+            with self._status_row:
+                ui.spinner(size="sm", color=ThemeColor.PRIMARY)
+                primitives.text(
+                    "Researching trends across active sources...",
+                    tone="muted",
+                )
             self._cards_box = ui.element("div").classes(LayoutClass.STUDIO_LIST_SCROLL)
 
         self.sync_config()
@@ -448,6 +513,7 @@ class _TrendsPane:
         item = entry.item
         card = layout.panel_card(size="compact")
         post_cards.set_card_muted(card, not entry.selected)
+        url = _safe_http_url(item.url)
 
         with card:
             with primitives.row(
@@ -458,15 +524,11 @@ class _TrendsPane:
                     lambda ev, t=entry, c=card: self._on_toggle(t, bool(ev.value), c)
                 )
 
-                url = item.url.strip()
-                if url.startswith(("http://", "https://")):
-                    ui.link(item.title, url, new_tab=True).classes(
-                        f"{LayoutClass.LINK} {LayoutClass.GROW_FLEX} font-medium leading-snug"
-                    )
-                else:
-                    ui.label(item.title).classes(
-                        f"{LayoutClass.TEXT_BODY} {LayoutClass.GROW_FLEX} font-medium leading-snug"
-                    )
+                title_lbl = ui.label(item.title).classes(
+                    f"{LayoutClass.TEXT_BODY} {LayoutClass.GROW_FLEX} "
+                    f"{LayoutClass.CLICKABLE_PRIMARY} font-medium leading-snug"
+                )
+                title_lbl.on("click", lambda _, it=item: self._reader.open(it))
 
                 with primitives.row(
                     full_width=False, shrink=True, gap="xs", no_wrap=True
@@ -474,6 +536,15 @@ class _TrendsPane:
                     primitives.pill(item.source_name)
                     if item.published_at:
                         primitives.text(item.published_at, tone="muted", shrink=True)
+                    if url:
+                        with ui.link("", url, new_tab=True).classes(
+                            "inline-flex items-center no-underline"
+                        ):
+                            primitives.icon(
+                                "open_in_new",
+                                size="18px",
+                                color=ThemeColor.PRIMARY,
+                            ).tooltip("Open source")
                     primitives.icon_button(
                         "delete",
                         color=ThemeColor.NEGATIVE,
@@ -485,7 +556,9 @@ class _TrendsPane:
             summary = item.summary.strip()
             if summary:
                 with ui.element("div").classes(LayoutClass.CARD_FOOTER_INDENT):
-                    primitives.text(summary, tone="muted")
+                    summary_lbl = primitives.text(summary, tone="muted")
+                    summary_lbl.classes(LayoutClass.CURSOR_POINTER)
+                    summary_lbl.on("click", lambda _, it=item: self._reader.open(it))
 
     def _on_toggle(
         self, target: TrendContextItem, checked: bool, card: ui.card
@@ -507,6 +580,10 @@ class _TrendsPane:
         ):
             self._empty_research_btn.set_enabled(enabled)
 
+    def _set_status_visible(self, visible: bool) -> None:
+        if not self._status_row.is_deleted:
+            self._status_row.set_visibility(visible)
+
     async def _on_research(self) -> None:
         if self._researching:
             return
@@ -519,6 +596,7 @@ class _TrendsPane:
             self._researching = True
             try:
                 self._set_empty_btn_enabled(False)
+                self._set_status_visible(True)
                 result = await run_blocking(
                     lambda: self._ctx.trend_research_service.research(idea),
                     ctx=self._ctx,
@@ -544,6 +622,7 @@ class _TrendsPane:
             finally:
                 self._researching = False
                 self._set_empty_btn_enabled(True)
+                self._set_status_visible(False)
 
             if self.container.is_deleted:
                 return
