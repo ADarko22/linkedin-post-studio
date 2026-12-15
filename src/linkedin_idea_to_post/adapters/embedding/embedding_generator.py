@@ -1,7 +1,7 @@
 import logging
 import shutil
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -133,3 +133,18 @@ class PyTorchEmbeddingGenerator(EmbeddingGenerator):
             embedding_model=self._embedding_settings.model_name,
             dimensions=len(embedding_vector),
         )
+
+    def embed_texts(self, texts: Sequence[str]) -> list[TextEmbedding]:
+        if not texts:
+            return []
+        embeddings = self._get_model().encode(list(texts), convert_to_numpy=True)
+        matrix = np.atleast_2d(np.asarray(embeddings, dtype=np.float32))
+        model_name = self._embedding_settings.model_name
+        return [
+            TextEmbedding(
+                vector=vector,
+                embedding_model=model_name,
+                dimensions=len(vector),
+            )
+            for vector in matrix.tolist()
+        ]

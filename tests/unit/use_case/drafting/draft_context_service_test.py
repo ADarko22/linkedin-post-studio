@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -47,6 +48,9 @@ class _StubEmbeddingGenerator:
             embedding_model="stub",
             dimensions=2,
         )
+
+    def embed_texts(self, texts: Sequence[str]) -> list[TextEmbedding]:
+        return [self.embed_text(text) for text in texts]
 
 
 class _StubRetriever:

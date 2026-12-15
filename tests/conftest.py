@@ -189,6 +189,9 @@ class MockEmbeddingGenerator(EmbeddingGenerator):
             vector=[1.0, 2.0],
         )
 
+    def embed_texts(self, texts: Sequence[str]) -> list[TextEmbedding]:
+        return [self.embed_text(text) for text in texts]
+
 
 @pytest.fixture
 def mock_embedding_generator() -> EmbeddingGenerator:

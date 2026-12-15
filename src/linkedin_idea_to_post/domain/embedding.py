@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Protocol
 
 from pydantic import BaseModel
@@ -15,3 +16,5 @@ class EmbeddingGenerator(Protocol):
     def generate(self, post: Post) -> PostEmbedding: ...
 
     def embed_text(self, text: str) -> TextEmbedding: ...
+
+    def embed_texts(self, texts: Sequence[str]) -> list[TextEmbedding]: ...
