@@ -4,8 +4,8 @@ This directory contains the orchestration logic for researching timely, high-sig
 sources for a given topic.
 
 The main class is [TrendResearchService](trend_research_service.py), which validates the query, selects the active
-`TrendSource` entries from `TrendsSettingsProtocol`, builds a `TrendResearchRequest`, and delegates execution to a
-`TrendResearcher` implementation.
+`TrendSource` entries from `TrendsSettingsProtocol`, builds a `TrendResearchRequest`, delegates execution to a
+`TrendResearcher` implementation, and ranks returned items by semantic relevance to the query.
 
 ## Trend Research Sequence Diagram
 
@@ -44,6 +44,7 @@ sequenceDiagram
     Note over Researcher: Curate grounded TrendItems (exact tool URLs)
     Researcher -->> Service: TrendResearchResult
     deactivate Researcher
+    Note over Service: Rank items by semantic relevance (ranking.py)
     Service -->> User: TrendResearchResult
     deactivate Service
 ```
@@ -69,7 +70,24 @@ local [KeyBERT](https://maartengr.github.io/KeyBERT/)-style keyword extraction (
 |---------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `needs_keyword_extraction(text: str) -> bool`                                                                       | Returns `True` when sanitized text is multi-sentence, multi-line, or longer than 8 words; concise single-sentence topics bypass embedding overhead.                                                                                           |
 | `extract_trend_keywords(text: str, embedding_generator: EmbeddingGenerator, *, max_keywords: int = 4) -> list[str]` | Passes short single-sentence topics straight through. For longer inputs, extracts `#hashtags` and 1–2 word phrases (stopwords removed), batch-embeds the document and candidates via `EmbeddingGenerator.embed_texts`, ranks by [Cosine Similarity](https://en.wikipedia.org/wiki/Cosine_similarity), and suppresses token-overlapping phrases. |
-| `build_search_query(keywords: Sequence[str]) -> str`                                                                | Deduplicates keywords case-insensitively. Returns a single term as-is, or combines 2+ keywords into an `OR` query with quoted multi-word phrases—e.g. `("coding agents" OR "context engineering" OR evals)`—so `site:<domain>` matches any selected topic. |
+| `build_search_query(keywords: Sequence[str]) -> str`                                                                | Deduplicates keywords case-insensitively and joins 2+ keywords with unquoted `" OR "` (e.g. `coding agents OR context engineering OR evals`) to preserve recall across scraped search engines. The CrewAI researcher prompt further instructs the agent to pass 1 focused 2–4 word topic per `search_trend_sources` call. |
+
+### Semantic Relevance Ranking ([ranking.py](ranking.py))
+
+Search engines return raw hits in inconsistent order across multiple sources and queries. Because ranking lives in the
+use-case layer rather than inside a single search adapter, it works identically for `DuckDuckGoSearchTool` and any
+future search backend (RSS, Algolia, Brave API, Tavily).
+
+| Function                                                                                                                 | Description                                                                                                                                                                                 |
+|--------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `rank_trends_by_relevance(items: Sequence[TrendItem], query: str, embedding_generator: EmbeddingGenerator) -> list[TrendItem]` | Batch-embeds `query` and each item's `"{title}. {summary}"` in one `embed_texts` call and returns items ordered by descending [Cosine Similarity](https://en.wikipedia.org/wiki/Cosine_similarity) (preserving input order on ties). |
+
+### Curated Area-Labeled Sources
+
+Each `TrendSource` includes an optional `category` label (curated macro-areas in `config.py`: `Business & Finance`,
+`Technology`, `Politics`, `Science`, `Sports`, `Culture & Lifestyle`, plus any user-defined area). Default presets are
+free (no paywall), Europe-focused publications with 4 broad defaults enabled and 5 toggleable presets; custom sources
+added by the user persist in `config.toml` until changed.
 
 ## Types of Trend Search
 
@@ -79,7 +97,8 @@ the core research workflow.
 ### Implemented
 
 - **Web Domain Search (`web_domain`)**: Queries each configured domain using the `site:<domain> <query>` search operator
-  and a recency time window (`d`, `w`, `m`, `y`) via keyless DuckDuckGo text search (`ddgs`).
+  and a recency time window (`d`, `w`, `m`, `y`) via keyless multi-engine search (`ddgs` pinned to
+  `duckduckgo,brave,startpage` with `region="wt-wt"` and hostname verification).
   - Learn more: [DuckDuckGo Search Syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/),
     [`ddgs` on PyPI](https://pypi.org/project/ddgs/).
 
@@ -123,5 +142,6 @@ The source types below are **planned for future incremental iterations** (not ye
     - [DuckDuckGoSearchTool](../../adapters/web_research/ddg_search_tool.py) (from `web_research`): the `web_domain`
       implementation backed by `ddgs`.
 4. [EmbeddingGenerator](../../domain/embedding.py) (from domain): provides batched `embed_texts` embeddings used by
-   [keyword_extractor.py](keyword_extractor.py) for semantic candidate ranking.
+   [keyword_extractor.py](keyword_extractor.py) for semantic candidate ranking and by [ranking.py](ranking.py) for
+   engine-agnostic trend relevance ranking.
     - [PyTorchEmbeddingGenerator](../../adapters/embedding/embedding_generator.py) (from `embedding`): local sentence-transformers implementation.

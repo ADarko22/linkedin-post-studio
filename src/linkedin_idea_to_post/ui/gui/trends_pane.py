@@ -158,7 +158,7 @@ class TrendsPane:
                     color=ThemeColor.PRIMARY,
                     tooltip="Extract keywords from Idea",
                     shrink=True,
-                    on_click=lambda: self._on_extract_keywords(force=True),
+                    on_click=lambda: self._on_extract_keywords(manual=True),
                 )
 
             self._chips_row = primitives.row(wrap=True, gap="xs", shrink=True)
@@ -229,7 +229,7 @@ class TrendsPane:
             or self._extracting
         ):
             return
-        await self._on_extract_keywords(force=False)
+        await self._on_extract_keywords(manual=False)
 
     def render_cards(self) -> None:
         self._cards_box.clear()
@@ -320,19 +320,33 @@ class TrendsPane:
         self._state.remove_trend_keyword(keyword)
         self.render_keywords()
 
-    async def _on_extract_keywords(self, *, force: bool) -> None:
+    def _apply_extracted_keywords(self, keywords: list[str], *, manual: bool) -> None:
+        if not manual:
+            if self._state.prefill_trend_keywords(keywords):
+                self.render_keywords()
+            return
+        if not keywords:
+            ui.notify("No keywords could be extracted from the Idea.", type="info")
+            return
+        added = self._state.merge_trend_keywords(keywords)
+        if not added:
+            ui.notify("All extracted keywords are already listed.", type="info")
+            return
+        ui.notify(f"Added {len(added)} keyword(s) from Idea.", type="positive")
+        self.render_keywords()
+
+    async def _on_extract_keywords(self, *, manual: bool) -> None:
         if self._extracting or self.container.is_deleted:
             return
         idea = self._get_idea().strip()
         if not idea:
-            if force:
+            if manual:
                 ui.notify("Write an idea first.", type="warning")
             return
 
         if not needs_keyword_extraction(idea):
             keywords = extract_trend_keywords(idea, self._ctx.embedding_generator)
-            if self._state.prefill_trend_keywords(keywords, force=force):
-                self.render_keywords()
+            self._apply_extracted_keywords(keywords, manual=manual)
             return
 
         async def _extract() -> None:
@@ -351,8 +365,7 @@ class TrendsPane:
 
             if self.container.is_deleted:
                 return
-            if self._state.prefill_trend_keywords(keywords, force=force):
-                self.render_keywords()
+            self._apply_extracted_keywords(keywords, manual=manual)
 
         await layout.run_with_disabled([self._extract_btn], _extract)
 

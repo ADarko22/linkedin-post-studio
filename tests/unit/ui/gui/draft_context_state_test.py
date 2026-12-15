@@ -497,9 +497,30 @@ def test_draft_context_state_prefill_trend_keywords_respects_manual_edits() -> N
     assert state.prefill_trend_keywords(["other"]) is False
     assert state.trend_keywords == ["coding agents", "evals", "rag"]
 
-    assert state.prefill_trend_keywords(["fresh topic"], force=True) is True
-    assert state.trend_keywords == ["fresh topic"]
-    assert state.trend_keywords_edited is False
+
+def test_draft_context_state_merge_trend_keywords_preserves_user_chips() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=1)
+    state.add_trend_keyword("European AI Act, sovereign cloud")
+
+    added = state.merge_trend_keywords(
+        [
+            "  ",
+            "european ai act",
+            "startup funding",
+            "Startup Funding",
+            "digital policy",
+        ]
+    )
+
+    assert added == ["startup funding", "digital policy"]
+    assert state.trend_keywords == [
+        "European AI Act",
+        "sovereign cloud",
+        "startup funding",
+        "digital policy",
+    ]
+    assert state.trend_keywords_edited is True
+    assert state.merge_trend_keywords(["DIGITAL POLICY"]) == []
 
 
 def test_draft_context_state_module_has_no_ui_or_adapter_imports() -> None:

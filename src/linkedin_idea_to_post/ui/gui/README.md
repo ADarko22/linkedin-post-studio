@@ -74,11 +74,12 @@ modules so view and component modules avoid inline styling and stay unit-testabl
       `HashtagDropdownFilter`.
     * `editor_toolbar.py` — `formatting_toolbar` (Unicode Bold/Italic selection toggles and copy action).
     * `trends_pane.py` — `TrendsPane` and `TrendReaderModal` (delegated from `draft_context_dialog.py`: removable
-      semantic keyword chips, inline keyword input, `Extract keywords from Idea`, live research loading spinner,
-      1-click source links, and trend detail modal).
+      semantic keyword chips, inline keyword input, additive `Extract keywords from Idea` that preserves user chips,
+      live research loading spinner, 1-click source links, and trend detail modal).
     * `config_fields.py` & `config_trends_card.py` — shared Config field helpers (`render_env_badge`, `field_block`,
-      `render_number_field`, `render_text_field`, `render_select_field`) and Trends settings card (`render_view_trends`,
-      `render_edit_trends` with editable `[[trends.sources]]` rows) used by `config_tab.py`.
+      `render_number_field`, `render_text_field`, `render_select_field`) and Trends settings card (`render_view_trends`
+      grouping sources by area/category, `render_edit_trends` with editable area-labeled `[[trends.sources]]` rows)
+      used by `config_tab.py`.
 * `*_state.py` (`posts_state.py`, `hashtag_picker_state.py`, `insights_state.py`, `draft_context_state.py`,
   `draft_history_state.py`, `import_state.py`, `config_state.py`) — NiceGUI-free state and transition logic covered by
   unit tests under `tests/unit/ui/gui/`.
@@ -96,9 +97,10 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   descriptive mode pickers (`context_mode_picker.py`) showing human labels and plain-English effects for `VoiceTuning`
   and `KnowledgeStance`; the interactive **Trends Research** pane (`trends_pane.py`) displays removable semantic keyword
   chips auto-prefilled on **Build Context** or when opening **Trends Research** (with inline add/remove controls and an
-  **Extract keywords from Idea** button), shows loading spinners during extraction and research, merges new proposals
-  unchecked by default for manual selection with 1-click source links and a `TrendReaderModal` detail view, and warns
-  when no researcher API key is configured.
+  additive **Extract keywords from Idea** button that merges newly extracted chips without overwriting user-added ones),
+  shows loading spinners during extraction and research, merges new relevance-ranked proposals unchecked by default for
+  manual selection with 1-click source links and a `TrendReaderModal` detail view, and warns when no researcher API key
+  is configured.
   Generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the
   draft toolbar, and navigate the last `N` drafts (restoring their saved Voice, Knowledge, and selected Trends context;
   configured via `[drafting].draft_history_limit`, default `5`). Drafting limits, researcher/trends settings, and API
@@ -118,8 +120,8 @@ The header navbar uses icon-only tabs with hover labels in the following order:
 * **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` header status pill and View-mode
   secret masking toggle, independent **AI Writer** and **AI Researcher** cards (each with its own API key input, LLM
   model presets for Google Gemini, OpenAI (ChatGPT), and Anthropic (Claude) plus custom `<provider>/<model>` entry,
-  temperature, and max tokens), a **Drafting** card, a **Trends** card (`max_results`, `recency_days`, and editable
-  `[[trends.sources]]` rows), collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with
+  temperature, and max tokens), a **Drafting** card, a **Trends** card (`max_results`, `recency_days`, and area-grouped
+  / editable `[[trends.sources]]` rows with curated macro-area or custom category labels), collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with
   dimension-change warning, locked `Set via <ENV_VAR>` badges for environment overrides, atomic persistence
   (`config.toml` + `0o600` `secrets.toml`), busy-task guard preventing reloads mid-job, and selective live `AppContext`
   reload.

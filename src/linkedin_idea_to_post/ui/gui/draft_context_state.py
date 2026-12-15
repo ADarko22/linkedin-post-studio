@@ -264,17 +264,21 @@ class DraftContextState:
             kept.append(TrendContextItem(item=item, selected=False))
         self.trends = kept
 
-    def add_trend_keyword(self, raw: str) -> list[str]:
+    def merge_trend_keywords(self, keywords: Sequence[str]) -> list[str]:
         seen = {kw.casefold() for kw in self.trend_keywords}
         added: list[str] = []
-        for part in raw.split(","):
-            cleaned = part.strip()
+        for raw in keywords:
+            cleaned = raw.strip()
             key = cleaned.casefold()
             if not cleaned or key in seen:
                 continue
             seen.add(key)
             self.trend_keywords.append(cleaned)
             added.append(cleaned)
+        return added
+
+    def add_trend_keyword(self, raw: str) -> list[str]:
+        added = self.merge_trend_keywords(raw.split(","))
         if added:
             self.trend_keywords_edited = True
         return added
@@ -287,21 +291,11 @@ class DraftContextState:
         # Clearing all chips allows auto-prefill from Idea to run again.
         self.trend_keywords_edited = bool(self.trend_keywords)
 
-    def prefill_trend_keywords(
-        self, keywords: Sequence[str], *, force: bool = False
-    ) -> bool:
-        if not force and self.trend_keywords_edited:
+    def prefill_trend_keywords(self, keywords: Sequence[str]) -> bool:
+        if self.trend_keywords_edited:
             return False
-        seen: set[str] = set()
-        cleaned_list: list[str] = []
-        for raw in keywords:
-            cleaned = raw.strip()
-            key = cleaned.casefold()
-            if not cleaned or key in seen:
-                continue
-            seen.add(key)
-            cleaned_list.append(cleaned)
-        self.trend_keywords = cleaned_list
+        self.trend_keywords = []
+        self.merge_trend_keywords(keywords)
         self.trend_keywords_edited = False
         return True
 
