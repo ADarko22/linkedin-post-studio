@@ -483,9 +483,6 @@ body {
   outline: 2px solid var(--q-primary);
   outline-offset: 2px;
 }
-.li2p-studio-nav-muted {
-  opacity: 0.78;
-}
 .li2p-studio-nav-item.li2p-studio-nav-active,
 .li2p-studio-nav-item.li2p-studio-nav-active:hover {
   background: var(--li2p-btn-soft-bg);
@@ -494,8 +491,7 @@ body {
   font-weight: 500;
   opacity: 1;
 }
-.li2p-studio-empty,
-.li2p-coming-soon-card {
+.li2p-studio-empty {
   background: var(--li2p-surface-subtle);
   border: 1px dashed var(--li2p-border-strong);
   border-radius: 8px;

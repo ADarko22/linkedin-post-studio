@@ -8,9 +8,7 @@ collapsed Advanced Settings drawer; Edit mode binds controls to an isolated
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
-from functools import partial
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +23,13 @@ from linkedin_idea_to_post.config import (
     resolve_secrets_path,
 )
 from linkedin_idea_to_post.ui.gui import layout, primitives
+from linkedin_idea_to_post.ui.gui.config_fields import (
+    field_block,
+    render_env_badge,
+    render_number_field,
+    render_select_field,
+    render_text_field,
+)
 from linkedin_idea_to_post.ui.gui.config_state import (
     DEVICE_OPTIONS,
     LLM_PROVIDERS,
@@ -37,6 +42,10 @@ from linkedin_idea_to_post.ui.gui.config_state import (
     llm_models_for_provider,
     llm_settings,
     split_llm_model,
+)
+from linkedin_idea_to_post.ui.gui.config_trends_card import (
+    render_edit_trends,
+    render_view_trends,
 )
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props, ThemeColor
 
@@ -107,14 +116,6 @@ _DRAFTING_NUM_FIELDS = (
     ("drafting.knowledge_examples_count", "Knowledge Examples", 0, 20, 1),
     ("drafting.draft_history_limit", "Draft History Limit", 1, 10, 1),
 )
-_TRENDS_VIEW_ROWS: tuple[tuple[str, str], ...] = (
-    ("Max Results", "trends.max_results"),
-    ("Recency (days)", "trends.recency_days"),
-)
-_TRENDS_NUM_FIELDS = (
-    ("trends.max_results", "Max Results", 1, 10, 1),
-    ("trends.recency_days", "Recency (days)", 1, 365, 1),
-)
 
 
 def _embedding_description(model_name: str) -> str:
@@ -144,11 +145,6 @@ def _display_value(cfg: AppConfig, state: ConfigState, field_key: str) -> str:
     return str(raw)
 
 
-def _render_env_badge(state: ConfigState, field_key: str) -> None:
-    if badge_text := state.env_badge_text(field_key):
-        ui.label(badge_text).classes(LayoutClass.ENV_LOCK_BADGE)
-
-
 def _render_kv_rows(
     cfg: AppConfig, state: ConfigState, rows: tuple[tuple[str, str], ...]
 ) -> None:
@@ -156,7 +152,7 @@ def _render_kv_rows(
         with ui.row().classes(LayoutClass.KV_ROW):
             with primitives.row(full_width=False, gap="xs", wrap=True):
                 ui.label(label).classes(LayoutClass.KV_KEY)
-                _render_env_badge(state, field_key)
+                render_env_badge(state, field_key)
             val_cls = (
                 LayoutClass.KV_VAL_MONO
                 if field_key in _MONO_FIELDS
@@ -165,101 +161,13 @@ def _render_kv_rows(
             ui.label(_display_value(cfg, state, field_key)).classes(val_cls)
 
 
-@contextmanager
-def _field_block(state: ConfigState, field_key: str) -> Iterator[bool]:
-    """Wrap an edit control with its env-lock badge above and validation error below."""
-    with primitives.column(gap="xs"):
-        _render_env_badge(state, field_key)
-        yield state.is_env_locked(field_key)
-        if error_text := state.field_errors.get(field_key):
-            ui.label(error_text).classes(LayoutClass.FIELD_ERROR)
-
-
-def _render_number_field(
-    state: ConfigState,
-    field_key: str,
-    label: str,
-    min_val: float | int,
-    max_val: float | int,
-    step: float | int,
-) -> None:
-    raw = state.form_values.get(field_key)
-    val = raw if isinstance(raw, (int, float)) else None
-    with _field_block(state, field_key) as locked:
-        inp = primitives.number_input(
-            label,
-            value=val,
-            min_val=min_val,
-            max_val=max_val,
-            step=step,
-            width="full",
-            disabled=locked,
-        )
-        inp.on_value_change(lambda e, k=field_key: state.set_field(k, e.value))
-
-
-def _render_text_field(
-    state: ConfigState, field_key: str, label: str, *, fallback: str = ""
-) -> None:
-    val = str(state.form_values.get(field_key, fallback))
-    with _field_block(state, field_key) as locked:
-        inp = primitives.text_input(label, value=val, clearable=False, disabled=locked)
-        inp.on_value_change(lambda e, k=field_key: state.set_field(k, e.value or ""))
-
-
-def _render_select_field(
-    state: ConfigState,
-    field_key: str,
-    label: str,
-    options: list[str] | dict[str, str],
-    *,
-    fallback: Any = None,
-) -> None:
-    current = state.form_values.get(field_key, fallback)
-    with _field_block(state, field_key) as locked:
-        sel = primitives.select_input(
-            options,
-            label=label,
-            value=current if current in options else None,
-            width="full",
-            disabled=locked,
-        )
-        sel.on_value_change(lambda e, k=field_key: state.set_field(k, e.value))
-
-
-def _render_view_trends(ctx: AppContext, state: ConfigState) -> None:
-    with layout.panel_card(size="md"):
-        ui.label("Trends").classes(LayoutClass.KV_TITLE)
-        _render_kv_rows(ctx.config, state, _TRENDS_VIEW_ROWS)
-
-        with primitives.column(gap="xs"):
-            with primitives.row(full_width=False, gap="xs", wrap=True):
-                ui.label("Sources").classes(LayoutClass.KV_KEY)
-                _render_env_badge(state, "trends.sources")
-
-            sources = ctx.config.trends.sources
-            if not sources:
-                primitives.text("No trend sources configured.", tone="muted")
-                return
-
-            for source in sources:
-                with ui.row().classes(LayoutClass.KV_ROW):
-                    with primitives.row(full_width=False, gap="sm", wrap=True):
-                        primitives.text(source.name, tone="body")
-                        primitives.text(source.target, tone="mono")
-                    primitives.pill(
-                        "Enabled" if source.enabled else "Disabled",
-                        tone="ready" if source.enabled else "neutral",
-                    )
-
-
 def _render_view_mode(ctx: AppContext, state: ConfigState) -> None:
     for title, rows in _PRIMARY_VIEW_SECTIONS.items():
         with layout.panel_card(size="md"):
             ui.label(title).classes(LayoutClass.KV_TITLE)
             _render_kv_rows(ctx.config, state, rows)
 
-    _render_view_trends(ctx, state)
+    render_view_trends(ctx, state)
 
     with (
         ui.expansion("Advanced Settings", icon="tune", value=False)
@@ -296,7 +204,7 @@ def _render_edit_api_key(
 ) -> ui.input:
     # Never pre-fill existing secret material into password inputs; empty input means
     # "keep", while typing a key and toggling "Clear saved API key" stay mutually exclusive.
-    with _field_block(state, f"{section}.api_key") as locked:
+    with field_block(state, f"{section}.api_key") as locked:
         api_input = primitives.text_input(
             "API Key",
             value=state.api_key_inputs[section],
@@ -340,7 +248,7 @@ def _render_edit_llm_section(
     model_str = str(state.form_values.get(model_field) or "")
     initial_provider, initial_model = split_llm_model(model_str)
 
-    with _field_block(state, model_field) as model_locked:
+    with field_block(state, model_field) as model_locked:
         with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
             provider_sel = primitives.select_input(
                 _PROVIDER_OPTIONS,
@@ -429,7 +337,7 @@ def _render_edit_llm_section(
 
     with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
         for field_name, label, min_val, max_val, step in _LLM_NUM_FIELDS:
-            _render_number_field(
+            render_number_field(
                 state, f"{section}.{field_name}", label, min_val, max_val, step
             )
 
@@ -442,7 +350,7 @@ def _render_edit_embedding(ctx: AppContext, state: ConfigState) -> None:
             state.form_values.get(emb_key, ctx.config.embedding.model_name) or ""
         )
         emb_opts = embedding_model_options(emb_str or None)
-        with _field_block(state, emb_key) as emb_locked:
+        with field_block(state, emb_key) as emb_locked:
             emb_sel = primitives.select_input(
                 emb_opts,
                 label="Embedding Model",
@@ -463,7 +371,7 @@ def _render_edit_embedding(ctx: AppContext, state: ConfigState) -> None:
             warn_banner.set_visibility(state.embedding_model_changed(ctx.config))
 
         emb_sel.on_value_change(_on_emb_change)
-        _render_select_field(
+        render_select_field(
             state,
             "embedding.device",
             "Device",
@@ -475,121 +383,15 @@ def _render_edit_embedding(ctx: AppContext, state: ConfigState) -> None:
 def _render_edit_storage(ctx: AppContext, state: ConfigState) -> None:
     with primitives.column(gap="sm"):
         ui.label("Storage").classes(LayoutClass.KV_TITLE)
-        _render_text_field(
+        render_text_field(
             state,
             "storage.db_path",
             "Database Path",
             fallback=str(ctx.config.storage.db_path),
         )
-        _render_number_field(
+        render_number_field(
             state, "storage.post_get_all_page_size", "Posts Page Size", 1, 200, 1
         )
-
-
-def _render_trend_source_row(
-    state: ConfigState,
-    idx: int,
-    source: dict[str, Any],
-    *,
-    locked: bool,
-    on_remove: Callable[[], None],
-) -> None:
-    with primitives.row(align="start", gap="sm", no_wrap=True):
-        cb = primitives.checkbox(
-            value=bool(source.get("enabled", True)),
-            compact=True,
-            disabled=locked,
-        )
-        cb.tooltip("Enable or disable source")
-        cb.on_value_change(
-            lambda e, i=idx: state.update_trend_source(i, "enabled", bool(e.value))
-        )
-
-        for field_name, label, placeholder in (
-            ("name", "Name", "e.g. Martin Fowler"),
-            ("target", "Domain", "e.g. martinfowler.com"),
-        ):
-            with primitives.column(gap="xs", full_width=False, grow=True):
-                inp = primitives.text_input(
-                    label,
-                    value=str(source.get(field_name) or ""),
-                    placeholder=placeholder,
-                    clearable=False,
-                    disabled=locked,
-                )
-                inp.on_value_change(
-                    lambda e, i=idx, f=field_name: state.update_trend_source(
-                        i, f, e.value or ""
-                    )
-                )
-                if err := state.field_errors.get(f"trends.sources.{idx}.{field_name}"):
-                    ui.label(err).classes(LayoutClass.FIELD_ERROR)
-
-        del_btn = primitives.icon_button(
-            "delete",
-            color=ThemeColor.NEGATIVE,
-            tooltip="Remove source",
-            shrink=True,
-            on_click=on_remove,
-        )
-        if locked:
-            del_btn.disable()
-
-
-def _render_edit_trends(state: ConfigState) -> None:
-    sources_locked = state.is_env_locked("trends.sources")
-    with layout.panel_card(size="md"):
-        ui.label("Trends").classes(LayoutClass.KV_TITLE)
-        with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
-            for spec in _TRENDS_NUM_FIELDS:
-                _render_number_field(state, *spec)
-
-        with primitives.row(justify="between", wrap=True):
-            with primitives.row(full_width=False, gap="xs", wrap=True):
-                ui.label("Sources").classes(LayoutClass.KV_KEY)
-                _render_env_badge(state, "trends.sources")
-            add_btn = primitives.button(
-                "Add source",
-                icon="add",
-                variant="outline",
-                tooltip="Add a web domain source",
-            )
-            if sources_locked:
-                add_btn.disable()
-
-        if sources_err := state.field_errors.get("trends.sources"):
-            ui.label(sources_err).classes(LayoutClass.FIELD_ERROR)
-
-        sources_box = primitives.column(gap="sm")
-
-        def _render_sources() -> None:
-            if sources_box.is_deleted:
-                return
-            sources_box.clear()
-            with sources_box:
-                sources = state.trend_sources()
-                if not sources:
-                    primitives.text("No trend sources configured.", tone="muted")
-                    return
-                for idx, source in enumerate(sources):
-                    _render_trend_source_row(
-                        state,
-                        idx,
-                        source,
-                        locked=sources_locked,
-                        on_remove=partial(_on_remove, idx),
-                    )
-
-        def _on_add() -> None:
-            state.add_trend_source()
-            _render_sources()
-
-        def _on_remove(index: int) -> None:
-            state.remove_trend_source(index)
-            _render_sources()
-
-        add_btn.on_click(_on_add)
-        _render_sources()
 
 
 def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
@@ -607,9 +409,9 @@ def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
         ui.label("Drafting").classes(LayoutClass.KV_TITLE)
         with ui.element("div").classes(LayoutClass.CONFIG_GRID_3):
             for spec in _DRAFTING_NUM_FIELDS:
-                _render_number_field(state, *spec)
+                render_number_field(state, *spec)
 
-    _render_edit_trends(state)
+    render_edit_trends(state)
 
     should_open = any(
         k.startswith(_ADVANCED_PREFIXES) for k in state.field_errors
@@ -642,7 +444,7 @@ def _render_header(
                 primitives.pill(status_text, tone=status_tone)
             with primitives.row(full_width=False, gap="xs", wrap=True):
                 primitives.text(str(state.resolved_path), tone="mono", break_all=True)
-                _render_env_badge(state, "config_path")
+                render_env_badge(state, "config_path")
 
         with primitives.row(full_width=False, gap="xs", shrink=True):
             if state.mode == "view":

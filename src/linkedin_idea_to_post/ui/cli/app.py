@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import NoReturn
 
 import click
 from click.exceptions import Exit
@@ -42,35 +43,28 @@ from linkedin_idea_to_post.use_case.trends.keyword_extractor import (
 console = Console()
 
 
+def _exit_with_error(
+    prefix: str, message: str, exc: Exception, *, hint: str | None = None
+) -> NoReturn:
+    error_line = Text(prefix, style="bold red")
+    error_line.append(message)
+    console.print(error_line)
+    if hint:
+        console.print(Text(f"Hint: {hint}", style="dim"))
+    raise Exit(code=1) from exc
+
+
 @contextmanager
 def _app_context(*, offline: bool = False) -> Iterator[AppContext]:
     try:
         ctx = build_app_context(offline=offline)
     except ConfigurationError as exc:
-        _handle_config_error(exc)
-        raise AssertionError("unreachable") from exc
+        _exit_with_error("Configuration error: ", str(exc), exc, hint=exc.hint)
 
     try:
         yield ctx
     finally:
         ctx.close()
-
-
-def _handle_config_error(exc: ConfigurationError) -> None:
-    error_line = Text("Configuration error: ", style="bold red")
-    error_line.append(str(exc))
-    console.print(error_line)
-    if exc.hint:
-        console.print(Text(f"Hint: {exc.hint}", style="dim"))
-    raise Exit(code=1) from exc
-
-
-def _handle_trend_error(exc: TrendResearchError) -> None:
-    message = exc.message or str(exc)
-    error_line = Text("Trend research failed: ", style="bold red")
-    error_line.append(message)
-    console.print(error_line)
-    raise Exit(code=1) from exc
 
 
 def _resolve_trend_query(raw_text: str, app: AppContext) -> str:
@@ -157,13 +151,11 @@ def draft(idea: str, dry_run: bool, offline: bool, trends: bool) -> None:
                 app.post_store_manager.save_post(post)
                 render_post_panel(console, post, title="Generated Post")
         except ConfigurationError as exc:
-            _handle_config_error(exc)
+            _exit_with_error("Configuration error: ", str(exc), exc, hint=exc.hint)
         except TrendResearchError as exc:
-            _handle_trend_error(exc)
+            _exit_with_error("Trend research failed: ", exc.message or str(exc), exc)
         except DraftGenerationError as exc:
-            message = exc.message or str(exc)
-            console.print(f"[bold red]Draft generation failed:[/bold red] {message}")
-            raise Exit(code=1) from exc
+            _exit_with_error("Draft generation failed: ", exc.message or str(exc), exc)
 
 
 @cli.command("research")
@@ -212,9 +204,9 @@ def research(
                 )
             render_trend_result(console, result)
         except ConfigurationError as exc:
-            _handle_config_error(exc)
+            _exit_with_error("Configuration error: ", str(exc), exc, hint=exc.hint)
         except TrendResearchError as exc:
-            _handle_trend_error(exc)
+            _exit_with_error("Trend research failed: ", exc.message or str(exc), exc)
 
 
 @cli.command("import-csv")

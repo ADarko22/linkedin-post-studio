@@ -76,6 +76,9 @@ modules so view and component modules avoid inline styling and stay unit-testabl
     * `trends_pane.py` — `TrendsPane` and `TrendReaderModal` (delegated from `draft_context_dialog.py`: removable
       semantic keyword chips, inline keyword input, `Extract keywords from Idea`, live research loading spinner,
       1-click source links, and trend detail modal).
+    * `config_fields.py` & `config_trends_card.py` — shared Config field helpers (`render_env_badge`, `field_block`,
+      `render_number_field`, `render_text_field`, `render_select_field`) and Trends settings card (`render_view_trends`,
+      `render_edit_trends` with editable `[[trends.sources]]` rows) used by `config_tab.py`.
 * `*_state.py` (`posts_state.py`, `hashtag_picker_state.py`, `insights_state.py`, `draft_context_state.py`,
   `draft_history_state.py`, `import_state.py`, `config_state.py`) — NiceGUI-free state and transition logic covered by
   unit tests under `tests/unit/ui/gui/`.

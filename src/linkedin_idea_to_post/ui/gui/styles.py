@@ -223,12 +223,8 @@ class LayoutClass:
     STUDIO_ROLE_PANE = (
         "w-full flex-1 min-h-0 flex flex-col flex-nowrap gap-3 overflow-hidden"
     )
-    STUDIO_COMING_SOON_PANE = (
-        "w-full flex-1 min-h-0 flex flex-col flex-nowrap gap-4 overflow-y-auto"
-    )
     STUDIO_NAV_ITEM = "li2p-studio-nav-item shrink-0 md:w-full"
     STUDIO_NAV_ACTIVE = "li2p-studio-nav-active"
-    STUDIO_NAV_MUTED = "li2p-studio-nav-muted"
     STUDIO_LIST_SCROLL = (
         "w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col "
         "flex-nowrap gap-2 pr-1"
@@ -237,7 +233,6 @@ class LayoutClass:
         "li2p-studio-empty w-full px-5 py-8 flex flex-col items-center "
         "justify-center text-center gap-1.5"
     )
-    COMING_SOON_CARD = "li2p-coming-soon-card w-full max-w-xl p-5 flex flex-col gap-3"
     MODE_TRIGGER = "li2p-mode-trigger shrink-0"
     MODE_MENU_CARD = "li2p-surface w-80 max-w-[92vw] p-1.5 gap-0.5"
     MODE_OPTION_ROW = "li2p-mode-option"

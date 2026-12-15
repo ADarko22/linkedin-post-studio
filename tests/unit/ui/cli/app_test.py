@@ -19,7 +19,11 @@ from linkedin_idea_to_post.config import (
     ResearcherLlmSettings,
     TrendsSettings,
 )
-from linkedin_idea_to_post.domain.drafting import Draft, DraftContext
+from linkedin_idea_to_post.domain.drafting import (
+    Draft,
+    DraftContext,
+    DraftGenerationError,
+)
 from linkedin_idea_to_post.domain.embedding import TextEmbedding
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.query import ClusterSortField, SortDirection
@@ -478,3 +482,31 @@ def test_cli_research_extracts_keywords_from_long_idea_and_displays_query(
     )
     assert "Trend keywords:" in result.output
     assert _EXPECTED_COMBINED_QUERY in result.output
+
+
+def test_cli_draft_renders_draft_generation_error_with_brackets_literally(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_context_service = MagicMock()
+    mock_context_service.create_context.return_value = DraftContext()
+    mock_draft_service = MagicMock()
+    mock_draft_service.compose.side_effect = DraftGenerationError(
+        "Rate limit exceeded for [writer_llm] model."
+    )
+
+    @contextmanager
+    def fake_ctx(*, offline: bool = False):
+        yield SimpleNamespace(
+            draft_context_service=mock_context_service,
+            draft_service=mock_draft_service,
+        )
+
+    monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
+
+    runner = CliRunner()
+    result = runner.invoke(cli_app.cli, ["draft", "AI coding agents", "--dry-run"])
+
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output
+    assert "Draft generation failed:" in result.output
+    assert "Rate limit exceeded for [writer_llm] model." in result.output
