@@ -74,6 +74,7 @@ _EMBEDDING_DEPENDENT_SERVICES: tuple[str, ...] = (
     "post_store_manager",
     "csv_importer",
     "draft_context_service",
+    "trend_research_service",
 )
 
 
@@ -187,6 +188,7 @@ class AppContext:
         return TrendResearchService(
             researcher=researcher,
             settings=self.config.trends,
+            embedding_generator=None if self.offline else self.embedding_generator,
         )
 
     @cached_property

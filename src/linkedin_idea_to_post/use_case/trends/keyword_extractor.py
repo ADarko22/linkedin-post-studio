@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Sequence
 
 from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator
 from linkedin_idea_to_post.domain.post_helpers import sanitize_body
+from linkedin_idea_to_post.use_case.trends.ranking import cosine_similarity
 
 _FAST_PATH_MAX_WORDS = 8
 _MAX_CANDIDATES = 150
@@ -161,15 +161,6 @@ _STOPWORDS = frozenset(
 )
 
 
-def _cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
-    dot = sum(x * y for x, y in zip(a, b, strict=True))
-    norm_a = math.sqrt(sum(x * x for x in a))
-    norm_b = math.sqrt(sum(y * y for y in b))
-    if norm_a == 0.0 or norm_b == 0.0:
-        return 0.0
-    return dot / (norm_a * norm_b)
-
-
 def _extract_candidates(cleaned: str) -> list[str]:
     lowered = cleaned.lower()
     seen: set[str] = set()
@@ -240,7 +231,7 @@ def extract_trend_keywords(
     doc_vector = embeddings[0].vector
     scored = sorted(
         (
-            (_cosine_similarity(doc_vector, emb.vector), phrase)
+            (cosine_similarity(doc_vector, emb.vector), phrase)
             for phrase, emb in zip(candidates, embeddings[1:], strict=True)
         ),
         key=lambda item: item[0],

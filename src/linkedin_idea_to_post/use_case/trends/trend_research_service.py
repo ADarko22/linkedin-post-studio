@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol
 
+from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator
 from linkedin_idea_to_post.domain.trends import (
     TrendResearcher,
     TrendResearchError,
@@ -10,6 +11,7 @@ from linkedin_idea_to_post.domain.trends import (
     TrendResearchResult,
     TrendSource,
 )
+from linkedin_idea_to_post.use_case.trends.ranking import rank_trends_by_relevance
 
 
 class TrendsSettingsProtocol(Protocol):
@@ -30,9 +32,11 @@ class TrendResearchService:
         self,
         researcher: TrendResearcher,
         settings: TrendsSettingsProtocol,
+        embedding_generator: EmbeddingGenerator | None = None,
     ) -> None:
         self._researcher = researcher
         self._settings = settings
+        self._embedding_generator = embedding_generator
 
     def research(
         self,
@@ -57,7 +61,15 @@ class TrendResearchService:
             if recency_days is not None
             else self._settings.recency_days,
         )
-        return self._researcher.research(request)
+        result = self._researcher.research(request)
+        if self._embedding_generator is not None and len(result.items) > 1:
+            ranked = rank_trends_by_relevance(
+                result.items,
+                cleaned_query,
+                self._embedding_generator,
+            )
+            return result.model_copy(update={"items": ranked})
+        return result
 
     def _select_sources(self, source_names: Sequence[str] | None) -> list[TrendSource]:
         if not source_names:
