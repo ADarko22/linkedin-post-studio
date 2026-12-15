@@ -96,8 +96,8 @@ research_trends:
     ### INSTRUCTIONS
 
     - Use your search tool (`search_trend_sources`) to look up recent articles on the configured sources within roughly the last {recency_days} days.
-    - Keep every `search_query` short and targeted: preserve clean `OR` / `"phrase"` operator queries or use 2-4 focused keywords—never pass multi-sentence prose.
-    - If a search returns no hits, split compound topics or broaden the keywords and retry once or twice, then stop and synthesize your findings.
+    - Run 1 focused topic per `search_trend_sources` call using 2-4 plain unquoted keywords (for example, if `<topic>` contains `A OR B`, call `search_trend_sources` with `A` and separately with `B`). Never combine OR clauses, quotes, or multi-sentence prose in a single tool call.
+    - If a search returns no hits, broaden the keywords for that topic and retry once, then stop and synthesize your findings.
     - Select up to {max_results} of the strongest, most relevant, non-duplicate findings for a LinkedIn content creator.
     - CRITICAL GROUNDING RULE: Propose ONLY findings backed by exact URLs returned by the search tool during this run. Never invent, guess, or alter URLs, titles, or source names.
     - For each finding, write a concise 1-2 sentence summary explaining why it matters and preserve the source name from the tool results.

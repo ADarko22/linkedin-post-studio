@@ -473,7 +473,7 @@ def test_draft_context_state_trend_keyword_chips_add_remove_and_query() -> None:
     state.add_trend_keyword("CODING AGENTS")
     assert state.trend_keywords == ["coding agents", "Context Engineering"]
     assert state.trend_keywords_edited is True
-    assert state.trend_search_query() == '("coding agents" OR "Context Engineering")'
+    assert state.trend_search_query() == "coding agents OR Context Engineering"
 
     state.remove_trend_keyword("Context Engineering")
     assert state.trend_keywords == ["coding agents"]

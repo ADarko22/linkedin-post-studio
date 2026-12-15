@@ -139,7 +139,7 @@ def test_extract_trend_keywords_overlap_uses_tokens_not_substrings() -> None:
                 "evals",
                 "  ",
             ],
-            '("coding agents" OR "context engineering" OR evals)',
+            "coding agents OR context engineering OR evals",
         ),
     ],
 )

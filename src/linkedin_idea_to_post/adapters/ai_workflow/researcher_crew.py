@@ -23,8 +23,9 @@ class TrendResearchOutput(BaseModel):
 class _SearchSourcesArgs(BaseModel):
     search_query: str = Field(
         description=(
-            "Targeted 2-4 keyword search or clean OR / quoted-phrase query "
-            "(never multi-sentence prose). Split or broaden topics if a search returns no hits."
+            "1 focused topic using 2-4 plain unquoted keywords (for example, search "
+            "'A' and 'B' in separate calls instead of combining OR clauses, quotes, or "
+            "passing multi-sentence prose)."
         )
     )
 

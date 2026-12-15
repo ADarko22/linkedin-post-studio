@@ -258,7 +258,7 @@ def extract_trend_keywords(
 
 
 def build_search_query(keywords: Sequence[str]) -> str:
-    """Format keywords into a DuckDuckGo OR query with quoted multi-word phrases."""
+    """Deduplicate keywords case-insensitively and join them with unquoted OR."""
     seen: set[str] = set()
     unique: list[str] = []
     for raw in keywords:
@@ -269,9 +269,4 @@ def build_search_query(keywords: Sequence[str]) -> str:
         seen.add(lowered)
         unique.append(cleaned)
 
-    if not unique:
-        return ""
-    if len(unique) == 1:
-        return unique[0]
-    terms = [f'"{keyword}"' if " " in keyword else keyword for keyword in unique]
-    return "(" + " OR ".join(terms) + ")"
+    return " OR ".join(unique)

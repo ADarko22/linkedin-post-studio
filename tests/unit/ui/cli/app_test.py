@@ -392,7 +392,7 @@ _KEYWORD_VECTORS = {
     "evals": [0.85, 0.53],
     "rag": [0.75, 0.66],
 }
-_EXPECTED_COMBINED_QUERY = '("coding agents" OR "prompt drift" OR evals OR rag)'
+_EXPECTED_COMBINED_QUERY = "coding agents OR prompt drift OR evals OR rag"
 
 
 def test_cli_draft_with_trends_extracts_keywords_from_long_idea_and_prints_them(

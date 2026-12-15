@@ -21,7 +21,9 @@ class _FakeDdgClient:
         handler: Callable[[str, str | None, int | None], list[dict[str, Any]]],
     ) -> None:
         self._handler = handler
-        self.calls: list[tuple[str, str | None, int | None]] = []
+        self.calls: list[
+            tuple[str, str | None, int | None, str | None, str | None]
+        ] = []
 
     def __enter__(self) -> _FakeDdgClient:
         return self
@@ -35,8 +37,10 @@ class _FakeDdgClient:
         *,
         timelimit: str | None = None,
         max_results: int | None = None,
+        backend: str | None = None,
+        region: str | None = None,
     ) -> list[dict[str, Any]]:
-        self.calls.append((query, timelimit, max_results))
+        self.calls.append((query, timelimit, max_results, backend, region))
         return self._handler(query, timelimit, max_results)
 
 
@@ -73,8 +77,20 @@ def test_search_scopes_queries_per_source_and_maps_hits_to_trend_items() -> None
     result = tool.search(request)
 
     assert fake_client.calls == [
-        ("site:techcrunch.com AI coding agents", "m", 4),
-        ("site:martinfowler.com AI coding agents", "m", 4),
+        (
+            "site:techcrunch.com AI coding agents",
+            "m",
+            4,
+            "duckduckgo,brave,startpage",
+            "wt-wt",
+        ),
+        (
+            "site:martinfowler.com AI coding agents",
+            "m",
+            4,
+            "duckduckgo,brave,startpage",
+            "wt-wt",
+        ),
     ]
     assert result.query == "AI coding agents"
     assert result.warnings == []
@@ -122,18 +138,24 @@ def test_search_maps_recency_days_to_ddg_timelimit(
     tool.search(request)
 
     assert fake_client.calls == [
-        ("site:arxiv.org agentic workflows", expected_timelimit, 3)
+        (
+            "site:arxiv.org agentic workflows",
+            expected_timelimit,
+            3,
+            "duckduckgo,brave,startpage",
+            "wt-wt",
+        )
     ]
 
 
 def test_search_deduplicates_urls_across_sources_and_skips_incomplete_hits() -> None:
     sources = [
-        TrendSource(name="Source A", target="a.example.com"),
-        TrendSource(name="Source B", target="b.example.com"),
+        TrendSource(name="Source A", target="example.com"),
+        TrendSource(name="Source B", target="sub.example.com"),
     ]
-    shared_url = "https://shared.example.com/post"
+    shared_url = "https://sub.example.com/post"
     responses: dict[str, list[dict[str, Any]]] = {
-        "site:a.example.com rag": [
+        "site:example.com rag": [
             {
                 "title": "First Copy",
                 "href": shared_url,
@@ -145,23 +167,23 @@ def test_search_deduplicates_urls_across_sources_and_skips_incomplete_hits() -> 
             },
             {
                 "title": "",
-                "href": "https://a.example.com/blank-title",
+                "href": "https://example.com/blank-title",
                 "body": "Should be skipped",
             },
         ],
-        "site:b.example.com rag": [
+        "site:sub.example.com rag": [
             {
                 "title": "Duplicate Copy",
                 "href": shared_url,
                 "body": "Summary B",
             },
             {
-                "href": "https://b.example.com/no-title",
+                "href": "https://sub.example.com/no-title",
                 "body": "Should be skipped",
             },
             {
                 "title": "Unique Post",
-                "href": "https://b.example.com/unique",
+                "href": "https://sub.example.com/unique",
                 "body": "Summary Unique",
             },
         ],
@@ -173,10 +195,51 @@ def test_search_deduplicates_urls_across_sources_and_skips_incomplete_hits() -> 
 
     assert [item.url for item in result.items] == [
         shared_url,
-        "https://b.example.com/unique",
+        "https://sub.example.com/unique",
     ]
     assert result.items[0].source_name == "Source A"
     assert result.items[1].source_name == "Source B"
+
+
+@pytest.mark.parametrize(
+    "target",
+    ["techcrunch.com", "https://www.techcrunch.com/ai/"],
+)
+def test_search_drops_off_domain_hits_and_keeps_exact_and_subdomains(
+    target: str,
+) -> None:
+    sources = [TrendSource(name="TechCrunch", target=target)]
+    hits = [
+        {
+            "title": "Exact Match",
+            "href": "https://techcrunch.com/exact",
+            "body": "On-domain article.",
+        },
+        {
+            "title": "Subdomain Match",
+            "href": "https://blog.techcrunch.com/bar",
+            "body": "Subdomain article.",
+        },
+        {
+            "title": "Off-Domain Hit",
+            "href": "https://other-site.com/foo",
+            "body": "Unrelated host.",
+        },
+        {
+            "title": "Suffix-Spoof Hit",
+            "href": "https://nottechcrunch.com/baz",
+            "body": "Different root domain.",
+        },
+    ]
+    fake_client = _FakeDdgClient(lambda _q, _tl, _mr: hits)
+    tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
+
+    result = tool.search(TrendResearchRequest(query="ai agents", sources=sources))
+
+    assert [item.url for item in result.items] == [
+        "https://techcrunch.com/exact",
+        "https://blog.techcrunch.com/bar",
+    ]
 
 
 def test_search_warns_and_continues_when_one_source_raises() -> None:
