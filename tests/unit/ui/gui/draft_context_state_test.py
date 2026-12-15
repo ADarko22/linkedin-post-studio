@@ -466,6 +466,42 @@ def test_draft_context_state_trends_build_and_restore_round_trip() -> None:
     assert restored.trends == []
 
 
+def test_draft_context_state_trend_keyword_chips_add_remove_and_query() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=1)
+
+    state.add_trend_keyword("coding agents, Context Engineering, coding agents,  ")
+    state.add_trend_keyword("CODING AGENTS")
+    assert state.trend_keywords == ["coding agents", "Context Engineering"]
+    assert state.trend_keywords_edited is True
+    assert state.trend_search_query() == '("coding agents" OR "Context Engineering")'
+
+    state.remove_trend_keyword("Context Engineering")
+    assert state.trend_keywords == ["coding agents"]
+    assert state.trend_search_query() == "coding agents"
+
+    state.remove_trend_keyword("coding agents")
+    assert state.trend_keywords == []
+    assert state.trend_search_query() == ""
+    assert state.trend_keywords_edited is False
+
+
+def test_draft_context_state_prefill_trend_keywords_respects_manual_edits() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=1)
+
+    assert state.prefill_trend_keywords(["coding agents", "evals"]) is True
+    assert state.trend_keywords == ["coding agents", "evals"]
+    assert state.trend_keywords_edited is False
+
+    state.add_trend_keyword("rag")
+    assert state.trend_keywords_edited is True
+    assert state.prefill_trend_keywords(["other"]) is False
+    assert state.trend_keywords == ["coding agents", "evals", "rag"]
+
+    assert state.prefill_trend_keywords(["fresh topic"], force=True) is True
+    assert state.trend_keywords == ["fresh topic"]
+    assert state.trend_keywords_edited is False
+
+
 def test_draft_context_state_module_has_no_ui_or_adapter_imports() -> None:
     assert draft_context_state.__file__ is not None
     module_path = Path(draft_context_state.__file__)

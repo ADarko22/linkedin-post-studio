@@ -16,6 +16,7 @@ from linkedin_idea_to_post.domain.drafting import (
 )
 from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.trends import TrendItem
+from linkedin_idea_to_post.use_case.trends.keyword_extractor import build_search_query
 
 MAX_SEARCH = 15
 Role = Literal["voice", "knowledge"]
@@ -201,6 +202,8 @@ class DraftContextState:
     voice: list[ContextItem] = field(default_factory=list)
     knowledge: list[ContextItem] = field(default_factory=list)
     trends: list[TrendContextItem] = field(default_factory=list)
+    trend_keywords: list[str] = field(default_factory=list)
+    trend_keywords_edited: bool = False
     active_section: ContextSectionId = "voice"
 
     def select_section(self, section_id: ContextSectionId) -> None:
@@ -260,6 +263,50 @@ class DraftContextState:
             seen_urls.add(key)
             kept.append(TrendContextItem(item=item, selected=False))
         self.trends = kept
+
+    def add_trend_keyword(self, raw: str) -> list[str]:
+        seen = {kw.casefold() for kw in self.trend_keywords}
+        added: list[str] = []
+        for part in raw.split(","):
+            cleaned = part.strip()
+            key = cleaned.casefold()
+            if not cleaned or key in seen:
+                continue
+            seen.add(key)
+            self.trend_keywords.append(cleaned)
+            added.append(cleaned)
+        if added:
+            self.trend_keywords_edited = True
+        return added
+
+    def remove_trend_keyword(self, keyword: str) -> None:
+        updated = [kw for kw in self.trend_keywords if kw != keyword]
+        if len(updated) == len(self.trend_keywords):
+            return
+        self.trend_keywords = updated
+        # Clearing all chips allows auto-prefill from Idea to run again.
+        self.trend_keywords_edited = bool(self.trend_keywords)
+
+    def prefill_trend_keywords(
+        self, keywords: Sequence[str], *, force: bool = False
+    ) -> bool:
+        if not force and self.trend_keywords_edited:
+            return False
+        seen: set[str] = set()
+        cleaned_list: list[str] = []
+        for raw in keywords:
+            cleaned = raw.strip()
+            key = cleaned.casefold()
+            if not cleaned or key in seen:
+                continue
+            seen.add(key)
+            cleaned_list.append(cleaned)
+        self.trend_keywords = cleaned_list
+        self.trend_keywords_edited = False
+        return True
+
+    def trend_search_query(self) -> str:
+        return build_search_query(self.trend_keywords)
 
     def items_for(self, role: Role) -> list[ContextItem]:
         return self.voice if role == "voice" else self.knowledge

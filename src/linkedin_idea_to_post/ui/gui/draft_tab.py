@@ -8,6 +8,7 @@ from linkedin_idea_to_post.app_context import AppContext
 from linkedin_idea_to_post.config import AppConfig, ConfigurationError
 from linkedin_idea_to_post.domain.drafting import (
     Draft,
+    DraftContext,
     DraftGenerationError,
     DraftRequest,
 )
@@ -24,6 +25,9 @@ from linkedin_idea_to_post.ui.gui.draft_history_state import (
 )
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, ThemeColor
+from linkedin_idea_to_post.use_case.trends.keyword_extractor import (
+    extract_trend_keywords,
+)
 
 
 def build_draft_tab(
@@ -197,13 +201,24 @@ def build_draft_tab(
         target_word_count = int(words_input.value or DEFAULT_TARGET_WORDS)
 
         async def _build() -> None:
+            should_extract = not ctx_state.trend_keywords_edited
+
+            def _create_context_and_keywords() -> tuple[DraftContext, list[str]]:
+                built_ctx = ctx.draft_context_service.create_context(
+                    idea=idea,
+                    target_word_count=target_word_count,
+                )
+                extracted_keywords = (
+                    extract_trend_keywords(idea, ctx.embedding_generator)
+                    if should_extract
+                    else []
+                )
+                return built_ctx, extracted_keywords
+
             try:
-                draft_ctx = await layout.run_with_embedding_feedback(
+                draft_ctx, keywords = await layout.run_with_embedding_feedback(
                     ctx,
-                    lambda: ctx.draft_context_service.create_context(
-                        idea=idea,
-                        target_word_count=target_word_count,
-                    ),
+                    _create_context_and_keywords,
                 )
             except Exception as exc:
                 if build_btn.is_deleted:
@@ -213,6 +228,8 @@ def build_draft_tab(
             if build_btn.is_deleted:
                 return
             ctx_state.merge_auto(draft_ctx)
+            if should_extract:
+                ctx_state.prefill_trend_keywords(keywords)
             ctx_dialog.refresh()
             ctx_dialog.open(focus_actionable=True)
 
