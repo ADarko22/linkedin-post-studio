@@ -16,12 +16,13 @@ style and stance.
    posts, fuses rankings, and selects voice examples (human-authored posts tuned by style/length) and knowledge
    references (contextual posts with explicit stances).
 2. **Draft Generation (`DraftService` + CrewAI)**: Injects the core idea, tuned voice examples, stance-annotated
-   knowledge posts, and optional researched trends (`<trend_context>` via `li2p draft --trends`) into `WriterCrew` to
-   produce a LinkedIn-ready draft.
+   knowledge posts, and optional researched trends (`<trend_context>` via `li2p draft --trends` or the GUI Draft
+   Context Studio) into `WriterCrew` to produce a LinkedIn-ready draft.
 3. **Trends Research (`TrendResearchService` + CrewAI)**: Searches configured web domains (`web_domain` via DuckDuckGo)
-   for recent developments on a topic via `li2p research`, or attaches grounded trend items directly to `DraftContext`
-   via `li2p draft --trends` *(interactive GUI Trends pane and GUI `[researcher_llm]`/`[trends]` config controls are
-   planned follow-ups)*. See [Trends Research Documentation](src/linkedin_idea_to_post/use_case/trends/README.md).
+   for recent developments on a topic via `li2p research`, attaches grounded trend items directly to `DraftContext`
+   via `li2p draft --trends`, or curates them interactively in the GUI Draft Context Studio (**Trends Research** pane)
+   with sources and researcher LLM settings editable in the GUI **Config** tab. See
+   [Trends Research Documentation](src/linkedin_idea_to_post/use_case/trends/README.md).
 4. **Persistence & Import**: Stores and queries posts locally in SQLite and supports importing historical posts from
    CSV (`Shares.csv`).
 
@@ -90,29 +91,28 @@ Settings follow 12-factor precedence (highest to lowest):
 
 1. **Process environment variables** (`SECTION__FIELD`, case-insensitive; blank/whitespace values are ignored).
 2. **`APP_DIR / "secrets.toml"`** (secret values such as `[writer_llm].api_key` and `[researcher_llm].api_key`).
-3. **Resolved `config.toml`** (non-secret settings, including `[trends]` defaults such as `max_results`, `recency_days`,
-   and optional `[[trends.sources]]` overrides, plus `[researcher_llm]` model/temperature/max_tokens).
+3. **Resolved `config.toml`** (non-secret settings, including `[trends]` settings and default `[[trends.sources]]`
+   entries, plus `[researcher_llm]` model/temperature/max_tokens).
 4. **Built-in defaults** in `config.py` (including `embedding.device = "auto"`, model-derived cache paths, default
    `[researcher_llm].temperature = 0.2`, and default `[trends].sources` web domains).
 
 Any setting overridden by an environment variable is locked in the GUI **Config** tab with a `Set via <ENV_VAR>` badge
-(GUI editing currently covers `writer_llm`, `drafting`, `embedding`, and `storage`; GUI controls for `researcher_llm`
-and `trends` are planned).
+(the GUI **Config** tab edits `writer_llm`, `researcher_llm`, `trends`, `drafting`, `embedding`, and `storage`).
 
-| Environment Variable      | Scope               | Default      | Description                                                                                        |
-|---------------------------|---------------------|--------------|----------------------------------------------------------------------------------------------------|
-| `LI2P_CONFIG`             | CLI & GUI           | *(auto)*     | Explicit path to `config.toml`, bypassing `./config.toml` and `APP_DIR / "config.toml"`.           |
-| `LI2P_PORT`               | GUI                 | `8080`       | Preferred `127.0.0.1` port (`1–65535`). Falls back automatically to a free localhost port if busy. |
-| `LI2P_NO_BROWSER`         | GUI                 | `0`          | Set to `1` to disable automatically opening the browser on `li2p-gui` startup.                     |
-| `LI2P_DEV_RELOAD`         | GUI (dev)           | `0`          | Set to `1` to enable NiceGUI/Uvicorn live reload watching `src/` during development.               |
-| `WRITER_LLM__API_KEY`     | CLI & GUI           | *(unset)*    | Writer LLM provider API key (overrides `secrets.toml`).                                            |
-| `WRITER_LLM__<FIELD>`     | CLI & GUI           | *(see file)* | Override writer `API_KEY`, `MODEL`, `TEMPERATURE`, or `MAX_TOKENS`.                                |
-| `RESEARCHER_LLM__API_KEY` | CLI *(GUI planned)* | *(unset)*    | Researcher LLM provider API key (overrides `secrets.toml`; never falls back to `WRITER_LLM`).      |
-| `RESEARCHER_LLM__<FIELD>` | CLI *(GUI planned)* | *(see file)* | Override researcher `API_KEY`, `MODEL`, `TEMPERATURE` (default `0.2`), or `MAX_TOKENS`.            |
-| `TRENDS__<FIELD>`         | CLI *(GUI planned)* | *(see file)* | Override `MAX_RESULTS` (`1–10`), `RECENCY_DAYS` (`1–365`), or `SOURCES` (JSON list of sources).    |
-| `DRAFTING__<FIELD>`       | CLI & GUI           | *(see file)* | Override `VOICE_EXAMPLES_COUNT`, `KNOWLEDGE_EXAMPLES_COUNT`, or `DRAFT_HISTORY_LIMIT`.             |
-| `EMBEDDING__<FIELD>`      | CLI & GUI           | *(see file)* | Override `MODEL_NAME`, `LOCAL_MODEL_PATH`, or `DEVICE` (`auto`, `cpu`, `cuda`, `mps`).             |
-| `STORAGE__<FIELD>`        | CLI & GUI           | *(see file)* | Override `DB_PATH` or `POST_GET_ALL_PAGE_SIZE`.                                                    |
+| Environment Variable      | Scope     | Default      | Description                                                                                        |
+|---------------------------|-----------|--------------|----------------------------------------------------------------------------------------------------|
+| `LI2P_CONFIG`             | CLI & GUI | *(auto)*     | Explicit path to `config.toml`, bypassing `./config.toml` and `APP_DIR / "config.toml"`.           |
+| `LI2P_PORT`               | GUI       | `8080`       | Preferred `127.0.0.1` port (`1–65535`). Falls back automatically to a free localhost port if busy. |
+| `LI2P_NO_BROWSER`         | GUI       | `0`          | Set to `1` to disable automatically opening the browser on `li2p-gui` startup.                     |
+| `LI2P_DEV_RELOAD`         | GUI (dev) | `0`          | Set to `1` to enable NiceGUI/Uvicorn live reload watching `src/` during development.               |
+| `WRITER_LLM__API_KEY`     | CLI & GUI | *(unset)*    | Writer LLM provider API key (overrides `secrets.toml`).                                            |
+| `WRITER_LLM__<FIELD>`     | CLI & GUI | *(see file)* | Override writer `API_KEY`, `MODEL`, `TEMPERATURE`, or `MAX_TOKENS`.                                |
+| `RESEARCHER_LLM__API_KEY` | CLI & GUI | *(unset)*    | Researcher LLM provider API key (overrides `secrets.toml`; never falls back to `WRITER_LLM`).      |
+| `RESEARCHER_LLM__<FIELD>` | CLI & GUI | *(see file)* | Override researcher `API_KEY`, `MODEL`, `TEMPERATURE` (default `0.2`), or `MAX_TOKENS`.            |
+| `TRENDS__<FIELD>`         | CLI & GUI | *(see file)* | Override `MAX_RESULTS` (`1–10`), `RECENCY_DAYS` (`1–365`), or `SOURCES` (JSON list of sources).    |
+| `DRAFTING__<FIELD>`       | CLI & GUI | *(see file)* | Override `VOICE_EXAMPLES_COUNT`, `KNOWLEDGE_EXAMPLES_COUNT`, or `DRAFT_HISTORY_LIMIT`.             |
+| `EMBEDDING__<FIELD>`      | CLI & GUI | *(see file)* | Override `MODEL_NAME`, `LOCAL_MODEL_PATH`, or `DEVICE` (`auto`, `cpu`, `cuda`, `mps`).             |
+| `STORAGE__<FIELD>`        | CLI & GUI | *(see file)* | Override `DB_PATH` or `POST_GET_ALL_PAGE_SIZE`.                                                    |
 
 #### 4. Supported LLM Providers
 

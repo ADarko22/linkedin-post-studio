@@ -83,14 +83,16 @@ modules so view and component modules avoid inline styling and stay unit-testabl
 The header navbar uses icon-only tabs with hover labels in the following order:
 
 * **Draft**: Fixed-height 2-column workspace (`Idea` and `Draft`). Shows a setup banner jumping straight to **Config**
-  Edit mode when no API key is configured. Enter an idea and curate drafting context via the multi-section
-  `DraftContextDialog` studio (**Voice**, **Knowledge**, and a **Trends Research** preview section driven by
-  `DEFAULT_CONTEXT_SECTIONS`): each archive section offers contextual debounced search, breathable two-row post cards
-  with word-count metadata, and descriptive mode pickers (`context_mode_picker.py`) showing human labels and
-  plain-English effects for `VoiceTuning` and `KnowledgeStance`. Generate a draft, apply LinkedIn-native Unicode
-  Bold/Italic formatting to selected text or copy to clipboard via the draft toolbar, and navigate the last `N` drafts
-  (with their saved context restored on selection; configured via `[drafting].draft_history_limit`, default `5`).
-  Drafting limits and API key status reactively update when settings are saved without clearing unsaved drafts.
+  Edit mode when no writer API key is configured. Enter an idea and curate drafting context via the multi-section
+  `DraftContextDialog` studio (**Voice**, **Knowledge**, and **Trends Research**, summarized by the `V · K · T` context
+  chip): archive sections offer contextual debounced search, breathable two-row post cards with word-count metadata, and
+  descriptive mode pickers (`context_mode_picker.py`) showing human labels and plain-English effects for `VoiceTuning`
+  and `KnowledgeStance`; the interactive **Trends Research** pane runs **Research** directly from the current Idea,
+  merges new proposals unchecked by default for manual selection, and warns when no researcher API key is configured.
+  Generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the
+  draft toolbar, and navigate the last `N` drafts (restoring their saved Voice, Knowledge, and selected Trends context;
+  configured via `[drafting].draft_history_limit`, default `5`). Drafting limits, researcher/trends settings, and API
+  key status reactively update when settings are saved without clearing unsaved drafts.
 * **Posts**: Reactive search, right-aligned `HashtagDropdownFilter` (debounced prefix DB search, paginated loading,
   `OR`/`AND` match toggle, and in-menu deselect-all icon), toolbar **Import** button launching `ImportPostsModal`
   (with a direct link to LinkedIn's data export page for `Shares.csv`, two-step preview/selection, and automatic list
@@ -103,9 +105,12 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   cluster counts and post lists, and sort direction toggle. Displays paginated circular `topic_cluster_card` bubbles;
   clicking a cluster opens its paginated posts modal where each post opens `ManagedPostModal`. Reactively reloads
   clusters and open cluster modals when storage settings (DB path or page size) change.
-* **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` status pill, secret masking
-  toggle, LLM model presets for Google Gemini, OpenAI (ChatGPT), and Anthropic (Claude) plus custom `<provider>/<model>`
-  entry, collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with dimension-change
-  warning, locked `Set via <ENV_VAR>` badges for environment overrides, atomic persistence (`config.toml` + `0o600`
-  `secrets.toml`), busy-task guard preventing reloads mid-job, and selective live `AppContext` reload.
+* **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` header status pill and View-mode
+  secret masking toggle, independent **AI Writer** and **AI Researcher** cards (each with its own API key input, LLM
+  model presets for Google Gemini, OpenAI (ChatGPT), and Anthropic (Claude) plus custom `<provider>/<model>` entry,
+  temperature, and max tokens), a **Drafting** card, a **Trends** card (`max_results`, `recency_days`, and editable
+  `[[trends.sources]]` rows), collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with
+  dimension-change warning, locked `Set via <ENV_VAR>` badges for environment overrides, atomic persistence
+  (`config.toml` + `0o600` `secrets.toml`), busy-task guard preventing reloads mid-job, and selective live `AppContext`
+  reload.
 * **Light / Dark Theme**: Toggle between low-contrast pastel light and dark palettes from the header theme button.

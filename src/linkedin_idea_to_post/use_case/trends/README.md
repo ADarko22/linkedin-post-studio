@@ -91,11 +91,9 @@ The source types below are **planned for future incremental iterations** (not ye
 - **Drafting integration (`li2p draft --trends`)**: Attaches researched `TrendItem` results to
   `DraftContext.trend_items` and injects them into `WriterCrew` prompts via `<trend_context>` (requiring exact raw URL
   citations whenever a trend is referenced).
-
-#### Planned
-
-- **GUI integration**: Configuring `[researcher_llm]` and `[trends]` in the NiceGUI **Config** tab and replacing the
-  `Coming soon` **Trends Research** pane in Draft Context Studio.
+- **GUI integration (`li2p-gui`)**: Dedicated **AI Researcher** and **Trends** (editable `[[trends.sources]]`) cards in
+  the **Config** tab and an interactive **Trends Research** pane in Draft Context Studio (direct Research from the
+  current Idea, unchecked proposals by default, `V · K · T` context chip, and Draft History restore).
 
 ### External Boundaries
 
