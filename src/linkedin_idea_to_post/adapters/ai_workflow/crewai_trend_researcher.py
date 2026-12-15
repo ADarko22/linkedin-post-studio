@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import urlsplit
 
 from linkedin_idea_to_post.adapters.ai_workflow.llm_errors import format_llm_error
 from linkedin_idea_to_post.adapters.ai_workflow.researcher_crew import (
@@ -19,6 +20,11 @@ from linkedin_idea_to_post.domain.trends import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _has_http_url(item: TrendItem) -> bool:
+    parsed = urlsplit(item.url.strip())
+    return parsed.scheme in {"http", "https"} and bool(parsed.netloc)
 
 
 def _format_sources_summary(request: TrendResearchRequest) -> str:
@@ -81,8 +87,11 @@ class CrewaiTrendResearcher(TrendResearcher):
                 "The researcher model returned an unexpected output format. Please try again."
             )
 
+        valid_items = [item for item in pydantic_out.items if _has_http_url(item)][
+            : request.max_results
+        ]
         return TrendResearchResult(
             query=request.query,
-            items=pydantic_out.items[: request.max_results],
+            items=valid_items,
             warnings=list(crew_tool.warnings),
         )

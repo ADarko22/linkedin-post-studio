@@ -229,3 +229,65 @@ def test_crewai_trend_researcher_online_translates_llm_errors_and_rejects_missin
     monkeypatch.setattr(mod, "ResearcherCrew", _EmptyPydanticCrew)
     with pytest.raises(TrendResearchError):
         researcher.research(_sample_request())
+
+
+def test_crewai_trend_researcher_drops_invalid_urls_before_capping_results(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    valid_https = TrendItem(
+        title="Valid HTTPS",
+        url="https://techcrunch.com/valid-1",
+        summary="Valid summary 1",
+        source_name="TechCrunch",
+    )
+    valid_http = TrendItem(
+        title="Valid HTTP",
+        url="http://martinfowler.com/valid-2",
+        summary="Valid summary 2",
+        source_name="Martin Fowler",
+    )
+    extra_valid = TrendItem(
+        title="Extra Valid",
+        url="https://techcrunch.com/valid-3",
+        summary="Should be capped",
+        source_name="TechCrunch",
+    )
+    proposed_items = [
+        TrendItem(title="Empty", url="", summary="", source_name="TechCrunch"),
+        TrendItem(title="Blank", url="   ", summary="", source_name="TechCrunch"),
+        TrendItem(
+            title="Relative",
+            url="martinfowler.com/post",
+            summary="",
+            source_name="Martin Fowler",
+        ),
+        TrendItem(
+            title="Non-HTTP",
+            url="javascript:alert(1)",
+            summary="",
+            source_name="TechCrunch",
+        ),
+        valid_https,
+        valid_http,
+        extra_valid,
+    ]
+
+    class _FakeResearcherCrew:
+        def __init__(self, *_args: Any, **_kwargs: Any) -> None:
+            pass
+
+        def crew(self) -> Any:
+            return self
+
+        def kickoff(self, *, inputs: dict[str, Any]) -> Any:
+            return SimpleNamespace(pydantic=TrendResearchOutput(items=proposed_items))
+
+    monkeypatch.setattr(mod, "ResearcherCrew", _FakeResearcherCrew)
+    researcher = CrewaiTrendResearcher(
+        llm=SimpleNamespace(model="gemini/gemini-3.5-flash-lite"),
+        search_tool=_FakeSearchTool(),
+    )
+
+    result = researcher.research(_sample_request(max_results=2))
+
+    assert result.items == [valid_https, valid_http]
