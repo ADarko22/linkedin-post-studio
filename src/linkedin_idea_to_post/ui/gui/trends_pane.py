@@ -12,9 +12,11 @@ from linkedin_idea_to_post.config import ConfigurationError
 from linkedin_idea_to_post.domain.trends import TrendItem, TrendResearchError
 from linkedin_idea_to_post.ui.gui import layout, post_cards, primitives
 from linkedin_idea_to_post.ui.gui.draft_context_state import (
+    AUTO_TREND_AREA,
     ContextSectionSpec,
     DraftContextState,
     TrendContextItem,
+    trend_area_selector_options,
 )
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props, ThemeColor
@@ -117,12 +119,20 @@ class TrendsPane:
                         )
                     primitives.text(spec.subtitle, tone="muted")
 
-                self._research_btn = primitives.button(
-                    "Research",
-                    icon="travel_explore",
-                    variant="primary",
-                    on_click=self._on_research,
-                ).classes(LayoutClass.SHRINK_0)
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    self._clear_btn = primitives.button(
+                        "Clear",
+                        icon="delete_sweep",
+                        variant="flat",
+                        tooltip="Clear trend findings",
+                        on_click=self._on_clear_trends,
+                    ).classes(LayoutClass.SHRINK_0)
+                    self._research_btn = primitives.button(
+                        "Research",
+                        icon="travel_explore",
+                        variant="primary",
+                        on_click=self._on_research,
+                    ).classes(LayoutClass.SHRINK_0)
 
             self._api_key_banner, _ = layout.warning_banner(
                 "No AI Researcher API key configured. Add your key in Configuration to run trend research."
@@ -142,10 +152,17 @@ class TrendsPane:
             with primitives.row(gap="xs", shrink=True, no_wrap=True):
                 self._keyword_input = primitives.text_input(
                     "Add keyword or topic",
-                    placeholder="e.g. coding agents, context engineering",
+                    placeholder="e.g. coding agents, EU AI Act",
                     grow=True,
                 )
                 self._keyword_input.on("keydown.enter", self._commit_keyword_input)
+                self._area_select = primitives.select_input(
+                    trend_area_selector_options(ctx.config.trends.sources),
+                    label="Area",
+                    value=AUTO_TREND_AREA,
+                    width="md",
+                    tooltip="Auto picks matching sources, or target one area for new keywords",
+                )
                 self._add_keyword_btn = primitives.icon_button(
                     "add",
                     color=ThemeColor.PRIMARY,
@@ -194,6 +211,13 @@ class TrendsPane:
         else:
             summary = "No trend sources enabled in Configuration."
         self._sources_lbl.set_text(summary)
+        options = trend_area_selector_options(self._ctx.config.trends.sources)
+        value = (
+            self._area_select.value
+            if self._area_select.value in options
+            else AUTO_TREND_AREA
+        )
+        self._area_select.set_options(options, value=value)
 
     def render_keywords(self) -> None:
         if self._chips_row.is_deleted:
@@ -209,13 +233,14 @@ class TrendsPane:
             for kw in self._state.trend_keywords:
 
                 def _on_chip_change(
-                    ev: ValueChangeEventArguments[bool], target: str = kw
+                    ev: ValueChangeEventArguments[bool], target: str = kw.text
                 ) -> None:
                     if not ev.value:
                         self._on_remove_keyword(target)
 
+                label = f"{kw.text} · {kw.category}" if kw.category else kw.text
                 ui.chip(
-                    kw,
+                    label,
                     removable=True,
                     color=ThemeColor.PRIMARY,
                     text_color="white",
@@ -232,6 +257,9 @@ class TrendsPane:
         await self._on_extract_keywords(manual=False)
 
     def render_cards(self) -> None:
+        if self._cards_box.is_deleted:
+            return
+        self._clear_btn.set_visibility(bool(self._state.trends))
         self._cards_box.clear()
         self._empty_research_btn = None
         with self._cards_box:
@@ -307,14 +335,26 @@ class TrendsPane:
                     summary_lbl.classes(LayoutClass.CURSOR_POINTER)
                     summary_lbl.on("click", lambda _, it=item: self._reader.open(it))
 
+    def _selected_area(self) -> str:
+        raw = str(self._area_select.value or "").strip()
+        return "" if not raw or raw == AUTO_TREND_AREA else raw
+
     def _commit_keyword_input(self) -> None:
         raw = (self._keyword_input.value or "").strip()
         if not raw:
             return
-        added = self._state.add_trend_keyword(raw)
+        added = self._state.add_trend_keyword(raw, category=self._selected_area())
         self._keyword_input.set_value("")
         if added:
             self.render_keywords()
+
+    def _on_clear_trends(self) -> None:
+        if not self._state.trends:
+            return
+        self._state.clear_trends()
+        ui.notify("Cleared trend findings.", type="info")
+        self.render_cards()
+        self._on_change()
 
     def _on_remove_keyword(self, keyword: str) -> None:
         self._state.remove_trend_keyword(keyword)
@@ -397,8 +437,9 @@ class TrendsPane:
         if self._researching:
             return
         self._commit_keyword_input()
-        query = self._state.trend_search_query()
-        if not query:
+        groups = self._state.trend_keyword_groups()
+        full_query = self._state.trend_search_query()
+        if not groups or not full_query:
             ui.notify(
                 "Add at least one keyword or click Extract from Idea before researching.",
                 type="warning",
@@ -411,7 +452,9 @@ class TrendsPane:
                 self._set_empty_btn_enabled(False)
                 self._set_status_visible(True)
                 result = await run_blocking(
-                    lambda: self._ctx.trend_research_service.research(query),
+                    lambda: self._ctx.trend_research_service.research_groups(
+                        groups, full_query=full_query
+                    ),
                     ctx=self._ctx,
                 )
             except ConfigurationError as exc:

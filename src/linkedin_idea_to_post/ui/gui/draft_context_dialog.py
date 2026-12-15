@@ -403,6 +403,10 @@ class DraftContextDialog:
             self._sync_active_section()
         for pane in self._archive_panes.values():
             pane.sync_open_search()
+        if self._trends_pane is not None:
+            self._trends_pane.sync_config()
+            self._trends_pane.render_keywords()
+            self._trends_pane.render_cards()
         if self._state.active_section == "trends":
             self._schedule_trends_prefill()
         self._dialog.open()

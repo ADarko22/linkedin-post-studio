@@ -230,3 +230,100 @@ def test_research_filters_enabled_sources_by_categories_and_rejects_unmatched_ar
     with pytest.raises(TrendResearchError, match="Technology"):
         service.research("AI", source_names=["BBC News"], categories=["Technology"])
     assert len(researcher.requests) == 2
+
+
+def test_research_groups_validates_upfront_dedups_and_ranks_once() -> None:
+    settings = TrendsSettings(
+        sources=[
+            TrendSource(
+                name="Tech.eu", target="tech.eu", category="Technology", enabled=True
+            ),
+            TrendSource(
+                name="BBC News", target="bbc.com", category="Politics", enabled=True
+            ),
+            TrendSource(
+                name="Sky Sports",
+                target="skysports.com",
+                category="Sports",
+                enabled=False,
+            ),
+        ]
+    )
+    shared = TrendItem(
+        title="Unrelated digest",
+        url="https://bbc.com/shared",
+        summary="General recap.",
+        source_name="BBC News",
+    )
+    relevant = TrendItem(
+        title="EU AI Act coding agents",
+        url="https://tech.eu/agents",
+        summary="Direct match for query.",
+        source_name="Tech.eu",
+    )
+
+    class _GroupedResearcher:
+        def __init__(self) -> None:
+            self.requests: list[TrendResearchRequest] = []
+
+        def research(self, request: TrendResearchRequest) -> TrendResearchResult:
+            self.requests.append(request)
+            if request.query == "EU AI Act":
+                return TrendResearchResult(
+                    query=request.query,
+                    items=[shared],
+                    warnings=["Slow source"],
+                )
+            return TrendResearchResult(
+                query=request.query,
+                items=[
+                    shared.model_copy(update={"url": " HTTPS://BBC.COM/SHARED "}),
+                    relevant,
+                ],
+                warnings=["Slow source"],
+            )
+
+    embedder = _FakeEmbeddingGenerator(
+        {
+            "EU AI Act OR coding agents": [1.0, 0.0],
+            "EU AI Act coding agents": [0.99, 0.1],
+            "Unrelated digest": [0.0, 1.0],
+        }
+    )
+    researcher = _GroupedResearcher()
+    service = TrendResearchService(
+        settings=settings, researcher=researcher, embedding_generator=embedder
+    )
+
+    # Fail fast before executing any group when any target area has no enabled sources.
+    with pytest.raises(TrendResearchError, match="Sports"):
+        service.research_groups(
+            [("Politics", "EU AI Act"), ("Sports", "football")],
+            full_query="EU AI Act OR football",
+        )
+    assert researcher.requests == []
+
+    result = service.research_groups(
+        [("Politics", "EU AI Act"), ("", "coding agents")],
+        full_query="EU AI Act OR coding agents",
+    )
+    assert [s.name for s in researcher.requests[0].sources] == ["BBC News"]
+    assert [s.name for s in researcher.requests[1].sources] == ["Tech.eu", "BBC News"]
+    assert [item.title for item in result.items] == [
+        "EU AI Act coding agents",
+        "Unrelated digest",
+    ]
+    assert result.warnings == ["Slow source"]
+
+    # Offline / embedding_generator=None skips ranking cleanly.
+    offline_service = TrendResearchService(
+        settings=settings, researcher=_GroupedResearcher(), embedding_generator=None
+    )
+    offline_res = offline_service.research_groups(
+        [("Politics", "EU AI Act"), ("", "coding agents")],
+        full_query="EU AI Act OR coding agents",
+    )
+    assert [item.title for item in offline_res.items] == [
+        "Unrelated digest",
+        "EU AI Act coding agents",
+    ]

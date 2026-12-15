@@ -18,7 +18,7 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceTuning,
 )
 from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.domain.trends import TrendItem
+from linkedin_idea_to_post.domain.trends import TrendItem, TrendSource
 from linkedin_idea_to_post.ui.gui import draft_context_state
 from linkedin_idea_to_post.ui.gui.draft_context_state import (
     DEFAULT_CONTEXT_SECTIONS,
@@ -28,11 +28,13 @@ from linkedin_idea_to_post.ui.gui.draft_context_state import (
     ContextModeOption,
     ContextSectionSpec,
     DraftContextState,
+    TrendKeyword,
     filter_search_matches,
     mode_option_for_item,
     mode_options_for_role,
     section_for_id,
     set_item_mode,
+    trend_area_selector_options,
 )
 
 
@@ -378,7 +380,7 @@ def test_draft_context_state_studio_navigation_and_badges() -> None:
     assert knowledge_only.chip_summary() == "0/1 V · 1/1 K · 0 T"
 
 
-def test_draft_context_state_merge_trend_results_preserves_selected_and_deduplicates_urls() -> (
+def test_draft_context_state_merge_trend_results_preserves_existing_and_deduplicates_urls() -> (
     None
 ):
     state = DraftContextState(voice_limit=2, knowledge_limit=2)
@@ -398,10 +400,19 @@ def test_draft_context_state_merge_trend_results_preserves_selected_and_deduplic
     t3_dup = _make_trend(30, url="HTTPS://EXAMPLE.COM/POST-3 ")
     state.merge_trend_results([t1_dup, t3, t3_dup])
 
+    # Unchecked previous results stay preserved alongside selected and new results.
     assert [(x.item.title, x.selected) for x in state.trends] == [
         ("Trend 1", True),
+        ("Trend 2", False),
         ("Trend 3", False),
     ]
+
+    # Empty follow-up search must not wipe existing results.
+    state.merge_trend_results([])
+    assert [x.item.title for x in state.trends] == ["Trend 1", "Trend 2", "Trend 3"]
+
+    state.clear_trends()
+    assert state.trends == []
 
 
 def test_draft_context_state_trend_toggle_remove_and_summary_metrics() -> None:
@@ -471,17 +482,31 @@ def test_draft_context_state_trend_keyword_chips_add_remove_and_query() -> None:
 
     state.add_trend_keyword("coding agents, Context Engineering, coding agents,  ")
     state.add_trend_keyword("CODING AGENTS")
-    assert state.trend_keywords == ["coding agents", "Context Engineering"]
+    state.add_trend_keyword("EU AI Act", category="Politics")
+    assert state.trend_keywords == [
+        TrendKeyword("coding agents"),
+        TrendKeyword("Context Engineering"),
+        TrendKeyword("EU AI Act", "Politics"),
+    ]
     assert state.trend_keywords_edited is True
-    assert state.trend_search_query() == "coding agents OR Context Engineering"
+    assert (
+        state.trend_search_query()
+        == "coding agents OR Context Engineering OR EU AI Act"
+    )
+    assert state.trend_keyword_groups() == [
+        ("", "coding agents OR Context Engineering"),
+        ("Politics", "EU AI Act"),
+    ]
 
     state.remove_trend_keyword("Context Engineering")
-    assert state.trend_keywords == ["coding agents"]
+    state.remove_trend_keyword("EU AI Act")
+    assert state.trend_keywords == [TrendKeyword("coding agents")]
     assert state.trend_search_query() == "coding agents"
 
     state.remove_trend_keyword("coding agents")
     assert state.trend_keywords == []
     assert state.trend_search_query() == ""
+    assert state.trend_keyword_groups() == []
     assert state.trend_keywords_edited is False
 
 
@@ -489,18 +514,26 @@ def test_draft_context_state_prefill_trend_keywords_respects_manual_edits() -> N
     state = DraftContextState(voice_limit=1, knowledge_limit=1)
 
     assert state.prefill_trend_keywords(["coding agents", "evals"]) is True
-    assert state.trend_keywords == ["coding agents", "evals"]
+    assert state.trend_keywords == [
+        TrendKeyword("coding agents"),
+        TrendKeyword("evals"),
+    ]
     assert state.trend_keywords_edited is False
 
     state.add_trend_keyword("rag")
     assert state.trend_keywords_edited is True
     assert state.prefill_trend_keywords(["other"]) is False
-    assert state.trend_keywords == ["coding agents", "evals", "rag"]
+    assert state.trend_keywords == [
+        TrendKeyword("coding agents"),
+        TrendKeyword("evals"),
+        TrendKeyword("rag"),
+    ]
 
 
 def test_draft_context_state_merge_trend_keywords_preserves_user_chips() -> None:
     state = DraftContextState(voice_limit=1, knowledge_limit=1)
-    state.add_trend_keyword("European AI Act, sovereign cloud")
+    state.add_trend_keyword("European AI Act", category="Politics")
+    state.add_trend_keyword("sovereign cloud")
 
     added = state.merge_trend_keywords(
         [
@@ -512,15 +545,35 @@ def test_draft_context_state_merge_trend_keywords_preserves_user_chips() -> None
         ]
     )
 
-    assert added == ["startup funding", "digital policy"]
+    assert added == [
+        TrendKeyword("startup funding"),
+        TrendKeyword("digital policy"),
+    ]
     assert state.trend_keywords == [
-        "European AI Act",
-        "sovereign cloud",
-        "startup funding",
-        "digital policy",
+        TrendKeyword("European AI Act", "Politics"),
+        TrendKeyword("sovereign cloud"),
+        TrendKeyword("startup funding"),
+        TrendKeyword("digital policy"),
     ]
     assert state.trend_keywords_edited is True
     assert state.merge_trend_keywords(["DIGITAL POLICY"]) == []
+
+
+def test_trend_area_selector_options_orders_auto_curated_and_custom() -> None:
+    sources = [
+        TrendSource(name="Custom", target="x.com", category="Energy", enabled=True),
+        TrendSource(
+            name="Tech.eu", target="tech.eu", category="Technology", enabled=True
+        ),
+        TrendSource(
+            name="Disabled Sports",
+            target="skysports.com",
+            category="Sports",
+            enabled=False,
+        ),
+    ]
+    options = trend_area_selector_options(sources)
+    assert options == ["Auto", "Technology", "Energy"]
 
 
 def test_draft_context_state_module_has_no_ui_or_adapter_imports() -> None:

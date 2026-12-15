@@ -9,6 +9,7 @@ from nicegui import app, ui
 
 from linkedin_idea_to_post.app_context import AppContext, build_app_context
 from linkedin_idea_to_post.ui.gui.config_tab import build_config_tab
+from linkedin_idea_to_post.ui.gui.draft_context_state import GuiDraftSession
 from linkedin_idea_to_post.ui.gui.draft_tab import build_draft_tab
 from linkedin_idea_to_post.ui.gui.insights_tab import build_insights_tab
 from linkedin_idea_to_post.ui.gui.layout import TabNavigator, TabSpec, app_shell
@@ -71,7 +72,7 @@ def should_open_browser(environ: Mapping[str, str] | None = None) -> bool:
     return (env.get("LI2P_NO_BROWSER") or "").strip() != "1"
 
 
-def _build_ui(ctx: AppContext) -> None:
+def _build_ui(ctx: AppContext, *, draft_session: GuiDraftSession | None = None) -> None:
     navigator: TabNavigator | None = None
     open_config_edit: Callable[[], None] | None = None
 
@@ -92,7 +93,11 @@ def _build_ui(ctx: AppContext) -> None:
             TabSpec(
                 "Draft",
                 "auto_awesome",
-                lambda: build_draft_tab(ctx, on_open_settings=open_settings),
+                lambda: build_draft_tab(
+                    ctx,
+                    on_open_settings=open_settings,
+                    session=draft_session,
+                ),
             ),
             TabSpec("Posts", "article", lambda: build_posts_tab(ctx)),
             TabSpec("Insights", "insights", lambda: build_insights_tab(ctx)),
@@ -103,10 +108,11 @@ def _build_ui(ctx: AppContext) -> None:
 
 def main() -> None:
     ctx = build_app_context()
+    draft_session = GuiDraftSession.from_config(ctx.config)
 
     @ui.page("/")
     def index() -> None:
-        _build_ui(ctx)
+        _build_ui(ctx, draft_session=draft_session)
 
     app.on_shutdown(ctx.close)
     reload = os.getenv("LI2P_DEV_RELOAD", "0") == "1"

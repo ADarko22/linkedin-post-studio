@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Literal
 from uuid import UUID
 
-from linkedin_idea_to_post.config import AppConfig
+from linkedin_idea_to_post.config import TREND_SOURCE_CATEGORIES, AppConfig
 from linkedin_idea_to_post.domain.drafting import (
     DraftContext,
     KnowledgeSelection,
@@ -15,10 +15,15 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceTuning,
 )
 from linkedin_idea_to_post.domain.post import Post
-from linkedin_idea_to_post.domain.trends import TrendItem
+from linkedin_idea_to_post.domain.trends import TrendItem, TrendSource
+from linkedin_idea_to_post.ui.gui.draft_history_state import (
+    DEFAULT_TARGET_WORDS,
+    DraftHistoryState,
+)
 from linkedin_idea_to_post.use_case.trends.keyword_extractor import build_search_query
 
 MAX_SEARCH = 15
+AUTO_TREND_AREA = "Auto"
 Role = Literal["voice", "knowledge"]
 Source = Literal["auto", "manual"]
 ContextSectionId = Literal["voice", "knowledge", "trends"]
@@ -194,6 +199,31 @@ class TrendContextItem:
     selected: bool = False
 
 
+@dataclass(frozen=True)
+class TrendKeyword:
+    text: str
+    category: str = ""
+
+
+def trend_area_selector_options(sources: Sequence[TrendSource]) -> list[str]:
+    """Return 'Auto' followed by areas that have at least one enabled source."""
+    enabled_cats = {
+        source.category.strip().casefold(): source.category.strip()
+        for source in sources
+        if source.enabled and source.category.strip()
+    }
+    options = [AUTO_TREND_AREA]
+    for cat in TREND_SOURCE_CATEGORIES:
+        if cat.casefold() in enabled_cats:
+            options.append(cat)
+    seen = {opt.casefold() for opt in options}
+    for key, label in enabled_cats.items():
+        if key not in seen:
+            seen.add(key)
+            options.append(label)
+    return options
+
+
 @dataclass
 class DraftContextState:
     voice_limit: int
@@ -202,7 +232,7 @@ class DraftContextState:
     voice: list[ContextItem] = field(default_factory=list)
     knowledge: list[ContextItem] = field(default_factory=list)
     trends: list[TrendContextItem] = field(default_factory=list)
-    trend_keywords: list[str] = field(default_factory=list)
+    trend_keywords: list[TrendKeyword] = field(default_factory=list)
     trend_keywords_edited: bool = False
     active_section: ContextSectionId = "voice"
 
@@ -253,8 +283,11 @@ class DraftContextState:
     def remove_trend(self, target: TrendContextItem) -> None:
         self.trends = [x for x in self.trends if x is not target]
 
+    def clear_trends(self) -> None:
+        self.trends = []
+
     def merge_trend_results(self, items: Sequence[TrendItem]) -> None:
-        kept = [x for x in self.trends if x.selected]
+        kept = list(self.trends)
         seen_urls = {x.item.url.strip().casefold() for x in kept}
         for item in items:
             key = item.url.strip().casefold()
@@ -264,27 +297,31 @@ class DraftContextState:
             kept.append(TrendContextItem(item=item, selected=False))
         self.trends = kept
 
-    def merge_trend_keywords(self, keywords: Sequence[str]) -> list[str]:
-        seen = {kw.casefold() for kw in self.trend_keywords}
-        added: list[str] = []
+    def merge_trend_keywords(
+        self, keywords: Sequence[str], *, category: str = ""
+    ) -> list[TrendKeyword]:
+        cleaned_cat = category.strip()
+        seen = {kw.text.casefold() for kw in self.trend_keywords}
+        added: list[TrendKeyword] = []
         for raw in keywords:
             cleaned = raw.strip()
             key = cleaned.casefold()
             if not cleaned or key in seen:
                 continue
             seen.add(key)
-            self.trend_keywords.append(cleaned)
-            added.append(cleaned)
+            entry = TrendKeyword(text=cleaned, category=cleaned_cat)
+            self.trend_keywords.append(entry)
+            added.append(entry)
         return added
 
-    def add_trend_keyword(self, raw: str) -> list[str]:
-        added = self.merge_trend_keywords(raw.split(","))
+    def add_trend_keyword(self, raw: str, *, category: str = "") -> list[TrendKeyword]:
+        added = self.merge_trend_keywords(raw.split(","), category=category)
         if added:
             self.trend_keywords_edited = True
         return added
 
     def remove_trend_keyword(self, keyword: str) -> None:
-        updated = [kw for kw in self.trend_keywords if kw != keyword]
+        updated = [kw for kw in self.trend_keywords if kw.text != keyword]
         if len(updated) == len(self.trend_keywords):
             return
         self.trend_keywords = updated
@@ -300,7 +337,20 @@ class DraftContextState:
         return True
 
     def trend_search_query(self) -> str:
-        return build_search_query(self.trend_keywords)
+        return build_search_query([kw.text for kw in self.trend_keywords])
+
+    def trend_keyword_groups(self) -> list[tuple[str, str]]:
+        """Group keyword chips by assigned area ('' for Auto) in insertion order."""
+        grouped: dict[str, tuple[str, list[str]]] = {}
+        for kw in self.trend_keywords:
+            key = kw.category.casefold()
+            if key not in grouped:
+                grouped[key] = (kw.category, [])
+            grouped[key][1].append(kw.text)
+        return [
+            (category, build_search_query(texts))
+            for category, texts in grouped.values()
+        ]
 
     def items_for(self, role: Role) -> list[ContextItem]:
         return self.voice if role == "voice" else self.knowledge
@@ -441,6 +491,29 @@ class DraftContextState:
         self.knowledge_limit = max(0, int(cfg.drafting.knowledge_examples_count))
         _trim_selected(self.voice, self.voice_limit)
         _trim_selected(self.knowledge, self.knowledge_limit)
+
+
+@dataclass
+class GuiDraftSession:
+    """Process-scoped localhost draft session preserved across page reloads and navigation."""
+
+    ctx_state: DraftContextState
+    hist_state: DraftHistoryState
+    idea_text: str = ""
+    draft_text: str = ""
+    target_word_count: int = DEFAULT_TARGET_WORDS
+
+    @classmethod
+    def from_config(cls, cfg: AppConfig) -> GuiDraftSession:
+        return cls(
+            ctx_state=DraftContextState(
+                voice_limit=int(cfg.drafting.voice_examples_count),
+                knowledge_limit=int(cfg.drafting.knowledge_examples_count),
+            ),
+            hist_state=DraftHistoryState(
+                max_history=int(cfg.drafting.draft_history_limit),
+            ),
+        )
 
 
 def _trim_selected(items: list[ContextItem], limit: int) -> None:

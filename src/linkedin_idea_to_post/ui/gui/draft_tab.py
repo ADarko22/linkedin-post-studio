@@ -15,13 +15,12 @@ from linkedin_idea_to_post.domain.drafting import (
 from linkedin_idea_to_post.domain.post import PostStatus
 from linkedin_idea_to_post.ui.gui import editor_toolbar, layout, primitives
 from linkedin_idea_to_post.ui.gui.draft_context_dialog import DraftContextDialog
-from linkedin_idea_to_post.ui.gui.draft_context_state import DraftContextState
+from linkedin_idea_to_post.ui.gui.draft_context_state import GuiDraftSession
 from linkedin_idea_to_post.ui.gui.draft_history_state import (
     DEFAULT_TARGET_WORDS,
     MAX_TARGET_WORDS,
     MIN_TARGET_WORDS,
     WORD_COUNT_STEP,
-    DraftHistoryState,
 )
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, ThemeColor
@@ -33,14 +32,15 @@ from linkedin_idea_to_post.use_case.trends.keyword_extractor import (
 def build_draft_tab(
     ctx: AppContext,
     on_open_settings: Callable[[], None] | None = None,
+    session: GuiDraftSession | None = None,
 ) -> None:
-    ctx_state = DraftContextState(
-        voice_limit=int(ctx.config.drafting.voice_examples_count),
-        knowledge_limit=int(ctx.config.drafting.knowledge_examples_count),
+    draft_session = (
+        session if session is not None else GuiDraftSession.from_config(ctx.config)
     )
-    hist_state = DraftHistoryState(
-        max_history=int(ctx.config.drafting.draft_history_limit),
-    )
+    ctx_state = draft_session.ctx_state
+    hist_state = draft_session.hist_state
+    ctx_state.sync_config(ctx.config)
+    hist_state.sync_config(ctx.config)
     active_db_path = ctx.config.storage.db_path
 
     def sync_chip() -> None:
@@ -82,7 +82,12 @@ def build_draft_tab(
                         )
 
                 idea_area = primitives.textarea(
-                    placeholder="Write your idea or angle...", fill=True
+                    value=draft_session.idea_text,
+                    placeholder="Write your idea or angle...",
+                    fill=True,
+                )
+                idea_area.on_value_change(
+                    lambda e: setattr(draft_session, "idea_text", e.value or "")
                 )
 
                 ctx_dialog = DraftContextDialog(
@@ -98,11 +103,18 @@ def build_draft_tab(
                 with primitives.row(justify="between", wrap=True, shrink=True):
                     words_input = primitives.number_input(
                         "Words",
-                        value=DEFAULT_TARGET_WORDS,
+                        value=draft_session.target_word_count,
                         min_val=MIN_TARGET_WORDS,
                         max_val=MAX_TARGET_WORDS,
                         step=WORD_COUNT_STEP,
                         width="xs",
+                    )
+                    words_input.on_value_change(
+                        lambda e: setattr(
+                            draft_session,
+                            "target_word_count",
+                            int(e.value or DEFAULT_TARGET_WORDS),
+                        )
                     )
                     with primitives.row(full_width=False, gap="xs", shrink=True):
                         build_btn = primitives.button(
@@ -126,7 +138,9 @@ def build_draft_tab(
                 history_row.set_visibility(False)
 
                 editor = primitives.textarea(
-                    placeholder="Generated draft appears here...", fill=True
+                    value=draft_session.draft_text,
+                    placeholder="Generated draft appears here...",
+                    fill=True,
                 )
                 with primitives.row(justify="between", wrap=True, shrink=True):
                     with primitives.row(full_width=False, gap="xs", shrink=True):
@@ -344,9 +358,20 @@ def build_draft_tab(
     unsubscribe = ctx.subscribe_config_changed(on_config_changed)
     layout.on_client_delete(unsubscribe)
 
+    def _on_editor_change() -> None:
+        draft_session.draft_text = editor.value or ""
+        sync_status()
+
     build_btn.on_click(on_build)
     gen_btn.on_click(on_generate)
     use_idea_btn.on_click(on_use_idea)
     save_draft_btn.on_click(lambda: on_save(PostStatus.DRAFT))
     save_pub_btn.on_click(lambda: on_save(PostStatus.PUBLISHED))
-    editor.on_value_change(lambda _: sync_status())
+    editor.on_value_change(lambda _: _on_editor_change())
+
+    sync_chip()
+    if hist_state.history:
+        for btn in (save_draft_btn, save_pub_btn, use_idea_btn):
+            btn.set_enabled(True)
+        render_history()
+        sync_status()

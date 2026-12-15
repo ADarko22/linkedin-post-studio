@@ -72,6 +72,63 @@ class TrendResearchService:
             return result.model_copy(update={"items": ranked})
         return result
 
+    def research_groups(
+        self,
+        groups: Sequence[tuple[str, str]],
+        *,
+        full_query: str,
+        max_results: int | None = None,
+        recency_days: int | None = None,
+    ) -> TrendResearchResult:
+        """Research one or more (category, query) groups, failing fast on invalid areas."""
+        cleaned_full = full_query.strip()
+        if not groups or not cleaned_full:
+            raise TrendResearchError("Research query cannot be empty.")
+
+        resolved_max = (
+            max_results if max_results is not None else self._settings.max_results
+        )
+        resolved_days = (
+            recency_days if recency_days is not None else self._settings.recency_days
+        )
+        # Validate every group up front so a misconfigured area never wastes earlier calls.
+        requests: list[TrendResearchRequest] = []
+        for category, group_query in groups:
+            cleaned_group = group_query.strip()
+            if not cleaned_group:
+                raise TrendResearchError("Research query cannot be empty.")
+            sources = self._select_sources(
+                None, [category] if category.strip() else None
+            )
+            requests.append(
+                TrendResearchRequest(
+                    query=cleaned_group,
+                    sources=sources,
+                    max_results=resolved_max,
+                    recency_days=resolved_days,
+                )
+            )
+
+        items = []
+        warnings: list[str] = []
+        seen_urls: set[str] = set()
+        for req in requests:
+            res = self._researcher.research(req)
+            for item in res.items:
+                key = item.url.strip().casefold()
+                if key not in seen_urls:
+                    seen_urls.add(key)
+                    items.append(item)
+            for warning in res.warnings:
+                if warning not in warnings:
+                    warnings.append(warning)
+
+        if self._embedding_generator is not None and len(items) > 1:
+            items = rank_trends_by_relevance(
+                items, cleaned_full, self._embedding_generator
+            )
+        return TrendResearchResult(query=cleaned_full, items=items, warnings=warnings)
+
     def _select_sources(
         self,
         source_names: Sequence[str] | None,
