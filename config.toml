@@ -46,8 +46,8 @@ kind = "web_domain"
 enabled = true
 
 [[trends.sources]]
-name = "Hacker News"
-target = "news.ycombinator.com"
+name = "Ars Technica"
+target = "arstechnica.com"
 category = "Technology"
 kind = "web_domain"
 enabled = false
@@ -60,8 +60,8 @@ kind = "web_domain"
 enabled = true
 
 [[trends.sources]]
-name = "Euractiv"
-target = "euractiv.com"
+name = "Politico Europe"
+target = "politico.eu"
 category = "Politics"
 kind = "web_domain"
 enabled = false
@@ -74,8 +74,8 @@ kind = "web_domain"
 enabled = false
 
 [[trends.sources]]
-name = "Eurosport"
-target = "eurosport.com"
+name = "Sky Sports"
+target = "skysports.com"
 category = "Sports"
 kind = "web_domain"
 enabled = false

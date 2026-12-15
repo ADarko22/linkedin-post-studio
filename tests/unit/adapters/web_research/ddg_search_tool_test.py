@@ -14,22 +14,38 @@ from linkedin_idea_to_post.domain.trends import (
     TrendSource,
 )
 
+_CallRecord = tuple[str, str, str | None, int | None, str | None, str | None]
+_Handler = Callable[[str, str | None, int | None], list[dict[str, Any]]]
+
 
 class _FakeDdgClient:
     def __init__(
         self,
-        handler: Callable[[str, str | None, int | None], list[dict[str, Any]]],
+        *,
+        news_handler: _Handler | None = None,
+        text_handler: _Handler | None = None,
     ) -> None:
-        self._handler = handler
-        self.calls: list[
-            tuple[str, str | None, int | None, str | None, str | None]
-        ] = []
+        self._news_handler = news_handler or (lambda _q, _tl, _mr: [])
+        self._text_handler = text_handler or (lambda _q, _tl, _mr: [])
+        self.calls: list[_CallRecord] = []
 
     def __enter__(self) -> _FakeDdgClient:
         return self
 
     def __exit__(self, *_args: object) -> None:
         return None
+
+    def news(
+        self,
+        query: str,
+        *,
+        timelimit: str | None = None,
+        max_results: int | None = None,
+        backend: str | None = None,
+        region: str | None = None,
+    ) -> list[dict[str, Any]]:
+        self.calls.append(("news", query, timelimit, max_results, backend, region))
+        return self._news_handler(query, timelimit, max_results)
 
     def text(
         self,
@@ -40,32 +56,34 @@ class _FakeDdgClient:
         backend: str | None = None,
         region: str | None = None,
     ) -> list[dict[str, Any]]:
-        self.calls.append((query, timelimit, max_results, backend, region))
-        return self._handler(query, timelimit, max_results)
+        self.calls.append(("text", query, timelimit, max_results, backend, region))
+        return self._text_handler(query, timelimit, max_results)
 
 
-def test_search_scopes_queries_per_source_and_maps_hits_to_trend_items() -> None:
+def test_search_uses_news_primary_and_maps_url_and_published_at() -> None:
     sources = [
-        TrendSource(name="TechCrunch", target="techcrunch.com"),
-        TrendSource(name="Martin Fowler", target="martinfowler.com"),
+        TrendSource(name="Euronews", target="euronews.com"),
+        TrendSource(name="Tech.eu", target="tech.eu"),
     ]
     responses: dict[str, list[dict[str, Any]]] = {
-        "site:techcrunch.com AI coding agents": [
+        "site:euronews.com AI coding agents": [
             {
                 "title": "Coding Agents Go Mainstream",
-                "href": "https://techcrunch.com/coding-agents",
+                "url": "https://www.euronews.com/2026/12/09/coding-agents",
                 "body": "Adoption surged across engineering teams.",
+                "date": "2026-12-09T10:00:00+00:00",
             }
         ],
-        "site:martinfowler.com AI coding agents": [
+        "site:tech.eu AI coding agents": [
             {
-                "title": "Patterns for Coding Agents",
-                "href": "https://martinfowler.com/articles/coding-agents.html",
+                "title": "European Agentic Startups",
+                "url": "https://tech.eu/2026/12/08/agentic-startups",
                 "body": "Practical workflows for reliable agentic coding.",
+                "date": "",
             }
         ],
     }
-    fake_client = _FakeDdgClient(lambda query, _tl, _mr: responses[query])
+    fake_client = _FakeDdgClient(news_handler=lambda query, _tl, _mr: responses[query])
     tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
 
     request = TrendResearchRequest(
@@ -78,17 +96,19 @@ def test_search_scopes_queries_per_source_and_maps_hits_to_trend_items() -> None
 
     assert fake_client.calls == [
         (
-            "site:techcrunch.com AI coding agents",
+            "news",
+            "site:euronews.com AI coding agents",
             "m",
             4,
-            "duckduckgo,brave,startpage",
+            "bing,duckduckgo",
             "wt-wt",
         ),
         (
-            "site:martinfowler.com AI coding agents",
+            "news",
+            "site:tech.eu AI coding agents",
             "m",
             4,
-            "duckduckgo,brave,startpage",
+            "bing,duckduckgo",
             "wt-wt",
         ),
     ]
@@ -97,15 +117,97 @@ def test_search_scopes_queries_per_source_and_maps_hits_to_trend_items() -> None
     assert result.items == [
         TrendItem(
             title="Coding Agents Go Mainstream",
-            url="https://techcrunch.com/coding-agents",
+            url="https://www.euronews.com/2026/12/09/coding-agents",
             summary="Adoption surged across engineering teams.",
-            source_name="TechCrunch",
+            source_name="Euronews",
+            published_at="2026-12-09T10:00:00+00:00",
         ),
         TrendItem(
-            title="Patterns for Coding Agents",
-            url="https://martinfowler.com/articles/coding-agents.html",
+            title="European Agentic Startups",
+            url="https://tech.eu/2026/12/08/agentic-startups",
             summary="Practical workflows for reliable agentic coding.",
-            source_name="Martin Fowler",
+            source_name="Tech.eu",
+            published_at=None,
+        ),
+    ]
+
+
+def test_search_falls_back_to_text_when_news_returns_no_hits_or_fails() -> None:
+    sources = [
+        TrendSource(name="Blog A", target="martinfowler.com"),
+        TrendSource(name="Blog B", target="simonwillison.net"),
+    ]
+
+    def _news_handler(
+        query: str, _tl: str | None, _mr: int | None
+    ) -> list[dict[str, Any]]:
+        if "martinfowler.com" in query:
+            raise RuntimeError("No news results")
+        return []
+
+    text_responses: dict[str, list[dict[str, Any]]] = {
+        "site:martinfowler.com coding agents": [
+            {
+                "title": "Patterns for Coding Agents",
+                "href": "https://martinfowler.com/articles/coding-agents.html",
+                "body": "Architecture patterns.",
+            }
+        ],
+        "site:simonwillison.net coding agents": [
+            {
+                "title": "Agentic Notes",
+                "href": "https://simonwillison.net/2026/agentic/",
+                "body": "Field notes.",
+            }
+        ],
+    }
+    fake_client = _FakeDdgClient(
+        news_handler=_news_handler,
+        text_handler=lambda query, _tl, _mr: text_responses[query],
+    )
+    tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
+
+    result = tool.search(
+        TrendResearchRequest(query="coding agents", sources=sources, max_results=3)
+    )
+
+    assert result.warnings == []
+    assert [item.url for item in result.items] == [
+        "https://martinfowler.com/articles/coding-agents.html",
+        "https://simonwillison.net/2026/agentic/",
+    ]
+    assert fake_client.calls == [
+        (
+            "news",
+            "site:martinfowler.com coding agents",
+            "m",
+            3,
+            "bing,duckduckgo",
+            "wt-wt",
+        ),
+        (
+            "text",
+            "site:martinfowler.com coding agents",
+            "m",
+            3,
+            "yahoo,duckduckgo,brave,startpage",
+            "wt-wt",
+        ),
+        (
+            "news",
+            "site:simonwillison.net coding agents",
+            "m",
+            3,
+            "bing,duckduckgo",
+            "wt-wt",
+        ),
+        (
+            "text",
+            "site:simonwillison.net coding agents",
+            "m",
+            3,
+            "yahoo,duckduckgo,brave,startpage",
+            "wt-wt",
         ),
     ]
 
@@ -126,12 +228,20 @@ def test_search_maps_recency_days_to_ddg_timelimit(
     recency_days: int,
     expected_timelimit: str,
 ) -> None:
-    fake_client = _FakeDdgClient(lambda _q, _tl, _mr: [])
+    fake_client = _FakeDdgClient(
+        news_handler=lambda _q, _tl, _mr: [
+            {
+                "title": "Hit",
+                "url": "https://phys.org/news/hit",
+                "body": "Summary",
+            }
+        ]
+    )
     tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
 
     request = TrendResearchRequest(
         query="agentic workflows",
-        sources=[TrendSource(name="arXiv", target="arxiv.org")],
+        sources=[TrendSource(name="Phys.org", target="phys.org")],
         max_results=3,
         recency_days=recency_days,
     )
@@ -139,10 +249,11 @@ def test_search_maps_recency_days_to_ddg_timelimit(
 
     assert fake_client.calls == [
         (
-            "site:arxiv.org agentic workflows",
+            "news",
+            "site:phys.org agentic workflows",
             expected_timelimit,
             3,
-            "duckduckgo,brave,startpage",
+            "bing,duckduckgo",
             "wt-wt",
         )
     ]
@@ -158,7 +269,7 @@ def test_search_deduplicates_urls_across_sources_and_skips_incomplete_hits() -> 
         "site:example.com rag": [
             {
                 "title": "First Copy",
-                "href": shared_url,
+                "url": shared_url,
                 "body": "Summary A",
             },
             {
@@ -167,28 +278,28 @@ def test_search_deduplicates_urls_across_sources_and_skips_incomplete_hits() -> 
             },
             {
                 "title": "",
-                "href": "https://example.com/blank-title",
+                "url": "https://example.com/blank-title",
                 "body": "Should be skipped",
             },
         ],
         "site:sub.example.com rag": [
             {
                 "title": "Duplicate Copy",
-                "href": shared_url,
+                "url": shared_url,
                 "body": "Summary B",
             },
             {
-                "href": "https://sub.example.com/no-title",
+                "url": "https://sub.example.com/no-title",
                 "body": "Should be skipped",
             },
             {
                 "title": "Unique Post",
-                "href": "https://sub.example.com/unique",
+                "url": "https://sub.example.com/unique",
                 "body": "Summary Unique",
             },
         ],
     }
-    fake_client = _FakeDdgClient(lambda query, _tl, _mr: responses[query])
+    fake_client = _FakeDdgClient(news_handler=lambda query, _tl, _mr: responses[query])
     tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
 
     result = tool.search(TrendResearchRequest(query="rag", sources=sources))
@@ -203,46 +314,46 @@ def test_search_deduplicates_urls_across_sources_and_skips_incomplete_hits() -> 
 
 @pytest.mark.parametrize(
     "target",
-    ["techcrunch.com", "https://www.techcrunch.com/ai/"],
+    ["tech.eu", "https://www.tech.eu/ai/"],
 )
 def test_search_drops_off_domain_hits_and_keeps_exact_and_subdomains(
     target: str,
 ) -> None:
-    sources = [TrendSource(name="TechCrunch", target=target)]
+    sources = [TrendSource(name="Tech.eu", target=target)]
     hits = [
         {
             "title": "Exact Match",
-            "href": "https://techcrunch.com/exact",
+            "url": "https://tech.eu/exact",
             "body": "On-domain article.",
         },
         {
             "title": "Subdomain Match",
-            "href": "https://blog.techcrunch.com/bar",
+            "url": "https://blog.tech.eu/bar",
             "body": "Subdomain article.",
         },
         {
             "title": "Off-Domain Hit",
-            "href": "https://other-site.com/foo",
+            "url": "https://other-site.com/foo",
             "body": "Unrelated host.",
         },
         {
             "title": "Suffix-Spoof Hit",
-            "href": "https://nottechcrunch.com/baz",
+            "url": "https://nottech.eu/baz",
             "body": "Different root domain.",
         },
     ]
-    fake_client = _FakeDdgClient(lambda _q, _tl, _mr: hits)
+    fake_client = _FakeDdgClient(news_handler=lambda _q, _tl, _mr: hits)
     tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
 
     result = tool.search(TrendResearchRequest(query="ai agents", sources=sources))
 
     assert [item.url for item in result.items] == [
-        "https://techcrunch.com/exact",
-        "https://blog.techcrunch.com/bar",
+        "https://tech.eu/exact",
+        "https://blog.tech.eu/bar",
     ]
 
 
-def test_search_warns_and_continues_when_one_source_raises() -> None:
+def test_search_warns_and_continues_when_both_backends_raise_for_one_source() -> None:
     sources = [
         TrendSource(name="Flaky Source", target="flaky.example.com"),
         TrendSource(name="Healthy Source", target="healthy.example.com"),
@@ -256,12 +367,12 @@ def test_search_warns_and_continues_when_one_source_raises() -> None:
         return [
             {
                 "title": "Healthy Result",
-                "href": "https://healthy.example.com/article",
+                "url": "https://healthy.example.com/article",
                 "body": "Useful trend summary.",
             }
         ]
 
-    fake_client = _FakeDdgClient(_handler)
+    fake_client = _FakeDdgClient(news_handler=_handler, text_handler=_handler)
     tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
 
     result = tool.search(TrendResearchRequest(query="llm evals", sources=sources))

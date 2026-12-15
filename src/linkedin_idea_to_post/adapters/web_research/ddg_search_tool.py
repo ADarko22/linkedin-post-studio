@@ -12,13 +12,15 @@ from linkedin_idea_to_post.domain.trends import (
     TrendResearchRequest,
     TrendResearchResult,
     TrendSearchTool,
+    TrendSource,
 )
 
 logger = logging.getLogger(__name__)
 
-# Skip ddgs v9's default wikipedia/grokipedia/mojeek auto-routing and us-en regional bias
-# so site:<domain> queries hit high-signal search indexes globally.
-_DDG_BACKEND = "duckduckgo,brave,startpage"
+# Prefer ddgs news engines (dated, reliable on site:<domain> news queries) and fall back to
+# web text engines for non-news domains/blogs.
+_DDG_NEWS_BACKEND = "bing,duckduckgo"
+_DDG_TEXT_BACKEND = "yahoo,duckduckgo,brave,startpage"
 _DDG_REGION = "wt-wt"
 
 
@@ -42,6 +44,77 @@ def _timelimit_for(recency_days: int) -> str:
     return "y"
 
 
+def _extract_on_domain_hits(
+    hits: list[dict[str, Any]] | None,
+    *,
+    source: TrendSource,
+    seen_urls: set[str],
+) -> list[TrendItem]:
+    items: list[TrendItem] = []
+    for hit in hits or []:
+        title = str(hit.get("title") or "").strip()
+        # ddgs.news uses "url" while ddgs.text uses "href".
+        url = str(hit.get("url") or hit.get("href") or "").strip()
+        if (
+            not title
+            or not url
+            or url in seen_urls
+            or not _matches_domain(url, source.target)
+        ):
+            continue
+        seen_urls.add(url)
+        published_at = str(hit.get("date") or "").strip() or None
+        items.append(
+            TrendItem(
+                title=title,
+                url=url,
+                summary=str(hit.get("body") or "").strip(),
+                source_name=source.name,
+                published_at=published_at,
+            )
+        )
+    return items
+
+
+def _search_source(
+    client: Any,
+    *,
+    source: TrendSource,
+    scoped_query: str,
+    timelimit: str,
+    max_results: int,
+    seen_urls: set[str],
+) -> tuple[list[TrendItem], bool]:
+    attempts = (
+        ("news", client.news, _DDG_NEWS_BACKEND),
+        ("text", client.text, _DDG_TEXT_BACKEND),
+    )
+    had_success = False
+    for kind, method, backend in attempts:
+        try:
+            hits = method(
+                scoped_query,
+                timelimit=timelimit,
+                max_results=max_results,
+                backend=backend,
+                region=_DDG_REGION,
+            )
+        except Exception:
+            logger.warning(
+                "DuckDuckGo %s search failed for source '%s' (%s)",
+                kind,
+                source.name,
+                source.target,
+                exc_info=True,
+            )
+            continue
+        had_success = True
+        items = _extract_on_domain_hits(hits, source=source, seen_urls=seen_urls)
+        if items:
+            return items, False
+    return [], not had_success
+
+
 class DuckDuckGoSearchTool(TrendSearchTool):
     def __init__(self, client_factory: Callable[[], Any] = DDGS) -> None:
         self._client_factory = client_factory
@@ -54,45 +127,19 @@ class DuckDuckGoSearchTool(TrendSearchTool):
 
         with self._client_factory() as client:
             for source in request.sources:
-                target = source.target.strip()
-                scoped_query = f"site:{target} {request.query}"
-                try:
-                    hits = client.text(
-                        scoped_query,
-                        timelimit=timelimit,
-                        max_results=request.max_results,
-                        backend=_DDG_BACKEND,
-                        region=_DDG_REGION,
-                    )
-                except Exception:
-                    logger.warning(
-                        "DuckDuckGo search failed for source '%s' (%s)",
-                        source.name,
-                        source.target,
-                        exc_info=True,
-                    )
+                scoped_query = f"site:{source.target.strip()} {request.query}"
+                found, failed = _search_source(
+                    client,
+                    source=source,
+                    scoped_query=scoped_query,
+                    timelimit=timelimit,
+                    max_results=request.max_results,
+                    seen_urls=seen_urls,
+                )
+                if failed:
                     warnings.append(f"{source.name}: could not fetch results.")
                     continue
-
-                for hit in hits or []:
-                    title = str(hit.get("title") or "").strip()
-                    url = str(hit.get("href") or "").strip()
-                    if (
-                        not title
-                        or not url
-                        or url in seen_urls
-                        or not _matches_domain(url, target)
-                    ):
-                        continue
-                    seen_urls.add(url)
-                    items.append(
-                        TrendItem(
-                            title=title,
-                            url=url,
-                            summary=str(hit.get("body") or "").strip(),
-                            source_name=source.name,
-                        )
-                    )
+                items.extend(found)
 
         return TrendResearchResult(
             query=request.query,

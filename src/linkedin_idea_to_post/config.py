@@ -337,8 +337,8 @@ DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
         enabled=True,
     ),
     TrendSource(
-        name="Hacker News",
-        target="news.ycombinator.com",
+        name="Ars Technica",
+        target="arstechnica.com",
         category="Technology",
         enabled=False,
     ),
@@ -349,8 +349,8 @@ DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
         enabled=True,
     ),
     TrendSource(
-        name="Euractiv",
-        target="euractiv.com",
+        name="Politico Europe",
+        target="politico.eu",
         category="Politics",
         enabled=False,
     ),
@@ -361,8 +361,8 @@ DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
         enabled=False,
     ),
     TrendSource(
-        name="Eurosport",
-        target="eurosport.com",
+        name="Sky Sports",
+        target="skysports.com",
         category="Sports",
         enabled=False,
     ),
