@@ -11,6 +11,7 @@ from linkedin_idea_to_post.domain.trends import (
     TrendItem,
     TrendResearchRequest,
     TrendSearchTool,
+    TrendSource,
 )
 
 
@@ -27,6 +28,14 @@ class _SearchSourcesArgs(BaseModel):
             "'A' and 'B' in separate calls instead of combining OR clauses, quotes, or "
             "passing multi-sentence prose)."
         )
+    )
+    source_names: list[str] | None = Field(
+        default=None,
+        description=(
+            "Optional subset of configured source names or area categories from <sources> "
+            "most relevant to this topic (for example ['Tech.eu', 'Ars Technica'] for "
+            "tech topics). Omit to search all configured sources."
+        ),
     )
 
 
@@ -59,7 +68,26 @@ class CrewaiSearchTool(BaseTool):
         self._max_calls = max_calls
         self._calls = 0
 
-    def _run(self, search_query: str) -> str:
+    def _resolve_call_sources(
+        self, source_names: list[str] | None
+    ) -> list[TrendSource]:
+        wanted = {
+            name.strip().removeprefix("[").removesuffix("]").strip().casefold()
+            for name in (source_names or ())
+            if name.strip()
+        }
+        wanted.discard("")
+        if not wanted:
+            return self._request.sources
+        matched = [
+            source
+            for source in self._request.sources
+            if source.name.strip().casefold() in wanted
+            or source.category.strip().casefold() in wanted
+        ]
+        return matched or self._request.sources
+
+    def _run(self, search_query: str, source_names: list[str] | None = None) -> str:
         # Cap tool calls so an over-eager agent cannot loop indefinitely on web searches.
         if self._calls >= self._max_calls:
             return (
@@ -69,7 +97,10 @@ class CrewaiSearchTool(BaseTool):
 
         self._calls += 1
         query = search_query.strip() or self._request.query
-        sub_request = self._request.model_copy(update={"query": query})
+        sources = self._resolve_call_sources(source_names)
+        sub_request = self._request.model_copy(
+            update={"query": query, "sources": sources}
+        )
         result = self._search_tool.search(sub_request)
 
         for warning in result.warnings:

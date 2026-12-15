@@ -43,6 +43,7 @@ class TrendResearchService:
         query: str,
         *,
         source_names: Sequence[str] | None = None,
+        categories: Sequence[str] | None = None,
         max_results: int | None = None,
         recency_days: int | None = None,
     ) -> TrendResearchResult:
@@ -50,7 +51,7 @@ class TrendResearchService:
         if not cleaned_query:
             raise TrendResearchError("Research query cannot be empty.")
 
-        sources = self._select_sources(source_names)
+        sources = self._select_sources(source_names, categories)
         request = TrendResearchRequest(
             query=cleaned_query,
             sources=sources,
@@ -71,15 +72,27 @@ class TrendResearchService:
             return result.model_copy(update={"items": ranked})
         return result
 
-    def _select_sources(self, source_names: Sequence[str] | None) -> list[TrendSource]:
-        if not source_names:
-            enabled = [source for source in self._settings.sources if source.enabled]
-            if not enabled:
-                raise TrendResearchError(
-                    "No enabled trend sources configured. Enable at least one source in config."
-                )
-            return enabled
+    def _select_sources(
+        self,
+        source_names: Sequence[str] | None,
+        categories: Sequence[str] | None = None,
+    ) -> list[TrendSource]:
+        candidates = (
+            self._resolve_named_sources(source_names)
+            if source_names
+            else self._enabled_sources()
+        )
+        return self._filter_by_categories(candidates, categories)
 
+    def _enabled_sources(self) -> list[TrendSource]:
+        enabled = [source for source in self._settings.sources if source.enabled]
+        if not enabled:
+            raise TrendResearchError(
+                "No enabled trend sources configured. Enable at least one source in config."
+            )
+        return enabled
+
+    def _resolve_named_sources(self, source_names: Sequence[str]) -> list[TrendSource]:
         by_name = {source.name.casefold(): source for source in self._settings.sources}
         selected: list[TrendSource] = []
         seen: set[str] = set()
@@ -96,5 +109,25 @@ class TrendResearchService:
 
         if missing:
             raise TrendResearchError(f"Unknown trend source(s): {', '.join(missing)}.")
-
         return selected
+
+    def _filter_by_categories(
+        self,
+        candidates: list[TrendSource],
+        categories: Sequence[str] | None,
+    ) -> list[TrendSource]:
+        labels = [cat.strip() for cat in (categories or ()) if cat.strip()]
+        if not labels:
+            return candidates
+        wanted = {label.casefold() for label in labels}
+        matched = [
+            source
+            for source in candidates
+            if source.category.strip().casefold() in wanted
+        ]
+        if not matched:
+            raise TrendResearchError(
+                f"No matching trend sources in area(s): {', '.join(labels)}. "
+                "Enable a matching source in config."
+            )
+        return matched

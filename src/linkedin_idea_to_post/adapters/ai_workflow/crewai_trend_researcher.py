@@ -28,7 +28,12 @@ def _has_http_url(item: TrendItem) -> bool:
 
 
 def _format_sources_summary(request: TrendResearchRequest) -> str:
-    return ", ".join(f"{source.name} ({source.target})" for source in request.sources)
+    parts: list[str] = []
+    for source in request.sources:
+        cat = source.category.strip()
+        label = f" [{cat}]" if cat else ""
+        parts.append(f"{source.name}{label} ({source.target})")
+    return ", ".join(parts)
 
 
 def _offline_preview(request: TrendResearchRequest) -> TrendResearchResult:

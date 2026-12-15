@@ -193,3 +193,40 @@ def test_research_ranks_items_semantically_and_preserves_warnings_when_embedder_
         "Unrelated hardware launch",
     ]
     assert result.warnings == ["Partial timeout on secondary source."]
+
+
+def test_research_filters_enabled_sources_by_categories_and_rejects_unmatched_area() -> (
+    None
+):
+    settings = TrendsSettings(
+        sources=[
+            TrendSource(
+                name="Tech.eu", target="tech.eu", category="Technology", enabled=True
+            ),
+            TrendSource(
+                name="BBC News", target="bbc.com", category="Politics", enabled=True
+            ),
+            TrendSource(
+                name="Sky Sports",
+                target="skysports.com",
+                category="Sports",
+                enabled=False,
+            ),
+        ]
+    )
+    researcher = _FakeResearcher()
+    service = TrendResearchService(settings=settings, researcher=researcher)
+
+    service.research("AI agents", categories=["technology"])
+    assert [s.name for s in researcher.requests[0].sources] == ["Tech.eu"]
+
+    service.research(
+        "AI agents", source_names=["Tech.eu", "BBC News"], categories=["Politics"]
+    )
+    assert [s.name for s in researcher.requests[1].sources] == ["BBC News"]
+
+    with pytest.raises(TrendResearchError, match="Sports"):
+        service.research("Champions League", categories=["Sports"])
+    with pytest.raises(TrendResearchError, match="Technology"):
+        service.research("AI", source_names=["BBC News"], categories=["Technology"])
+    assert len(researcher.requests) == 2

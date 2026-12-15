@@ -96,6 +96,7 @@ research_trends:
     ### INSTRUCTIONS
 
     - Use your search tool (`search_trend_sources`) to look up recent articles on the configured sources within roughly the last {recency_days} days.
+    - Match sources to each topic: pass `source_names` with only the source names or area labels shown in brackets in `<sources>` that fit the topic instead of searching unrelated publications (for example, `Technology` or `Business & Finance` for AI startups, or `Politics` for EU legislation).
     - Run 1 focused topic per `search_trend_sources` call using 2-4 plain unquoted keywords (for example, if `<topic>` contains `A OR B`, call `search_trend_sources` with `A` and separately with `B`). Never combine OR clauses, quotes, or multi-sentence prose in a single tool call.
     - If a search returns no hits, broaden the keywords for that topic and retry once, then stop and synthesize your findings.
     - Select up to {max_results} of the strongest, most relevant, non-duplicate findings for a LinkedIn content creator.

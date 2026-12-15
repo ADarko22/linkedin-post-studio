@@ -27,7 +27,9 @@ def _sample_request(max_results: int = 4) -> TrendResearchRequest:
     return TrendResearchRequest(
         query="AI coding agents",
         sources=[
-            TrendSource(name="TechCrunch", target="techcrunch.com"),
+            TrendSource(
+                name="TechCrunch", target="techcrunch.com", category="Technology"
+            ),
             TrendSource(name="Martin Fowler", target="martinfowler.com"),
         ],
         max_results=max_results,
@@ -165,8 +167,9 @@ def test_crewai_trend_researcher_online_caps_items_and_propagates_tool_warnings(
     assert captured_inputs["query"] == "AI coding agents"
     assert captured_inputs["max_results"] == 2
     assert captured_inputs["recency_days"] == 14
-    assert "TechCrunch" in captured_inputs["sources_summary"]
-    assert "Martin Fowler" in captured_inputs["sources_summary"]
+    assert captured_inputs["sources_summary"] == (
+        "TechCrunch [Technology] (techcrunch.com), Martin Fowler (martinfowler.com)"
+    )
 
 
 def test_crewai_trend_researcher_online_translates_llm_errors_and_rejects_missing_pydantic(
@@ -229,6 +232,38 @@ def test_crewai_trend_researcher_online_translates_llm_errors_and_rejects_missin
     monkeypatch.setattr(mod, "ResearcherCrew", _EmptyPydanticCrew)
     with pytest.raises(TrendResearchError):
         researcher.research(_sample_request())
+
+
+def test_crewai_search_tool_filters_sources_by_name_or_category_with_safe_fallback() -> (
+    None
+):
+    tech = TrendSource(name="Tech.eu", target="tech.eu", category="Technology")
+    politics = TrendSource(name="BBC News", target="bbc.com", category="Politics")
+    biz = TrendSource(
+        name="Euronews", target="euronews.com", category="Business & Finance"
+    )
+    request = TrendResearchRequest(
+        query="AI regulation",
+        sources=[tech, politics, biz],
+        max_results=3,
+        recency_days=14,
+    )
+    fake_tool = _FakeSearchTool()
+    crew_tool = CrewaiSearchTool(search_tool=fake_tool, request=request, max_calls=4)
+
+    crew_tool._run(search_query="coding agents", source_names=["tech.eu"])
+    assert [s.name for s in fake_tool.requests[0].sources] == ["Tech.eu"]
+
+    crew_tool._run(search_query="EU AI Act", source_names=["[Politics]", "Euronews"])
+    assert [s.name for s in fake_tool.requests[1].sources] == ["BBC News", "Euronews"]
+
+    # Unknown names fall back cleanly to all configured sources.
+    crew_tool._run(search_query="broad topic", source_names=["NonExistent"])
+    assert [s.name for s in fake_tool.requests[2].sources] == [
+        "Tech.eu",
+        "BBC News",
+        "Euronews",
+    ]
 
 
 def test_crewai_trend_researcher_drops_invalid_urls_before_capping_results(
