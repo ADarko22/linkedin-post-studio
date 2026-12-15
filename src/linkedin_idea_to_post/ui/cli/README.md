@@ -20,8 +20,8 @@ uv run li2p --help
 | Command       | Description                                                                                               |
 |---------------|-----------------------------------------------------------------------------------------------------------|
 | `show-config` | Show active application settings—including `[writer_llm]`, `[researcher_llm]`, and `[trends]` (with configured sources)—with API keys always masked. |
-| `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI (supports `--dry-run`, `--offline`, and `--trends`, which runs fail-fast trend research before drafting and works with `--offline` and `--dry-run`). |
-| `research`    | Research recent trends for a topic across configured web sources (supports `--source`, `--max-results`, `--recency-days`, `--offline`).                 |
+| `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI (supports `--dry-run`, `--offline`, and `--trends`, which runs fail-fast trend research before drafting and works with `--offline` and `--dry-run`). Longer ideas automatically extract semantic keywords and display `Trend keywords:` in the output context. |
+| `research`    | Research recent trends for a topic across configured web sources (supports `--source`, `--max-results`, `--recency-days`, `--offline`). Automatically extracts semantic keywords from longer ideas/drafts (passing concise single-sentence topics straight through) and displays `Trend keywords:` above the results. |
 | `import-csv`  | Import historical posts from a LinkedIn export CSV (such as `Shares.csv`; supports `--commit`, `--verbose`).                            |
 | `list-posts`  | List posts stored in the local SQLite database (supports `--hashtag`, `--sort`, `--limit`).                                             |
 | `insights`    | Show post counts grouped by hashtag (supports `--sort`, `--limit`, `--page`).                                                           |

@@ -59,6 +59,18 @@ sequenceDiagram
 |---------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `research(query: str, *, source_names: Sequence[str] \| None = None, max_results: int \| None = None, recency_days: int \| None = None) -> TrendResearchResult` | Trims and validates `query`, resolves enabled sources (or explicit case-insensitive `source_names`), applies settings defaults, and delegates to `TrendResearcher.research(request)`. |
 
+### Semantic Keyword Extraction ([keyword_extractor.py](keyword_extractor.py))
+
+Long ideas or multi-sentence drafts make poor literal search queries. `keyword_extractor.py` implements lightweight,
+local [KeyBERT](https://maartengr.github.io/KeyBERT/)-style keyword extraction (zero LLM calls) and builds targeted
+[DuckDuckGo Search Syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/) queries:
+
+| Function                                                                                                            | Description                                                                                                                                                                                                                                   |
+|---------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `needs_keyword_extraction(text: str) -> bool`                                                                       | Returns `True` when sanitized text is multi-sentence, multi-line, or longer than 8 words; concise single-sentence topics bypass embedding overhead.                                                                                           |
+| `extract_trend_keywords(text: str, embedding_generator: EmbeddingGenerator, *, max_keywords: int = 4) -> list[str]` | Passes short single-sentence topics straight through. For longer inputs, extracts `#hashtags` and 1–2 word phrases (stopwords removed), batch-embeds the document and candidates via `EmbeddingGenerator.embed_texts`, ranks by [Cosine Similarity](https://en.wikipedia.org/wiki/Cosine_similarity), and suppresses token-overlapping phrases. |
+| `build_search_query(keywords: Sequence[str]) -> str`                                                                | Deduplicates keywords case-insensitively. Returns a single term as-is, or combines 2+ keywords into an `OR` query with quoted multi-word phrases—e.g. `("coding agents" OR "context engineering" OR evals)`—so `site:<domain>` matches any selected topic. |
+
 ## Types of Trend Search
 
 Trend sources are modeled cleanly via `TrendSourceKind` so new source types can be added incrementally without changing
@@ -92,8 +104,9 @@ The source types below are **planned for future incremental iterations** (not ye
   `DraftContext.trend_items` and injects them into `WriterCrew` prompts via `<trend_context>` (requiring exact raw URL
   citations whenever a trend is referenced).
 - **GUI integration (`li2p-gui`)**: Dedicated **AI Researcher** and **Trends** (editable `[[trends.sources]]`) cards in
-  the **Config** tab and an interactive **Trends Research** pane in Draft Context Studio (direct Research from the
-  current Idea, unchecked proposals by default, `V · K · T` context chip, and Draft History restore).
+  the **Config** tab and an interactive **Trends Research** pane in Draft Context Studio (removable semantic keyword
+  chips auto-extracted from the Idea, unchecked proposals by default, `V · K · T` context chip, and Draft History
+  restore).
 
 ### External Boundaries
 
@@ -109,3 +122,6 @@ The source types below are **planned for future incremental iterations** (not ye
    from configured sources.
     - [DuckDuckGoSearchTool](../../adapters/web_research/ddg_search_tool.py) (from `web_research`): the `web_domain`
       implementation backed by `ddgs`.
+4. [EmbeddingGenerator](../../domain/embedding.py) (from domain): provides batched `embed_texts` embeddings used by
+   [keyword_extractor.py](keyword_extractor.py) for semantic candidate ranking.
+    - [PyTorchEmbeddingGenerator](../../adapters/embedding/embedding_generator.py) (from `embedding`): local sentence-transformers implementation.

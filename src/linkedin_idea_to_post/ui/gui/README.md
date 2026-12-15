@@ -73,10 +73,14 @@ modules so view and component modules avoid inline styling and stay unit-testabl
     * `post_filters.py` & `hashtag_dropdown.py` — `PostFilterMenuButton`, `PostTableHeader`, and
       `HashtagDropdownFilter`.
     * `editor_toolbar.py` — `formatting_toolbar` (Unicode Bold/Italic selection toggles and copy action).
+    * `trends_pane.py` — `TrendsPane` and `TrendReaderModal` (delegated from `draft_context_dialog.py`: removable
+      semantic keyword chips, inline keyword input, `Extract keywords from Idea`, live research loading spinner,
+      1-click source links, and trend detail modal).
 * `*_state.py` (`posts_state.py`, `hashtag_picker_state.py`, `insights_state.py`, `draft_context_state.py`,
   `draft_history_state.py`, `import_state.py`, `config_state.py`) — NiceGUI-free state and transition logic covered by
   unit tests under `tests/unit/ui/gui/`.
-* `*_tab.py` & `draft_context_dialog.py` & `app.py` — Thin declarative NiceGUI views and the top-level shell.
+* `*_tab.py` & `draft_context_dialog.py` & `app.py` — Thin declarative NiceGUI views and the top-level shell
+  (`draft_context_dialog.py` delegates the Trends pane and `TrendReaderModal` to `trends_pane.py`).
 
 ## Features & Tabs
 
@@ -87,8 +91,11 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   `DraftContextDialog` studio (**Voice**, **Knowledge**, and **Trends Research**, summarized by the `V · K · T` context
   chip): archive sections offer contextual debounced search, breathable two-row post cards with word-count metadata, and
   descriptive mode pickers (`context_mode_picker.py`) showing human labels and plain-English effects for `VoiceTuning`
-  and `KnowledgeStance`; the interactive **Trends Research** pane runs **Research** directly from the current Idea,
-  merges new proposals unchecked by default for manual selection, and warns when no researcher API key is configured.
+  and `KnowledgeStance`; the interactive **Trends Research** pane (`trends_pane.py`) displays removable semantic keyword
+  chips auto-prefilled on **Build Context** or when opening **Trends Research** (with inline add/remove controls and an
+  **Extract keywords from Idea** button), shows loading spinners during extraction and research, merges new proposals
+  unchecked by default for manual selection with 1-click source links and a `TrendReaderModal` detail view, and warns
+  when no researcher API key is configured.
   Generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the
   draft toolbar, and navigate the last `N` drafts (restoring their saved Voice, Knowledge, and selected Trends context;
   configured via `[drafting].draft_history_limit`, default `5`). Drafting limits, researcher/trends settings, and API
