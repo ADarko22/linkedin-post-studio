@@ -46,7 +46,6 @@ class ContextSectionSpec:
     role: Role | None = None
     empty_title: str = ""
     empty_hint: str = ""
-    preview_steps: tuple[str, ...] = ()
 
 
 # Keep GUI descriptions decoupled from adapters/ai_workflow prompt strings so

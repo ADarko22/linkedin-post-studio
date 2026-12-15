@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
+from linkedin_idea_to_post.config import ConfigurationError
 from linkedin_idea_to_post.domain.post import Post
 from linkedin_idea_to_post.domain.storage import PostGetQuery
+from linkedin_idea_to_post.domain.trends import TrendResearchError
 from linkedin_idea_to_post.ui.gui import (
     context_mode_picker,
     layout,
@@ -24,6 +27,7 @@ from linkedin_idea_to_post.ui.gui.draft_context_state import (
     ContextSectionSpec,
     DraftContextState,
     Role,
+    TrendContextItem,
     filter_search_matches,
     mode_option_for_item,
     mode_options_for_role,
@@ -34,13 +38,14 @@ from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, ThemeColor
 
 _SEARCH_DEBOUNCE_SEC = 0.2
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class _NavEntry:
     spec: ContextSectionSpec
     button: ui.element
-    badge: ui.badge | None
+    badge: ui.badge
 
 
 def _sync_section_badge(
@@ -335,48 +340,253 @@ class _ArchiveRolePane:
                 )
 
 
-class _ComingSoonPane:
-    """Read-only preview pane for upcoming context sources (e.g. Trends Research)."""
+class _TrendsPane:
+    """Section pane for researching and curating live web trend findings."""
 
-    def __init__(self, spec: ContextSectionSpec) -> None:
-        self.container = ui.element("div").classes(LayoutClass.STUDIO_COMING_SOON_PANE)
+    def __init__(
+        self,
+        ctx: AppContext,
+        state: DraftContextState,
+        spec: ContextSectionSpec,
+        *,
+        get_idea: Callable[[], str],
+        on_change: Callable[[], None],
+        on_open_settings: Callable[[], None] | None = None,
+    ) -> None:
+        self._ctx = ctx
+        self._state = state
+        self._spec = spec
+        self._get_idea = get_idea
+        self._on_change = on_change
+        self._researching = False
+        self._empty_research_btn: ui.button | None = None
+
+        self.container = ui.element("div").classes(LayoutClass.STUDIO_ROLE_PANE)
         with self.container:
-            with primitives.column(gap="xs"):
-                with primitives.row(full_width=False, gap="sm", shrink=True):
-                    primitives.heading(spec.label, level=1)
-                    primitives.pill("Coming soon")
-                primitives.text(spec.subtitle, tone="muted")
+            with primitives.row(justify="between", align="start", shrink=True):
+                with primitives.column(gap="xs", full_width=False, grow=True):
+                    with primitives.row(full_width=False, gap="sm", shrink=True):
+                        primitives.heading(spec.label, level=1)
+                        self._count_badge = primitives.badge(
+                            state.section_badge_text(spec),
+                            color=ThemeColor.NEUTRAL_BADGE,
+                            shrink=True,
+                        )
+                    primitives.text(spec.subtitle, tone="muted")
 
-            with ui.element("div").classes(LayoutClass.COMING_SOON_CARD):
-                with primitives.row(full_width=False, gap="sm", shrink=True):
-                    primitives.icon(spec.icon, size="20px", color=ThemeColor.PRIMARY)
-                    primitives.heading("Planned workflow", level=2)
-                with primitives.column(gap="sm"):
-                    for idx, step in enumerate(spec.preview_steps, start=1):
-                        with primitives.row(align="start", gap="sm", no_wrap=True):
-                            primitives.pill(str(idx))
-                            primitives.text(step, tone="body", grow=True)
+                self._research_btn = primitives.button(
+                    "Research",
+                    icon="travel_explore",
+                    variant="primary",
+                    on_click=self._on_research,
+                ).classes(LayoutClass.SHRINK_0)
+
+            self._api_key_banner, _ = layout.warning_banner(
+                "No AI Researcher API key configured. Add your key in Configuration to run trend research."
+            )
+            if on_open_settings is not None:
+                with self._api_key_banner:
+                    primitives.button(
+                        "Configure API Key",
+                        icon="settings",
+                        variant="outline",
+                        size="sm",
+                        on_click=on_open_settings,
+                    ).classes(LayoutClass.SHRINK_0)
+
+            self._sources_lbl = primitives.text("", tone="muted", shrink=True)
+            self._cards_box = ui.element("div").classes(LayoutClass.STUDIO_LIST_SCROLL)
+
+        self.sync_config()
 
     def set_visible(self, visible: bool) -> None:
         self.container.set_visibility(visible)
 
+    def sync_badge(self) -> None:
+        _sync_section_badge(self._count_badge, self._state, self._spec)
+
+    def sync_config(self) -> None:
+        if self.container.is_deleted:
+            return
+        self._api_key_banner.set_visibility(
+            not self._ctx.config.has_researcher_api_key and not self._ctx.offline
+        )
+        enabled = [s.name for s in self._ctx.config.trends.sources if s.enabled]
+        if enabled:
+            days = self._ctx.config.trends.recency_days
+            summary = f"Sources: {', '.join(enabled)} · Last {days}d"
+        else:
+            summary = "No trend sources enabled in Configuration."
+        self._sources_lbl.set_text(summary)
+
+    def render_cards(self) -> None:
+        self._cards_box.clear()
+        self._empty_research_btn = None
+        with self._cards_box:
+            if not self._state.trends:
+                with ui.element("div").classes(LayoutClass.STUDIO_EMPTY_BOX):
+                    primitives.icon(
+                        self._spec.icon, size="28px", color=ThemeColor.MUTED
+                    )
+                    primitives.heading(self._spec.empty_title, level=2)
+                    primitives.text(self._spec.empty_hint, tone="muted")
+                    empty_btn = primitives.button(
+                        "Research",
+                        icon="travel_explore",
+                        variant="outline",
+                        on_click=self._on_research,
+                    ).classes("mt-1.5")
+                    if self._researching:
+                        empty_btn.disable()
+                    self._empty_research_btn = empty_btn
+                return
+
+            for entry in self._state.trends:
+                self._render_trend_card(entry)
+
+    def _render_trend_card(self, entry: TrendContextItem) -> None:
+        item = entry.item
+        card = layout.panel_card(size="compact")
+        post_cards.set_card_muted(card, not entry.selected)
+
+        with card:
+            with primitives.row(
+                justify="between", align="start", no_wrap=True, gap="sm"
+            ):
+                cb = primitives.checkbox(value=entry.selected, compact=True)
+                cb.on_value_change(
+                    lambda ev, t=entry, c=card: self._on_toggle(t, bool(ev.value), c)
+                )
+
+                url = item.url.strip()
+                if url.startswith(("http://", "https://")):
+                    ui.link(item.title, url, new_tab=True).classes(
+                        f"{LayoutClass.LINK} {LayoutClass.GROW_FLEX} font-medium leading-snug"
+                    )
+                else:
+                    ui.label(item.title).classes(
+                        f"{LayoutClass.TEXT_BODY} {LayoutClass.GROW_FLEX} font-medium leading-snug"
+                    )
+
+                with primitives.row(
+                    full_width=False, shrink=True, gap="xs", no_wrap=True
+                ):
+                    primitives.pill(item.source_name)
+                    if item.published_at:
+                        primitives.text(item.published_at, tone="muted", shrink=True)
+                    primitives.icon_button(
+                        "delete",
+                        color=ThemeColor.NEGATIVE,
+                        tooltip="Remove",
+                        shrink=True,
+                        on_click=lambda _, t=entry: self._on_remove(t),
+                    )
+
+            summary = item.summary.strip()
+            if summary:
+                with ui.element("div").classes(LayoutClass.CARD_FOOTER_INDENT):
+                    primitives.text(summary, tone="muted")
+
+    def _on_toggle(
+        self, target: TrendContextItem, checked: bool, card: ui.card
+    ) -> None:
+        self._state.toggle_trend(target, checked)
+        if not card.is_deleted:
+            post_cards.set_card_muted(card, not checked)
+        self._on_change()
+
+    def _on_remove(self, target: TrendContextItem) -> None:
+        self._state.remove_trend(target)
+        self.render_cards()
+        self._on_change()
+
+    def _set_empty_btn_enabled(self, enabled: bool) -> None:
+        if (
+            self._empty_research_btn is not None
+            and not self._empty_research_btn.is_deleted
+        ):
+            self._empty_research_btn.set_enabled(enabled)
+
+    async def _on_research(self) -> None:
+        if self._researching:
+            return
+        idea = self._get_idea().strip()
+        if not idea:
+            ui.notify("Write an idea first.", type="warning")
+            return
+
+        async def _research() -> None:
+            self._researching = True
+            try:
+                self._set_empty_btn_enabled(False)
+                result = await run_blocking(
+                    lambda: self._ctx.trend_research_service.research(idea),
+                    ctx=self._ctx,
+                )
+            except ConfigurationError as exc:
+                if self.container.is_deleted:
+                    return
+                message = f"{exc} {exc.hint}" if exc.hint else str(exc)
+                ui.notify(message, type="warning", close_button=True, timeout=8000)
+                return
+            except TrendResearchError as exc:
+                if self.container.is_deleted:
+                    return
+                message = str(exc) or "Trend research failed. Please try again."
+                ui.notify(message, type="negative", close_button=True, timeout=8000)
+                return
+            except Exception:
+                logger.exception("Unexpected trend research failure")
+                if self.container.is_deleted:
+                    return
+                ui.notify("Trend research failed. Please try again.", type="negative")
+                return
+            finally:
+                self._researching = False
+                self._set_empty_btn_enabled(True)
+
+            if self.container.is_deleted:
+                return
+
+            self._state.merge_trend_results(result.items)
+            # Notify before clearing _cards_box, which may hold the clicked empty-state button.
+            for warning in result.warnings:
+                ui.notify(warning, type="warning", close_button=True, timeout=8000)
+            if result.items:
+                ui.notify(
+                    f"Found {len(result.items)} trend finding(s). Check items to include in your draft.",
+                    type="positive",
+                )
+            else:
+                ui.notify("No trend findings returned for this idea.", type="info")
+
+            self.render_cards()
+            self._on_change()
+
+        await layout.run_with_disabled([self._research_btn], _research)
+
 
 class DraftContextDialog:
-    """Multi-section Context Studio modal for curating Voice, Knowledge, and future sources."""
+    """Multi-section Context Studio modal for curating Voice, Knowledge, and Trends."""
 
     def __init__(
         self,
         ctx: AppContext,
         state: DraftContextState,
         *,
+        get_idea: Callable[[], str],
         on_change: Callable[[], None],
+        on_open_settings: Callable[[], None] | None = None,
     ) -> None:
         self._ctx = ctx
         self._state = state
+        self._get_idea = get_idea
         self._on_change = on_change
+        self._on_open_settings = on_open_settings
         self._nav_entries: dict[ContextSectionId, _NavEntry] = {}
         self._archive_panes: dict[Role, _ArchiveRolePane] = {}
-        self._panes: dict[ContextSectionId, _ArchiveRolePane | _ComingSoonPane] = {}
+        self._trends_pane: _TrendsPane | None = None
+        self._panes: dict[ContextSectionId, _ArchiveRolePane | _TrendsPane] = {}
 
         self._reader = post_modals.PostReaderModal(
             title="Post Content",
@@ -432,7 +642,18 @@ class DraftContextDialog:
         for pane in self._archive_panes.values():
             pane.render_cards()
             pane.refresh_search_results()
+        if self._trends_pane is not None:
+            self._trends_pane.render_cards()
         self._sync_badges()
+
+    def sync_config(self) -> None:
+        if self._trends_pane is not None:
+            self._trends_pane.sync_config()
+
+    def _open_settings(self) -> None:
+        self._dialog.close()
+        if self._on_open_settings is not None:
+            self._on_open_settings()
 
     def _cancel_pending_searches(self) -> None:
         for pane in self._archive_panes.values():
@@ -449,28 +670,25 @@ class DraftContextDialog:
                 .props("type=button role=tab")
                 .classes(LayoutClass.STUDIO_NAV_ITEM)
             )
-            if spec.kind == "coming_soon":
-                btn.classes(add=LayoutClass.STUDIO_NAV_MUTED)
             with btn:
                 with primitives.row(full_width=False, gap="sm", no_wrap=True):
                     primitives.icon(spec.icon, size="18px", color=ThemeColor.PRIMARY)
                     ui.label(spec.label).classes("whitespace-nowrap")
-                badge: ui.badge | None = None
-                if spec.kind == "coming_soon":
-                    primitives.pill(self._state.section_badge_text(spec))
-                else:
-                    badge = primitives.badge(
-                        self._state.section_badge_text(spec),
-                        color=ThemeColor.NEUTRAL_BADGE,
-                        shrink=True,
-                    )
+                badge = primitives.badge(
+                    self._state.section_badge_text(spec),
+                    color=ThemeColor.NEUTRAL_BADGE,
+                    shrink=True,
+                )
             btn.on("click", lambda _, sid=spec.id: self._select_section(sid))
             self._nav_entries[spec.id] = _NavEntry(spec=spec, button=btn, badge=badge)
 
     def _build_panes(self) -> None:
+        open_settings = (
+            self._open_settings if self._on_open_settings is not None else None
+        )
         for spec in DEFAULT_CONTEXT_SECTIONS:
             if spec.kind == "archive_role" and spec.role is not None:
-                pane = _ArchiveRolePane(
+                archive_pane = _ArchiveRolePane(
                     self._ctx,
                     self._state,
                     spec,
@@ -480,10 +698,19 @@ class DraftContextDialog:
                     on_preview_context=self._open_context_reader,
                     on_preview_search=self._open_search_reader,
                 )
-                self._archive_panes[spec.role] = pane
-                self._panes[spec.id] = pane
+                self._archive_panes[spec.role] = archive_pane
+                self._panes[spec.id] = archive_pane
             else:
-                self._panes[spec.id] = _ComingSoonPane(spec)
+                trends_pane = _TrendsPane(
+                    self._ctx,
+                    self._state,
+                    spec,
+                    get_idea=self._get_idea,
+                    on_change=self._sync_badges,
+                    on_open_settings=open_settings,
+                )
+                self._trends_pane = trends_pane
+                self._panes[spec.id] = trends_pane
 
     def _select_section(self, section_id: ContextSectionId) -> None:
         self._state.select_section(section_id)
@@ -503,10 +730,8 @@ class DraftContextDialog:
 
     def _sync_badges(self) -> None:
         for entry in self._nav_entries.values():
-            if entry.badge is None:
-                continue
             _sync_section_badge(entry.badge, self._state, entry.spec)
-        for pane in self._archive_panes.values():
+        for pane in self._panes.values():
             pane.sync_badge()
         self._on_change()
 

@@ -77,13 +77,19 @@ def build_draft_tab(
                             "tune", color=ThemeColor.PRIMARY, tooltip="Tune Context"
                         )
 
-                ctx_dialog = DraftContextDialog(ctx, ctx_state, on_change=sync_chip)
-                ctx_chip.on("click", ctx_dialog.open)
-                tune_btn.on_click(ctx_dialog.open)
-
                 idea_area = primitives.textarea(
                     placeholder="Write your idea or angle...", fill=True
                 )
+
+                ctx_dialog = DraftContextDialog(
+                    ctx,
+                    ctx_state,
+                    get_idea=lambda: (idea_area.value or "").strip(),
+                    on_change=sync_chip,
+                    on_open_settings=on_open_settings,
+                )
+                ctx_chip.on("click", ctx_dialog.open)
+                tune_btn.on_click(ctx_dialog.open)
 
                 with primitives.row(justify="between", wrap=True, shrink=True):
                     words_input = primitives.number_input(
@@ -178,8 +184,9 @@ def build_draft_tab(
                 )
                 v_cnt = len(entry.context.voice_selections)
                 k_cnt = len(entry.context.knowledge_selections)
+                t_cnt = len(entry.context.trend_items)
                 btn.tooltip(
-                    f"Context: {v_cnt}V · {k_cnt}K · {entry.context.target_word_count}w"
+                    f"Context: {v_cnt}V · {k_cnt}K · {t_cnt}T · {entry.context.target_word_count}w"
                 )
 
     async def on_build() -> None:
@@ -229,6 +236,8 @@ def build_draft_tab(
                     ),
                     ctx=ctx,
                 )
+                if editor.is_deleted:
+                    return
                 hist_state.record_draft(draft, draft_ctx)
                 editor.set_value(draft.generated_content)
                 for btn in (save_draft_btn, save_pub_btn, use_idea_btn):
@@ -237,14 +246,20 @@ def build_draft_tab(
                 sync_status()
                 ui.notify("Draft generated.", type="positive")
             except ConfigurationError as exc:
+                if editor.is_deleted:
+                    return
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
                 sync_status()
                 ui.notify(message, type="warning", close_button=True, timeout=8000)
             except DraftGenerationError as exc:
+                if editor.is_deleted:
+                    return
                 message = str(exc) or "Draft generation failed. Please try again."
                 sync_status()
                 ui.notify(message, type="negative", close_button=True, timeout=8000)
             except Exception as exc:
+                if editor.is_deleted:
+                    return
                 sync_status()
                 ui.notify(f"Unexpected error: {exc}", type="negative")
 
@@ -298,6 +313,8 @@ def build_draft_tab(
             ctx_state.sync_config(new_cfg)
             hist_state.sync_config(new_cfg)
             ctx_dialog.refresh()
+        if "researcher_llm" in changed or "trends" in changed:
+            ctx_dialog.sync_config()
         if "storage" in changed and new_cfg.storage.db_path != active_db_path:
             active_db_path = new_cfg.storage.db_path
             ctx_dialog.clear_search()
