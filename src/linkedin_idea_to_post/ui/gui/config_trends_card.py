@@ -14,7 +14,11 @@ from linkedin_idea_to_post.ui.gui.config_fields import (
     render_env_badge,
     render_number_field,
 )
-from linkedin_idea_to_post.ui.gui.config_state import ConfigState
+from linkedin_idea_to_post.ui.gui.config_state import (
+    ConfigState,
+    group_trend_sources_by_category,
+    trend_category_options,
+)
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, ThemeColor
 
 # Numeric field specs: (field_key, label, min, max, step); bounds mirror config.py.
@@ -37,7 +41,7 @@ def render_view_trends(ctx: AppContext, state: ConfigState) -> None:
                     render_env_badge(state, field_key)
                 ui.label(str(value)).classes(LayoutClass.KV_VAL)
 
-        with primitives.column(gap="xs"):
+        with primitives.column(gap="sm"):
             with primitives.row(full_width=False, gap="xs", wrap=True):
                 ui.label("Sources").classes(LayoutClass.KV_KEY)
                 render_env_badge(state, "trends.sources")
@@ -47,15 +51,18 @@ def render_view_trends(ctx: AppContext, state: ConfigState) -> None:
                 primitives.text("No trend sources configured.", tone="muted")
                 return
 
-            for source in sources:
-                with ui.row().classes(LayoutClass.KV_ROW):
-                    with primitives.row(full_width=False, gap="sm", wrap=True):
-                        primitives.text(source.name, tone="body")
-                        primitives.text(source.target, tone="mono")
-                    primitives.pill(
-                        "Enabled" if source.enabled else "Disabled",
-                        tone="ready" if source.enabled else "neutral",
-                    )
+            for category, group_sources in group_trend_sources_by_category(sources):
+                with primitives.column(gap="xs"):
+                    ui.label(category).classes(LayoutClass.FILTER_SECTION_LABEL)
+                    for source in group_sources:
+                        with ui.row().classes(LayoutClass.KV_ROW):
+                            with primitives.row(full_width=False, gap="sm", wrap=True):
+                                primitives.text(source.name, tone="body")
+                                primitives.text(source.target, tone="mono")
+                            primitives.pill(
+                                "Enabled" if source.enabled else "Disabled",
+                                tone="ready" if source.enabled else "neutral",
+                            )
 
 
 def _render_trend_source_row(
@@ -78,8 +85,8 @@ def _render_trend_source_row(
         )
 
         for field_name, label, placeholder in (
-            ("name", "Name", "e.g. Martin Fowler"),
-            ("target", "Domain", "e.g. martinfowler.com"),
+            ("name", "Name", "e.g. Euronews"),
+            ("target", "Domain", "e.g. euronews.com"),
         ):
             with primitives.column(gap="xs", full_width=False, grow=True):
                 inp = primitives.text_input(
@@ -96,6 +103,23 @@ def _render_trend_source_row(
                 )
                 if err := state.field_errors.get(f"trends.sources.{idx}.{field_name}"):
                     ui.label(err).classes(LayoutClass.FIELD_ERROR)
+
+        category = str(source.get("category") or "").strip()
+        with primitives.column(gap="xs", full_width=False, grow=True):
+            # Pass list[str] (not dict) so NiceGUI new_value_mode="add-unique" accepts custom areas.
+            area_sel = primitives.select_input(
+                trend_category_options(category),
+                label="Area",
+                value=category or None,
+                with_input=True,
+                new_value_mode="add-unique",
+                clearable=True,
+                width="full",
+                disabled=locked,
+            )
+            area_sel.on_value_change(
+                lambda e, i=idx: state.update_trend_source(i, "category", e.value or "")
+            )
 
         del_btn = primitives.icon_button(
             "delete",

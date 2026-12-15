@@ -128,22 +128,31 @@ def test_render_config_renders_trend_sources_readably() -> None:
     cfg = AppConfig(
         trends=TrendsSettings(
             sources=[
-                TrendSource(name="TechCrunch", target="techcrunch.com"),
-                TrendSource(name="arXiv", target="arxiv.org", enabled=False),
+                TrendSource(
+                    name="Tech.eu",
+                    target="tech.eu",
+                    category="Technology",
+                ),
+                TrendSource(
+                    name="Phys.org",
+                    target="phys.org",
+                    category="Science",
+                    enabled=False,
+                ),
+                TrendSource(name="Custom Blog", target="custom.example"),
             ]
         )
     )
     buf = StringIO()
-    console = Console(file=buf, force_terminal=False, width=140)
+    console = Console(file=buf, force_terminal=False, width=160)
 
     render_config(console, cfg)
 
     output = buf.getvalue()
-    assert "TechCrunch" in output
-    assert "techcrunch.com" in output
-    assert "arXiv" in output
-    assert "arxiv.org" in output
-    assert "[disabled]" in output
+    assert "Tech.eu [Technology] (tech.eu)" in output
+    assert "Phys.org [Science] (phys.org) [disabled]" in output
+    assert "Custom Blog (custom.example)" in output
+    assert "[]" not in output
     assert "{'name':" not in output
     assert "TrendSource(" not in output
 

@@ -11,6 +11,7 @@ class TrendSourceKind(StrEnum):
 class TrendSource(BaseModel):
     name: str
     target: str
+    category: str = ""
     kind: TrendSourceKind = TrendSourceKind.WEB_DOMAIN
     enabled: bool = True
 

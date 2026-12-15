@@ -22,6 +22,7 @@ from linkedin_idea_to_post.app_context import AppContext, ContextBusyError
 from linkedin_idea_to_post.config import (
     EMBEDDING_MODEL_PRESETS,
     LLM_PROVIDER_SPECS,
+    TREND_SOURCE_CATEGORIES,
     AppConfig,
     LlmSettings,
     detect_env_overrides,
@@ -30,7 +31,7 @@ from linkedin_idea_to_post.config import (
     resolve_secrets_path,
 )
 from linkedin_idea_to_post.config_store import ApiKeyAction, save_config
-from linkedin_idea_to_post.domain.trends import TrendSourceKind
+from linkedin_idea_to_post.domain.trends import TrendSource, TrendSourceKind
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +142,32 @@ def embedding_model_options(current_model: str | None = None) -> dict[str, str]:
     return options
 
 
+def group_trend_sources_by_category(
+    sources: list[TrendSource],
+) -> list[tuple[str, list[TrendSource]]]:
+    """Group trend sources in curated area order, followed by custom areas and Other."""
+    grouped: dict[str, list[TrendSource]] = {}
+    for source in sources:
+        label = source.category.strip() or "Other"
+        grouped.setdefault(label, []).append(source)
+    ordered_keys = [cat for cat in TREND_SOURCE_CATEGORIES if cat in grouped]
+    ordered_keys.extend(
+        cat for cat in grouped if cat not in TREND_SOURCE_CATEGORIES and cat != "Other"
+    )
+    if "Other" in grouped:
+        ordered_keys.append("Other")
+    return [(key, grouped[key]) for key in ordered_keys]
+
+
+def trend_category_options(current: str) -> list[str]:
+    """Return curated area labels, appending a non-empty custom category when present."""
+    options = list(TREND_SOURCE_CATEGORIES)
+    cleaned = current.strip()
+    if cleaned and cleaned not in options:
+        options.append(cleaned)
+    return options
+
+
 def format_config_value(key: str, value: Any, *, reveal_secrets: bool) -> str:
     is_secret_str = isinstance(value, SecretStr)
     raw = value.get_secret_value() if is_secret_str else value
@@ -183,13 +210,16 @@ def _clean_trend_sources(
     for idx, row in enumerate(rows):
         name = str(row.get("name") or "").strip()
         target = str(row.get("target") or "").strip()
+        category = str(row.get("category") or "").strip()
         if not name:
             errors[f"{_TREND_SOURCES_FIELD}.{idx}.name"] = "Source name is required."
         if not target:
             errors[f"{_TREND_SOURCES_FIELD}.{idx}.target"] = (
                 "Source domain is required."
             )
-        cleaned_rows.append({**row, "name": name, "target": target})
+        cleaned_rows.append(
+            {**row, "name": name, "target": target, "category": category}
+        )
     return cleaned_rows, errors
 
 
@@ -288,6 +318,7 @@ class ConfigState:
             {
                 "name": "",
                 "target": "",
+                "category": "",
                 "kind": TrendSourceKind.WEB_DOMAIN.value,
                 "enabled": True,
             }

@@ -903,8 +903,9 @@ def test_trend_sources_validation_trimming_and_apply_config_save(
     assert state.field_errors == errors
 
     # Editing a row clears only its matching field error; removing clears that row's errors.
-    state.update_trend_source(0, "name", "  Martin Fowler Blog  ")
-    state.update_trend_source(0, "target", "  martinfowler.com  ")
+    state.update_trend_source(0, "name", "  Euronews Business  ")
+    state.update_trend_source(0, "target", "  euronews.com  ")
+    state.update_trend_source(0, "category", "  Business & Finance  ")
     assert "trends.sources.0.name" not in state.field_errors
     assert f"trends.sources.{new_idx}.name" in state.field_errors
     assert f"trends.sources.{new_idx}.target" in state.field_errors
@@ -913,10 +914,12 @@ def test_trend_sources_validation_trimming_and_apply_config_save(
     assert f"trends.sources.{new_idx}.name" not in state.field_errors
     assert f"trends.sources.{new_idx}.target" not in state.field_errors
 
-    # Add a valid source with extra whitespace and update trends scalar settings.
+    # Add a valid source with extra whitespace and blank optional category; update trends scalars.
     state.add_trend_source()
+    assert state.trend_sources()[-1]["category"] == ""
     state.update_trend_source(new_idx, "name", "  InfoQ  ")
     state.update_trend_source(new_idx, "target", "  infoq.com  ")
+    state.update_trend_source(new_idx, "category", "   ")
     state.update_trend_source(new_idx, "enabled", False)
     state.set_field("trends.max_results", 7)
     state.set_field("trends.recency_days", 14)
@@ -926,16 +929,20 @@ def test_trend_sources_validation_trimming_and_apply_config_save(
     assert state.mode == "view"
     assert ctx.config.trends.max_results == 7
     assert ctx.config.trends.recency_days == 14
-    assert ctx.config.trends.sources[0].name == "Martin Fowler Blog"
-    assert ctx.config.trends.sources[0].target == "martinfowler.com"
+    assert ctx.config.trends.sources[0].name == "Euronews Business"
+    assert ctx.config.trends.sources[0].target == "euronews.com"
+    assert ctx.config.trends.sources[0].category == "Business & Finance"
     assert ctx.config.trends.sources[-1].name == "InfoQ"
     assert ctx.config.trends.sources[-1].target == "infoq.com"
+    assert ctx.config.trends.sources[-1].category == ""
     assert ctx.config.trends.sources[-1].enabled is False
 
     saved_cfg = tomllib.loads(toml_path.read_text(encoding="utf-8"))
     assert saved_cfg["trends"]["max_results"] == 7
     assert saved_cfg["trends"]["recency_days"] == 14
-    assert saved_cfg["trends"]["sources"][0]["name"] == "Martin Fowler Blog"
+    assert saved_cfg["trends"]["sources"][0]["name"] == "Euronews Business"
+    assert saved_cfg["trends"]["sources"][0]["category"] == "Business & Finance"
     assert saved_cfg["trends"]["sources"][-1]["name"] == "InfoQ"
     assert saved_cfg["trends"]["sources"][-1]["target"] == "infoq.com"
+    assert saved_cfg["trends"]["sources"][-1]["category"] == ""
     assert saved_cfg["trends"]["sources"][-1]["enabled"] is False

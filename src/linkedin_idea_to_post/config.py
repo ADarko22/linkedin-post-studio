@@ -308,11 +308,70 @@ class DraftingSettings(BaseModel):
     draft_history_limit: int = Field(default=5, ge=1, le=10)
 
 
+TREND_SOURCE_CATEGORIES: tuple[str, ...] = (
+    "Business & Finance",
+    "Technology",
+    "Politics",
+    "Science",
+    "Sports",
+    "Culture & Lifestyle",
+)
+
 DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
-    TrendSource(name="Martin Fowler", target="martinfowler.com"),
-    TrendSource(name="TechCrunch", target="techcrunch.com"),
-    TrendSource(name="Hacker News", target="news.ycombinator.com"),
-    TrendSource(name="arXiv", target="arxiv.org"),
+    TrendSource(
+        name="Euronews",
+        target="euronews.com",
+        category="Business & Finance",
+        enabled=True,
+    ),
+    TrendSource(
+        name="EU-Startups",
+        target="eu-startups.com",
+        category="Business & Finance",
+        enabled=False,
+    ),
+    TrendSource(
+        name="Tech.eu",
+        target="tech.eu",
+        category="Technology",
+        enabled=True,
+    ),
+    TrendSource(
+        name="Hacker News",
+        target="news.ycombinator.com",
+        category="Technology",
+        enabled=False,
+    ),
+    TrendSource(
+        name="BBC News",
+        target="bbc.com",
+        category="Politics",
+        enabled=True,
+    ),
+    TrendSource(
+        name="Euractiv",
+        target="euractiv.com",
+        category="Politics",
+        enabled=False,
+    ),
+    TrendSource(
+        name="Phys.org",
+        target="phys.org",
+        category="Science",
+        enabled=False,
+    ),
+    TrendSource(
+        name="Eurosport",
+        target="eurosport.com",
+        category="Sports",
+        enabled=False,
+    ),
+    TrendSource(
+        name="The Guardian",
+        target="theguardian.com",
+        category="Culture & Lifestyle",
+        enabled=True,
+    ),
 )
 
 

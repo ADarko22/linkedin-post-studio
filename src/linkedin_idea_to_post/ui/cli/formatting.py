@@ -49,6 +49,13 @@ def _build_errors_table(
     return table
 
 
+def _format_trend_source(source: TrendSource) -> str:
+    cat = source.category.strip()
+    category = f" [{cat}]" if cat else ""
+    status = " [disabled]" if not source.enabled else ""
+    return f"{source.name}{category} ({source.target}){status}"
+
+
 def _format_config_value(value: Any) -> str:
     if isinstance(value, SecretStr):
         return "********" if value.get_secret_value().strip() else "—"
@@ -56,11 +63,7 @@ def _format_config_value(value: Any) -> str:
         if not value:
             return "—"
         if all(isinstance(item, TrendSource) for item in value):
-            return ", ".join(
-                f"{item.name} ({item.target})"
-                + (" [disabled]" if not item.enabled else "")
-                for item in value
-            )
+            return ", ".join(_format_trend_source(item) for item in value)
     return str(value)
 
 

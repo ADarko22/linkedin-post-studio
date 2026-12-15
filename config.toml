@@ -25,25 +25,64 @@ max_results = 5
 recency_days = 30
 
 [[trends.sources]]
-name = "Martin Fowler"
-target = "martinfowler.com"
+name = "Euronews"
+target = "euronews.com"
+category = "Business & Finance"
 kind = "web_domain"
 enabled = true
 
 [[trends.sources]]
-name = "TechCrunch"
-target = "techcrunch.com"
+name = "EU-Startups"
+target = "eu-startups.com"
+category = "Business & Finance"
+kind = "web_domain"
+enabled = false
+
+[[trends.sources]]
+name = "Tech.eu"
+target = "tech.eu"
+category = "Technology"
 kind = "web_domain"
 enabled = true
 
 [[trends.sources]]
 name = "Hacker News"
 target = "news.ycombinator.com"
+category = "Technology"
+kind = "web_domain"
+enabled = false
+
+[[trends.sources]]
+name = "BBC News"
+target = "bbc.com"
+category = "Politics"
 kind = "web_domain"
 enabled = true
 
 [[trends.sources]]
-name = "arXiv"
-target = "arxiv.org"
+name = "Euractiv"
+target = "euractiv.com"
+category = "Politics"
+kind = "web_domain"
+enabled = false
+
+[[trends.sources]]
+name = "Phys.org"
+target = "phys.org"
+category = "Science"
+kind = "web_domain"
+enabled = false
+
+[[trends.sources]]
+name = "Eurosport"
+target = "eurosport.com"
+category = "Sports"
+kind = "web_domain"
+enabled = false
+
+[[trends.sources]]
+name = "The Guardian"
+target = "theguardian.com"
+category = "Culture & Lifestyle"
 kind = "web_domain"
 enabled = true
