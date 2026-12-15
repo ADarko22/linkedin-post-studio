@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +20,7 @@ from linkedin_idea_to_post.config import (
     TrendsSettings,
 )
 from linkedin_idea_to_post.domain.drafting import Draft, DraftContext
+from linkedin_idea_to_post.domain.embedding import TextEmbedding
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.query import ClusterSortField, SortDirection
 from linkedin_idea_to_post.domain.trends import (
@@ -350,3 +352,129 @@ def test_cli_draft_with_trends_completes_when_no_items_found(
     request = mock_draft_service.compose.call_args.args[0]
     assert request.context.trend_items == []
     assert "Generated draft" in result.output
+
+
+class _FakeKeywordEmbeddingGenerator:
+    def __init__(self, phrase_vectors: dict[str, list[float]]) -> None:
+        self._phrase_vectors = {k.lower(): v for k, v in phrase_vectors.items()}
+
+    def embed_texts(self, texts: Sequence[str]) -> list[TextEmbedding]:
+        embeddings: list[TextEmbedding] = []
+        for text in texts:
+            normalized = text.strip().lower()
+            if normalized in self._phrase_vectors:
+                vector = self._phrase_vectors[normalized]
+            elif len(normalized.split()) > 2:
+                vector = [1.0, 0.0]
+            else:
+                vector = [0.0, 1.0]
+            embeddings.append(
+                TextEmbedding(
+                    vector=vector,
+                    embedding_model="fake",
+                    dimensions=len(vector),
+                )
+            )
+        return embeddings
+
+
+_LONG_MULTI_SENTENCE_IDEA = (
+    "Teams shipping coding agents in production face prompt drift quickly.\n"
+    "Adding automated evals and rag benchmarks keeps reliability high."
+)
+_KEYWORD_VECTORS = {
+    "coding agents": [1.0, 0.0],
+    "prompt drift": [0.95, 0.31],
+    "evals": [0.85, 0.53],
+    "rag": [0.75, 0.66],
+}
+_EXPECTED_COMBINED_QUERY = '("coding agents" OR "prompt drift" OR evals OR rag)'
+
+
+def test_cli_draft_with_trends_extracts_keywords_from_long_idea_and_prints_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_trends = MagicMock()
+    mock_trends.research.side_effect = lambda query: TrendResearchResult(
+        query=query,
+        items=[
+            TrendItem(
+                title="Production Agent Evals",
+                url="https://techcrunch.com/agent-evals",
+                summary="How teams detect prompt drift.",
+                source_name="TechCrunch",
+            )
+        ],
+    )
+    mock_context_service = MagicMock()
+    mock_context_service.create_context.return_value = DraftContext()
+    mock_draft_service = MagicMock()
+    mock_draft_service.compose.return_value = Draft(
+        idea=_LONG_MULTI_SENTENCE_IDEA,
+        generated_content="Generated draft",
+    )
+
+    @contextmanager
+    def fake_ctx(*, offline: bool = False):
+        yield SimpleNamespace(
+            embedding_generator=_FakeKeywordEmbeddingGenerator(_KEYWORD_VECTORS),
+            trend_research_service=mock_trends,
+            draft_context_service=mock_context_service,
+            draft_service=mock_draft_service,
+        )
+
+    monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
+
+    runner = CliRunner()
+    result = runner.invoke(
+        cli_app.cli,
+        ["draft", _LONG_MULTI_SENTENCE_IDEA, "--trends", "--dry-run"],
+    )
+
+    assert result.exit_code == 0
+    mock_trends.research.assert_called_once_with(_EXPECTED_COMBINED_QUERY)
+    mock_context_service.create_context.assert_called_once_with(
+        idea=_LONG_MULTI_SENTENCE_IDEA
+    )
+    assert "Trend keywords:" in result.output
+    for keyword in ("coding agents", "prompt drift", "evals", "rag"):
+        assert keyword in result.output
+
+
+def test_cli_research_extracts_keywords_from_long_idea_and_displays_query(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock_trends = MagicMock()
+    mock_trends.research.side_effect = lambda query, **kwargs: TrendResearchResult(
+        query=query,
+        items=[
+            TrendItem(
+                title="Production Agent Evals",
+                url="https://techcrunch.com/agent-evals",
+                summary="How teams detect prompt drift.",
+                source_name="TechCrunch",
+            )
+        ],
+    )
+
+    @contextmanager
+    def fake_ctx(*, offline: bool = False):
+        yield SimpleNamespace(
+            embedding_generator=_FakeKeywordEmbeddingGenerator(_KEYWORD_VECTORS),
+            trend_research_service=mock_trends,
+        )
+
+    monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
+
+    runner = CliRunner()
+    result = runner.invoke(cli_app.cli, ["research", _LONG_MULTI_SENTENCE_IDEA])
+
+    assert result.exit_code == 0
+    mock_trends.research.assert_called_once_with(
+        _EXPECTED_COMBINED_QUERY,
+        source_names=None,
+        max_results=None,
+        recency_days=None,
+    )
+    assert "Trend keywords:" in result.output
+    assert _EXPECTED_COMBINED_QUERY in result.output

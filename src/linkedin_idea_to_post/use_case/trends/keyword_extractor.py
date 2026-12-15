@@ -204,6 +204,20 @@ def _overlaps(candidate: str, selected: Sequence[str]) -> bool:
     return any(candidate_tokens & set(existing.split()) for existing in selected)
 
 
+def _is_short_single_sentence(cleaned: str) -> bool:
+    return (
+        "\n" not in cleaned
+        and _MULTI_SENTENCE_RE.search(cleaned) is None
+        and len(cleaned.split()) <= _FAST_PATH_MAX_WORDS
+    )
+
+
+def needs_keyword_extraction(text: str) -> bool:
+    """Return True when text is long or multi-sentence and needs semantic extraction."""
+    cleaned = sanitize_body(text).strip()
+    return bool(cleaned) and not _is_short_single_sentence(cleaned)
+
+
 def extract_trend_keywords(
     text: str,
     embedding_generator: EmbeddingGenerator,
@@ -215,11 +229,7 @@ def extract_trend_keywords(
     if not cleaned or max_keywords <= 0:
         return []
 
-    if (
-        "\n" not in cleaned
-        and _MULTI_SENTENCE_RE.search(cleaned) is None
-        and len(cleaned.split()) <= _FAST_PATH_MAX_WORDS
-    ):
+    if _is_short_single_sentence(cleaned):
         return [cleaned]
 
     candidates = _extract_candidates(cleaned)

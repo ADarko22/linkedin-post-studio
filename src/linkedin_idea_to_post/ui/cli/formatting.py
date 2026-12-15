@@ -151,6 +151,15 @@ def render_hashtag_clusters(console: Console, clusters: list[TopicCluster]) -> N
     console.print(table)
 
 
+def render_trend_keywords(console: Console, query: str) -> None:
+    cleaned = query.strip()
+    if not cleaned:
+        return
+    line = Text("Trend keywords: ", style="bold dim")
+    line.append(cleaned, style="cyan")
+    console.print(line)
+
+
 def render_trend_warnings(console: Console, warnings: Sequence[str]) -> None:
     for warning in warnings:
         warning_line = Text("Warning: ", style="bold yellow")
@@ -159,6 +168,7 @@ def render_trend_warnings(console: Console, warnings: Sequence[str]) -> None:
 
 
 def render_trend_result(console: Console, result: TrendResearchResult) -> None:
+    render_trend_keywords(console, result.query)
     render_trend_warnings(console, result.warnings)
 
     if not result.items:

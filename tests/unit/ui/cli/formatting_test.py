@@ -189,3 +189,38 @@ def test_render_trend_result_renders_items_warnings_and_empty_state() -> None:
     assert "no " in empty_output.lower()
     assert "found" in empty_output.lower()
     assert "TechCrunch: could not fetch results." in empty_output
+
+
+def test_render_trend_result_displays_searched_query_and_preserves_brackets() -> None:
+    query = '("coding agents" OR [red]evals[/red])'
+    buf = StringIO()
+    console = Console(file=buf, force_terminal=False, width=140)
+    render_trend_result(
+        console,
+        TrendResearchResult(
+            query=query,
+            items=[
+                TrendItem(
+                    title="Agents in Production",
+                    url="https://techcrunch.com/agents",
+                    summary="Adoption accelerates.",
+                    source_name="TechCrunch",
+                )
+            ],
+        ),
+    )
+
+    output = buf.getvalue()
+    assert "Trend keywords:" in output
+    assert query in output
+
+    empty_buf = StringIO()
+    empty_console = Console(file=empty_buf, force_terminal=False, width=140)
+    render_trend_result(
+        empty_console,
+        TrendResearchResult(query="obscure [topic]", items=[]),
+    )
+
+    empty_output = empty_buf.getvalue()
+    assert "Trend keywords:" in empty_output
+    assert "obscure [topic]" in empty_output

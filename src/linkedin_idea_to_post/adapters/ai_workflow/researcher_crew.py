@@ -22,7 +22,10 @@ class TrendResearchOutput(BaseModel):
 
 class _SearchSourcesArgs(BaseModel):
     search_query: str = Field(
-        description="Topic or refined search query to run against the configured sources."
+        description=(
+            "Targeted 2-4 keyword search or clean OR / quoted-phrase query "
+            "(never multi-sentence prose). Split or broaden topics if a search returns no hits."
+        )
     )
 
 

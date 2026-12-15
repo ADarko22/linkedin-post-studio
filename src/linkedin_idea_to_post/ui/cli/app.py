@@ -29,8 +29,14 @@ from linkedin_idea_to_post.ui.cli.formatting import (
     render_import_errors,
     render_import_summary,
     render_post_panel,
+    render_trend_keywords,
     render_trend_result,
     render_trend_warnings,
+)
+from linkedin_idea_to_post.use_case.trends.keyword_extractor import (
+    build_search_query,
+    extract_trend_keywords,
+    needs_keyword_extraction,
 )
 
 console = Console()
@@ -65,6 +71,13 @@ def _handle_trend_error(exc: TrendResearchError) -> None:
     error_line.append(message)
     console.print(error_line)
     raise Exit(code=1) from exc
+
+
+def _resolve_trend_query(raw_text: str, app: AppContext) -> str:
+    if not needs_keyword_extraction(raw_text):
+        return raw_text.strip()
+    keywords = extract_trend_keywords(raw_text, app.embedding_generator)
+    return build_search_query(keywords) or raw_text.strip()
 
 
 @click.group()
@@ -108,9 +121,12 @@ def draft(idea: str, dry_run: bool, offline: bool, trends: bool) -> None:
         try:
             trend_result = None
             if trends:
-                # Research before archive retrieval so trend/config errors fail fast before loading embeddings.
+                # Resolve researcher service before extracting keywords so config errors fail fast without loading embeddings.
                 with console.status("[bold green]Researching trends...[/bold green]"):
-                    trend_result = app.trend_research_service.research(idea)
+                    trend_service = app.trend_research_service
+                    trend_query = _resolve_trend_query(idea, app)
+                    trend_result = trend_service.research(trend_query)
+                render_trend_keywords(console, trend_result.query)
                 render_trend_warnings(console, trend_result.warnings)
                 if trend_result.items:
                     console.print(
@@ -186,8 +202,10 @@ def research(
     with _app_context(offline=offline) as app:
         try:
             with console.status("[bold green]Researching trends...[/bold green]"):
-                result = app.trend_research_service.research(
-                    query,
+                trend_service = app.trend_research_service
+                resolved_query = _resolve_trend_query(query, app)
+                result = trend_service.research(
+                    resolved_query,
                     source_names=source or None,
                     max_results=max_results,
                     recency_days=recency_days,
