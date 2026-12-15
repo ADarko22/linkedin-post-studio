@@ -12,17 +12,17 @@ sources.
 
 | Method                                                         | Description                                                                                                                                                            |
 |----------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `search(request: TrendResearchRequest) -> TrendResearchResult` | Queries each source with `site:<target> <query>` across `backend="duckduckgo,brave,startpage"` and `region="wt-wt"`, filters off-domain hits, deduplicates by URL, and returns items plus any warnings. |
+| `search(request: TrendResearchRequest) -> TrendResearchResult` | Queries each source with `site:<target> <query>` using `ddgs.news` (`backend="bing,duckduckgo"`, `region="wt-wt"`) first, falling back to `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`, `region="wt-wt"`) when no on-domain news hits are returned; populates `published_at`, deduplicates by URL, and collects warnings. |
 
 An optional `client_factory` constructor argument (defaulting to `DDGS`) allows injecting a fake client in unit tests
 without live network calls.
 
-#### Search Backends, Region, & Hostname Verification
+#### Search Backends, Fallback, Region, & Hostname Verification
 
-- **Pinned Backends (`backend="duckduckgo,brave,startpage"`)**: `ddgs` v9's default `backend="auto"` prioritizes
-  encyclopedia backends (`wikipedia`, `grokipedia`) and shuffles lower-precision engines that often ignore `site:`
-  operators. Locking to `duckduckgo,brave,startpage` keeps keyless web search focused on general web engines that
-  support domain scoping.
+- **News-First with Text Fallback**: `ddgs.news` (`backend="bing,duckduckgo"`) reliably returns fresh, dated
+  (`date` → `TrendItem.published_at`) articles for `site:<domain>` queries across news publications. When `news()`
+  returns no on-domain hits or fails (for example on personal blogs or non-news sites), `_search_source` falls back
+  once to `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`), normalizing both `url` (news) and `href` (text).
 - **Global Region (`region="wt-wt"`)**: Avoids US-biased defaults so European and international publications return
   consistent results.
 - **Hostname Verification (`_matches_domain`)**: Drops off-domain results whose parsed URL hostname does not match the
@@ -42,10 +42,11 @@ DuckDuckGo's `timelimit` parameter uses coarse buckets, mapped from `request.rec
 #### URL Deduplication & Generic Warnings
 
 - **Deduplication**: Tracks `seen_urls` across all sources in a single `search()` call and skips hits with missing
-  `title`, missing `href`, or a previously seen URL.
-- **Per-Source Fault Isolation**: Each source query is wrapped in `try ... except Exception`. On failure, the full
-  exception is logged internally and a plain warning (`"<source.name>: could not fetch results."`) is appended to
-  `TrendResearchResult.warnings` so remaining sources still complete normally.
+  `title`, missing `url`/`href`, an off-domain host, or a previously seen URL.
+- **Per-Source Fault Isolation**: Each backend attempt is wrapped in a single generic `try ... except Exception`. If
+  `news()` fails, the fallback `text()` attempt still runs cleanly; only if both attempts fail is a plain warning
+  (`"<source.name>: could not fetch results."`) appended to `TrendResearchResult.warnings` so remaining sources still
+  complete normally.
 
 ## Swapping Search Tool Adapters
 

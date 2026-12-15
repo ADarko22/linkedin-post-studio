@@ -74,15 +74,16 @@ modules so view and component modules avoid inline styling and stay unit-testabl
       `HashtagDropdownFilter`.
     * `editor_toolbar.py` — `formatting_toolbar` (Unicode Bold/Italic selection toggles and copy action).
     * `trends_pane.py` — `TrendsPane` and `TrendReaderModal` (delegated from `draft_context_dialog.py`: removable
-      semantic keyword chips, inline keyword input, additive `Extract keywords from Idea` that preserves user chips,
-      live research loading spinner, 1-click source links, and trend detail modal).
+      semantic keyword chips with optional per-keyword Area assignment (`Auto` or enabled area), inline keyword input,
+      additive `Extract keywords from Idea` that preserves user chips, non-destructive result merging with explicit
+      `Clear`, live research loading spinner, 1-click source links, and trend detail modal).
     * `config_fields.py` & `config_trends_card.py` — shared Config field helpers (`render_env_badge`, `field_block`,
       `render_number_field`, `render_text_field`, `render_select_field`) and Trends settings card (`render_view_trends`
       grouping sources by area/category, `render_edit_trends` with editable area-labeled `[[trends.sources]]` rows)
       used by `config_tab.py`.
-* `*_state.py` (`posts_state.py`, `hashtag_picker_state.py`, `insights_state.py`, `draft_context_state.py`,
-  `draft_history_state.py`, `import_state.py`, `config_state.py`) — NiceGUI-free state and transition logic covered by
-  unit tests under `tests/unit/ui/gui/`.
+* `*_state.py` (`posts_state.py`, `hashtag_picker_state.py`, `insights_state.py`, `draft_context_state.py` including
+  `GuiDraftSession` and `TrendKeyword`, `draft_history_state.py`, `import_state.py`, `config_state.py`) — NiceGUI-free
+  state and transition logic covered by unit tests under `tests/unit/ui/gui/`.
 * `*_tab.py` & `draft_context_dialog.py` & `app.py` — Thin declarative NiceGUI views and the top-level shell
   (`draft_context_dialog.py` delegates the Trends pane and `TrendReaderModal` to `trends_pane.py`).
 
@@ -96,11 +97,15 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   chip): archive sections offer contextual debounced search, breathable two-row post cards with word-count metadata, and
   descriptive mode pickers (`context_mode_picker.py`) showing human labels and plain-English effects for `VoiceTuning`
   and `KnowledgeStance`; the interactive **Trends Research** pane (`trends_pane.py`) displays removable semantic keyword
-  chips auto-prefilled on **Build Context** or when opening **Trends Research** (with inline add/remove controls and an
-  additive **Extract keywords from Idea** button that merges newly extracted chips without overwriting user-added ones),
-  shows loading spinners during extraction and research, merges new relevance-ranked proposals unchecked by default for
-  manual selection with 1-click source links and a `TrendReaderModal` detail view, and warns when no researcher API key
-  is configured.
+  chips auto-prefilled on **Build Context** or when opening **Trends Research** (with inline add/remove controls, an
+  optional per-keyword **Area** selector defaulting to `Auto` so the researcher picks matching sources automatically or
+  scopes specific keywords to an enabled area, and an additive **Extract keywords from Idea** button that merges newly
+  extracted chips without overwriting user-added ones), shows loading spinners during extraction and research, merges
+  new relevance-ranked proposals non-destructively (keeping prior checked and unchecked findings until explicitly
+  cleared via **Clear**) with 1-click source links and a `TrendReaderModal` detail view, and warns when no researcher
+  API key is configured. Active draft text, idea, history, keywords, and trend results are held in a localhost-scoped
+  `GuiDraftSession` so closing Context Studio, switching tabs, browser refresh, and Back/Forward preserve in-progress
+  work cleanly.
   Generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the
   draft toolbar, and navigate the last `N` drafts (restoring their saved Voice, Knowledge, and selected Trends context;
   configured via `[drafting].draft_history_limit`, default `5`). Drafting limits, researcher/trends settings, and API

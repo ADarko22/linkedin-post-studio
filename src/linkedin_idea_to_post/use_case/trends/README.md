@@ -19,20 +19,21 @@ sequenceDiagram
     participant Tool as TrendSearchTool
     participant DDG as DuckDuckGo
     Note over User, DDG: Research Trends Operation
-    User ->> Service: research(query, source_names, max_results, recency_days)
+    User ->> Service: research(query, source_names, categories, max_results, recency_days)
     activate Service
-    Note over Service: Validate query & resolve enabled/named sources
+    Note over Service: Validate query & resolve enabled/named/area-filtered sources
     Service ->> Researcher: research(TrendResearchRequest)
     activate Researcher
     loop Up to max search calls (default 3)
-        Researcher ->> Bridge: search_trend_sources(search_query)
+        Researcher ->> Bridge: search_trend_sources(search_query, source_names)
         activate Bridge
+        Note over Bridge: Narrow to topic-matching sources (name/area)
         Bridge ->> Tool: search(TrendResearchRequest)
         activate Tool
         loop For each selected TrendSource
-            Tool ->> DDG: text("site:<domain> <query>", timelimit, max_results)
+            Tool ->> DDG: news("site:<domain> <query>", timelimit, max_results) -> fallback text(...)
             activate DDG
-            DDG -->> Tool: search hits (or error -> warning)
+            DDG -->> Tool: dated search hits (or error -> warning)
             deactivate DDG
         end
         Note over Tool: Deduplicate hits by URL
@@ -56,9 +57,10 @@ sequenceDiagram
 `TrendResearchService` coordinates trend research while remaining decoupled from `config.py` through
 `TrendsSettingsProtocol` (`max_results`, `recency_days`, `sources`).
 
-| Method                                                                                                                    | Description                                                                                                                                                                             |
-|---------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `research(query: str, *, source_names: Sequence[str] \| None = None, max_results: int \| None = None, recency_days: int \| None = None) -> TrendResearchResult` | Trims and validates `query`, resolves enabled sources (or explicit case-insensitive `source_names`), applies settings defaults, and delegates to `TrendResearcher.research(request)`. |
+| Method                                                                                                                                                                          | Description                                                                                                                                                                                                                   |
+|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `research(query: str, *, source_names: Sequence[str] \| None = None, categories: Sequence[str] \| None = None, max_results: int \| None = None, recency_days: int \| None = None) -> TrendResearchResult` | Trims and validates `query`, resolves enabled or named sources, optionally intersects them with case-insensitive `categories` (areas), delegates to `TrendResearcher.research(request)`, and ranks items semantically. |
+| `research_groups(groups: Sequence[tuple[str, str]], *, full_query: str, max_results: int \| None = None, recency_days: int \| None = None) -> TrendResearchResult`              | Validates all `(category, query)` groups up front (failing fast before any search call), executes each group against its matching sources, deduplicates URLs and warnings, and ranks the combined items once against `full_query`. |
 
 ### Semantic Keyword Extraction ([keyword_extractor.py](keyword_extractor.py))
 
@@ -85,9 +87,11 @@ future search backend (RSS, Algolia, Brave API, Tavily).
 ### Curated Area-Labeled Sources
 
 Each `TrendSource` includes an optional `category` label (curated macro-areas in `config.py`: `Business & Finance`,
-`Technology`, `Politics`, `Science`, `Sports`, `Culture & Lifestyle`, plus any user-defined area). Default presets are
-free (no paywall), Europe-focused publications with 4 broad defaults enabled and 5 toggleable presets; custom sources
-added by the user persist in `config.toml` until changed.
+`Technology`, `Politics`, `Science`, `Sports`, `Culture & Lifestyle`, plus any user-defined area). All 9 default
+presets (`Euronews`, `EU-Startups`, `Tech.eu`, `Ars Technica`, `BBC News`, `Politico Europe`, `Phys.org`, `Sky Sports`,
+`The Guardian`) are free (no paywall), Europe-focused / global, and live-verified to return indexed articles via
+`ddgs.news`; 4 broad defaults are enabled out of the box, 5 are toggleable presets, and custom sources added by the
+user persist in `config.toml` until changed.
 
 ## Types of Trend Search
 
@@ -97,8 +101,8 @@ the core research workflow.
 ### Implemented
 
 - **Web Domain Search (`web_domain`)**: Queries each configured domain using the `site:<domain> <query>` search operator
-  and a recency time window (`d`, `w`, `m`, `y`) via keyless multi-engine search (`ddgs` pinned to
-  `duckduckgo,brave,startpage` with `region="wt-wt"` and hostname verification).
+  and a recency time window (`d`, `w`, `m`, `y`) via keyless `ddgs.news` (`backend="bing,duckduckgo"`,
+  `region="wt-wt"`) with `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`) fallback and hostname verification.
   - Learn more: [DuckDuckGo Search Syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/),
     [`ddgs` on PyPI](https://pypi.org/project/ddgs/).
 
@@ -109,7 +113,7 @@ The source types below are **planned for future incremental iterations** (not ye
 | Source Type                                           | How It Will Work                                                                      | Learning Resources                                                                                                                                                                        |
 |-------------------------------------------------------|---------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **RSS & Atom Feeds**                                  | Poll publication syndication feeds directly for fresh articles without search latency | [RSS 2.0 Specification](https://www.rssboard.org/rss-specification), [Atom Syndication Format (RFC 4287)](https://datatracker.ietf.org/doc/html/rfc4287), [`feedparser` Docs](https://feedparser.readthedocs.io/) |
-| **Hacker News API**                                   | Dedicated Algolia API adapter with points/comment ranking (`news.ycombinator.com` is currently searched only via generic `web_domain`) | [Hacker News Search API (Algolia)](https://hn.algolia.com/api)                                                                                                                            |
+| **Hacker News API**                                   | Dedicated Algolia API adapter with points/comment ranking                             | [Hacker News Search API (Algolia)](https://hn.algolia.com/api)                                                                                                                            |
 | **Reddit Subreddits**                                 | Pull topical community threads from curated subreddits via feed endpoints             | [Reddit RSS Feeds Guide](https://www.reddit.com/wiki/rss/)                                                                                                                                |
 | **Dedicated Search API Providers (`TrendSearchTool`)** | Swap `DuckDuckGoSearchTool` for an API-backed search adapter implementing `TrendSearchTool` | [Tavily Search API](https://docs.tavily.com/), [Brave Search API](https://brave.com/search/api/)                                                                                          |
 

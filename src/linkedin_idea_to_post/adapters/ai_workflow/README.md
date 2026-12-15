@@ -52,8 +52,9 @@ sequenceDiagram
         Researcher ->> Crew: crew().kickoff(inputs=inputs)
         activate Crew
         loop Up to max_calls (default 3)
-            Crew ->> Bridge: search_trend_sources(search_query)
+            Crew ->> Bridge: search_trend_sources(search_query, source_names)
             activate Bridge
+            Note over Bridge: Narrow to matching source names/areas
             Bridge ->> Tool: search(sub_request)
             activate Tool
             Tool -->> Bridge: TrendResearchResult
@@ -129,7 +130,9 @@ The `WriterCrew` class defines and orchestrates the CrewAI agent and task respon
 
 `ResearcherCrew` orchestrates the trend research workflow, paired with `CrewaiSearchTool` (`search_trend_sources`), a
 CrewAI `BaseTool` bridge around the domain `TrendSearchTool` that caps tool invocations (`max_calls=3` by default),
-formats search hits for the agent, and collects per-source warnings without duplicates.
+supports optional per-call `source_names` filtering (matching configured source names or area labels shown in
+`<sources>`, falling back to all configured sources when omitted or unmatched), formats search hits for the agent, and
+collects per-source warnings without duplicates.
 
 - **Agent:** Configures the `trend_researcher` agent with `tools=[search_tool]`, `max_iter=4`, and the injected LLM.
 - **Task:** Defines the `research_trends` task bound in code to `trend_researcher()` with
