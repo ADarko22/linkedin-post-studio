@@ -49,7 +49,7 @@ class CrewaiSearchTool(BaseTool):
     )
     args_schema: type[BaseModel] = _SearchSourcesArgs
     warnings: list[str] = Field(default_factory=list)
-    seen_urls: set[str] = Field(default_factory=set)
+    seen_hits: dict[str, TrendItem] = Field(default_factory=dict)
 
     _search_tool: TrendSearchTool = PrivateAttr()
     _request: TrendResearchRequest = PrivateAttr()
@@ -110,7 +110,7 @@ class CrewaiSearchTool(BaseTool):
 
         for item in result.items:
             if url := item.url.strip():
-                self.seen_urls.add(url)
+                self.seen_hits.setdefault(url, item)
 
         if not result.items:
             return "No results found for this query."
@@ -121,11 +121,13 @@ class CrewaiSearchTool(BaseTool):
 def _format_search_hits(items: list[TrendItem]) -> str:
     lines: list[str] = []
     for idx, item in enumerate(items, start=1):
-        area = f" [{item.category}]" if item.category else ""
-        header = f"{idx}. {item.title} ({item.source_name}{area})"
+        lines.append(f"{idx}. {item.title}")
+        meta_parts = [f"Source: {item.source_name}"]
+        if item.category:
+            meta_parts.append(f"Area: {item.category}")
         if item.published_at:
-            header = f"{header} [{item.published_at}]"
-        lines.append(header)
+            meta_parts.append(f"Date: {item.published_at}")
+        lines.append(f"   {' | '.join(meta_parts)}")
         lines.append(f"   URL: {item.url}")
         if item.summary:
             lines.append(f"   Summary: {item.summary}")

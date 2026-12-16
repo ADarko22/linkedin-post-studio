@@ -22,39 +22,50 @@ from linkedin_idea_to_post.domain.trends import (
 logger = logging.getLogger(__name__)
 
 
-def _is_grounded_url(raw_url: str, allowed_urls: set[str]) -> bool:
+def _is_grounded_url(raw_url: str, allowed_hits: dict[str, TrendItem]) -> bool:
     cleaned = raw_url.strip()
     if not cleaned or any(ch.isspace() for ch in cleaned):
         return False
     parsed = urlsplit(cleaned)
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
         return False
-    return cleaned in allowed_urls
+    return cleaned in allowed_hits
 
 
 def _sanitize_trend_item(
-    item: TrendItem, *, allowed_urls: set[str]
+    item: TrendItem, *, allowed_hits: dict[str, TrendItem]
 ) -> TrendItem | None:
-    valid_evidence = [
-        ev.model_copy(update={"url": ev.url.strip()})
-        for ev in item.evidence
-        if _is_grounded_url(ev.url, allowed_urls)
-    ]
+    valid_evidence = []
+    for ev in item.evidence:
+        ev_url = ev.url.strip()
+        if not _is_grounded_url(ev_url, allowed_hits):
+            continue
+        hit = allowed_hits[ev_url]
+        valid_evidence.append(
+            ev.model_copy(
+                update={
+                    "url": ev_url,
+                    "source_name": hit.source_name.strip() or ev.source_name.strip(),
+                    "published_at": hit.published_at or ev.published_at,
+                }
+            )
+        )
+
     url = item.url.strip()
-    source_name = item.source_name.strip()
-    published_at = item.published_at
-    if not _is_grounded_url(url, allowed_urls):
+    if not _is_grounded_url(url, allowed_hits):
         if not valid_evidence:
             return None
-        primary = valid_evidence[0]
-        url = primary.url
-        source_name = source_name or primary.source_name.strip()
-        published_at = published_at or primary.published_at
+        url = valid_evidence[0].url
+
+    primary_hit = allowed_hits[url]
+    # Canonicalize source_name and category from the authoritative raw search hit so
+    # LLM formatting drift (e.g. "The Guardian [Culture & Lifestyle]") never leaks into UI.
     return item.model_copy(
         update={
             "url": url,
-            "source_name": source_name,
-            "published_at": published_at,
+            "source_name": primary_hit.source_name.strip() or item.source_name.strip(),
+            "category": primary_hit.category.strip() or item.category.strip(),
+            "published_at": primary_hit.published_at or item.published_at,
             "evidence": valid_evidence,
         }
     )
@@ -136,7 +147,7 @@ class CrewaiTrendResearcher(TrendResearcher):
         valid_items = [
             cleaned
             for item in pydantic_out.items
-            if (cleaned := _sanitize_trend_item(item, allowed_urls=crew_tool.seen_urls))
+            if (cleaned := _sanitize_trend_item(item, allowed_hits=crew_tool.seen_hits))
             is not None
         ][: request.max_results]
         return TrendResearchResult(

@@ -56,6 +56,8 @@ def test_crewai_search_tool_delegates_formats_hits_collects_warnings_and_caps_ca
         url="https://techcrunch.com/coding-agents",
         summary="Adoption surged across engineering teams.",
         source_name="TechCrunch",
+        category="Technology",
+        published_at="2026-12-01",
     )
     fake_tool = _FakeSearchTool(
         TrendResearchResult(
@@ -74,8 +76,8 @@ def test_crewai_search_tool_delegates_formats_hits_collects_warnings_and_caps_ca
     assert fake_tool.requests[0].max_results == 4
     assert fake_tool.requests[0].recency_days == 14
     assert item.title in first_output
+    assert "Source: TechCrunch | Area: Technology | Date: 2026-12-01" in first_output
     assert item.url in first_output
-    assert item.source_name in first_output
     assert item.summary in first_output
     assert "Flaky Source: could not fetch results." in crew_tool.warnings
 
@@ -273,17 +275,18 @@ def test_crewai_trend_researcher_filters_evidence_urls_backfills_primary_and_han
     captured_inputs: dict[str, Any] = {}
     tool_hit = TrendItem(
         title="Good Link",
-        url="https://tech.eu/agents",
+        url="https://theguardian.com/agents",
         summary="Real tool hit.",
-        source_name="Tech.eu",
+        source_name="The Guardian",
+        category="Culture & Lifestyle",
         published_at="2026-12-08",
     )
     backfilled_item = TrendItem(
         title="Vertical AI Agents Shift",
         url="https://hallucinated.example.com/fake",
         summary="Startups pivot to vertical agents.",
-        source_name="",
-        category="Technology",
+        source_name="The Guardian [Culture & Lifestyle]",
+        category="The Guardian [Culture & Lifestyle]",
         evidence=[
             TrendEvidence(
                 title="Bad Link", url="javascript:alert(1)", source_name="Bogus"
@@ -295,8 +298,8 @@ def test_crewai_trend_researcher_filters_evidence_urls_backfills_primary_and_han
             ),
             TrendEvidence(
                 title="Good Link",
-                url="  https://tech.eu/agents  ",
-                source_name="Tech.eu",
+                url="  https://theguardian.com/agents  ",
+                source_name="The Guardian [Culture & Lifestyle]",
                 published_at="2026-12-08",
             ),
         ],
@@ -309,8 +312,8 @@ def test_crewai_trend_researcher_filters_evidence_urls_backfills_primary_and_han
         evidence=[
             TrendEvidence(
                 title="Whitespace URL",
-                url="https://tech.eu/bad path",
-                source_name="Tech.eu",
+                url="https://theguardian.com/bad path",
+                source_name="The Guardian",
             )
         ],
     )
@@ -340,10 +343,13 @@ def test_crewai_trend_researcher_filters_evidence_urls_backfills_primary_and_han
 
     assert "any time" in captured_inputs["recency_window"].lower()
     assert len(result.items) == 1
-    assert result.items[0].url == "https://tech.eu/agents"
-    assert result.items[0].source_name == "Tech.eu"
+    assert result.items[0].url == "https://theguardian.com/agents"
+    assert result.items[0].source_name == "The Guardian"
+    assert result.items[0].category == "Culture & Lifestyle"
     assert result.items[0].published_at == "2026-12-08"
-    assert [e.url for e in result.items[0].evidence] == ["https://tech.eu/agents"]
+    assert [(e.url, e.source_name) for e in result.items[0].evidence] == [
+        ("https://theguardian.com/agents", "The Guardian")
+    ]
 
 
 def test_crewai_trend_researcher_drops_invalid_urls_before_capping_results(

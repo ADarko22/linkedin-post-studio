@@ -113,7 +113,7 @@ The `CrewaiTrendResearcher` class implements the `TrendResearcher` contract usin
 
 | Method                                                            | Description                                                                                                                                    |
 |-------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `research(request: TrendResearchRequest) -> TrendResearchResult`  | Returns an immediate preview in `offline=True` mode; otherwise runs `ResearcherCrew` to synthesize Trend Briefs (`title`, `category`, `summary`, `details`, `key_takeaways`, `linkedin_angle`, `evidence`), enforces exact tool-URL grounding against `CrewaiSearchTool.seen_urls` (backfilling primary fields from verified evidence when needed), caps output to `max_results`, and attaches tool warnings. |
+| `research(request: TrendResearchRequest) -> TrendResearchResult`  | Returns an immediate preview in `offline=True` mode; otherwise runs `ResearcherCrew` to synthesize Trend Briefs (`title`, `category`, `summary`, `details`, `key_takeaways`, `linkedin_angle`, `evidence`), enforces exact tool-URL grounding and canonicalizes `source_name`/`category` against `CrewaiSearchTool.seen_hits`, caps output to `max_results`, and attaches tool warnings. |
 
 Any crew/LLM failure is translated via `format_llm_error(..., operation="Trend research")` into a `TrendResearchError`.
 
@@ -132,9 +132,9 @@ The `WriterCrew` class defines and orchestrates the CrewAI agent and task respon
 `ResearcherCrew` orchestrates the trend research workflow, paired with `CrewaiSearchTool` (`search_trend_sources`), a
 CrewAI `BaseTool` bridge around the domain `TrendSearchTool` that caps tool invocations (`max_calls=3` by default),
 supports optional per-call `source_names` filtering (matching configured source names or area labels shown in
-`<sources>`, falling back to all configured sources when omitted or unmatched), records every returned URL in
-`seen_urls` for strict grounding enforcement, formats search hits with area labels for the agent, and collects
-per-source warnings without duplicates.
+`<sources>`, falling back to all configured sources when omitted or unmatched), records every returned raw hit in
+`seen_hits` for strict URL grounding and authoritative source/area canonicalization, formats search hits with explicit
+`Source` / `Area` fields for the agent, and collects per-source warnings without duplicates.
 
 - **Agent:** Configures the `trend_researcher` agent with `tools=[search_tool]`, `max_iter=4`, and the injected LLM.
 - **Task:** Defines the `research_trends` task bound in code to `trend_researcher()` with
