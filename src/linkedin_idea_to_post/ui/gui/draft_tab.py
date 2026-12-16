@@ -337,6 +337,7 @@ def build_draft_tab(
                 ui.notify(f"Failed to save post: {exc}", type="negative")
                 return
             hist_state.mark_entry_saved(target_entry, saved_label)
+            ctx.notify_posts_changed()
             if editor.is_deleted:
                 return
             render_history()

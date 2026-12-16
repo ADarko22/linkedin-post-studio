@@ -505,3 +505,30 @@ def test_reload_config_invalidates_trend_research_service_only_for_researcher_or
         assert ctx.__dict__["draft_service"] is draft_service
     finally:
         ctx.close()
+
+
+def test_posts_changed_listeners_notify_unsubscribe_and_isolate_errors(
+    tmp_path: Path,
+) -> None:
+    cfg = _make_config(tmp_path, "app", page_size=15)
+    ctx = AppContext(config=cfg, offline=True)
+    calls: list[str] = []
+
+    def _failing() -> None:
+        raise RuntimeError("boom")
+
+    try:
+        unsub_ok = ctx.subscribe_posts_changed(lambda: calls.append("ok"))
+        unsub_fail = ctx.subscribe_posts_changed(_failing)
+
+        ctx.notify_posts_changed()
+        assert calls == ["ok"]
+
+        # Unsubscribe is idempotent and stops further notifications.
+        unsub_ok()
+        unsub_ok()
+        unsub_fail()
+        ctx.notify_posts_changed()
+        assert calls == ["ok"]
+    finally:
+        ctx.close()

@@ -59,6 +59,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 ConfigChangeCallback = Callable[[AppConfig, frozenset[str]], None]
+PostsChangeCallback = Callable[[], None]
 
 _DB_DEPENDENT_SERVICES: tuple[str, ...] = (
     "unit_of_work",
@@ -109,6 +110,9 @@ class AppContext:
         default_factory=threading.Lock, init=False, repr=False
     )
     _config_listeners: list[ConfigChangeCallback] = field(
+        default_factory=list, init=False, repr=False
+    )
+    _posts_listeners: list[PostsChangeCallback] = field(
         default_factory=list, init=False, repr=False
     )
 
@@ -233,6 +237,37 @@ class AppContext:
                     pass
 
         return unsubscribe
+
+    def subscribe_posts_changed(
+        self, callback: PostsChangeCallback
+    ) -> Callable[[], None]:
+        """Register a listener notified when stored posts change; returns an idempotent unsubscribe closure."""
+        with self._task_lock:
+            self._posts_listeners.append(callback)
+        active = True
+
+        def unsubscribe() -> None:
+            nonlocal active
+            with self._task_lock:
+                if not active:
+                    return
+                active = False
+                try:
+                    self._posts_listeners.remove(callback)
+                except ValueError:
+                    pass
+
+        return unsubscribe
+
+    def notify_posts_changed(self) -> None:
+        """Notify all registered listeners that stored posts were created, updated, or deleted."""
+        with self._task_lock:
+            listeners = list(self._posts_listeners)
+        for listener in listeners:
+            try:
+                listener()
+            except Exception:
+                logger.exception("Posts change listener %r failed", listener)
 
     def _close_db_connection(self) -> None:
         if self._db_connection is not None:

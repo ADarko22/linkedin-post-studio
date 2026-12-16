@@ -155,7 +155,7 @@ class ManagedPostModal:
         self,
         ctx: AppContext,
         *,
-        on_mutated: Callable[[], Awaitable[None]],
+        on_mutated: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self._ctx = ctx
         self._on_mutated = on_mutated
@@ -183,7 +183,9 @@ class ManagedPostModal:
             self._active_post = updated
             self.modal.close()
             ui.notify("Post updated.", type="positive")
-            await self._on_mutated()
+            self._ctx.notify_posts_changed()
+            if self._on_mutated is not None:
+                await self._on_mutated()
 
         self.modal = PostReaderModal(editable=True, on_save=_save_edit)
 
@@ -224,7 +226,9 @@ class ManagedPostModal:
             confirm_dialog.close()
             self.modal.close()
             ui.notify("Post deleted.", type="positive")
-            await self._on_mutated()
+            self._ctx.notify_posts_changed()
+            if self._on_mutated is not None:
+                await self._on_mutated()
 
         confirm_del_btn.on_click(
             lambda: layout.run_with_disabled(

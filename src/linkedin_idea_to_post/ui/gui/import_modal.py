@@ -310,6 +310,7 @@ class ImportPostsModal:
             if self._dialog.is_deleted:
                 return
             self.close()
+            self._ctx.notify_posts_changed()
             if self._on_imported is not None:
                 await self._on_imported()
 

@@ -58,17 +58,8 @@ def build_posts_tab(ctx: AppContext) -> None:
             empty_message="No posts match the current search or filters.",
         )
 
-    post_modal = post_modals.ManagedPostModal(ctx, on_mutated=load_page)
-
-    async def on_posts_imported() -> None:
-        state.reset_page()
-        hashtag_menu.sync_config(
-            ctx.config.storage.post_get_all_page_size,
-            reset=True,
-        )
-        await load_page()
-
-    import_modal = ImportPostsModal(ctx, on_imported=on_posts_imported)
+    post_modal = post_modals.ManagedPostModal(ctx)
+    import_modal = ImportPostsModal(ctx)
 
     async def on_filter_or_search() -> None:
         state.reset_page()
@@ -197,10 +188,22 @@ def build_posts_tab(ctx: AppContext) -> None:
             _sync_page_size_input(state.limit)
         tasks.schedule(load_page())
 
-    unsubscribe = ctx.subscribe_config_changed(on_config_changed)
+    def on_posts_changed() -> None:
+        if any(w.is_deleted for w in (list_container, page_size_input)):
+            return
+        state.reset_page()
+        hashtag_menu.sync_config(
+            ctx.config.storage.post_get_all_page_size,
+            reset=True,
+        )
+        tasks.schedule(load_page())
+
+    unsubscribe_config = ctx.subscribe_config_changed(on_config_changed)
+    unsubscribe_posts = ctx.subscribe_posts_changed(on_posts_changed)
 
     def _cleanup() -> None:
-        unsubscribe()
+        unsubscribe_config()
+        unsubscribe_posts()
         tasks.cancel_all()
 
     layout.on_client_delete(_cleanup)

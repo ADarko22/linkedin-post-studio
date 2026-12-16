@@ -65,7 +65,7 @@ def build_insights_tab(ctx: AppContext) -> None:
         if state.active_cluster is not None:
             await load_cluster_modal_posts(state.active_cluster)
 
-    post_modal = post_modals.ManagedPostModal(ctx, on_mutated=refresh_after_mutation)
+    post_modal = post_modals.ManagedPostModal(ctx)
 
     def clear_active_cluster() -> None:
         state.active_cluster = None
@@ -247,10 +247,17 @@ def build_insights_tab(ctx: AppContext) -> None:
         elif state.active_cluster is not None:
             tasks.schedule(load_cluster_modal_posts(state.active_cluster))
 
-    unsubscribe = ctx.subscribe_config_changed(on_config_changed)
+    def on_posts_changed() -> None:
+        if any(w.is_deleted for w in (cluster_container, cluster_dialog)):
+            return
+        tasks.schedule(refresh_after_mutation())
+
+    unsubscribe_config = ctx.subscribe_config_changed(on_config_changed)
+    unsubscribe_posts = ctx.subscribe_posts_changed(on_posts_changed)
 
     def _cleanup() -> None:
-        unsubscribe()
+        unsubscribe_config()
+        unsubscribe_posts()
         tasks.cancel_all()
 
     layout.on_client_delete(_cleanup)
