@@ -95,10 +95,13 @@ semantic search.
 Defines the domain models, error type, and boundary protocols for trend research:
 
 - **`TrendSourceKind`**: `StrEnum` identifying supported source types (currently `WEB_DOMAIN = "web_domain"`).
-- **`TrendSource`**: Configured publication/domain (`name`, `target`, `kind`, `enabled`).
-- **`TrendItem`**: Individual finding returned by a search tool or curated by the researcher (`title`, `url`, `summary`,
-  `source_name`, optional `published_at`).
-- **`TrendResearchRequest`**: Shared input contract (`query`, `sources`, `max_results` `1–10`, `recency_days` `1–365`).
+- **`TrendSource`**: Configured publication/domain (`name`, `target`, optional `category`, `kind`, `enabled`).
+- **`TrendEvidence`**: Individual backing article for a trend brief (`title`, `url`, `source_name`, optional
+  `published_at`).
+- **`TrendItem`**: Raw search hit or synthesized trend brief (`title`, `url`, `summary`, `source_name`, optional
+  `published_at`, plus optional `category`, `details`, `key_takeaways`, `linkedin_angle`, and `evidence`).
+- **`TrendResearchRequest`**: Shared input contract (`query`, `sources`, `max_results` `1–10`, `recency_days` `0–365`
+  where `0` means any time).
 - **`TrendResearchResult`**: Shared output contract (`query`, `items`, `warnings`).
 - **`TrendResearchError`**: Domain `RuntimeError` carrying a user-facing `message` when trend research cannot complete.
 

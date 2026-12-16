@@ -21,7 +21,7 @@ uv run li2p --help
 |---------------|-----------------------------------------------------------------------------------------------------------|
 | `show-config` | Show active application settings—including `[writer_llm]`, `[researcher_llm]`, and `[trends]` (with configured sources)—with API keys always masked. |
 | `draft`       | Generate a LinkedIn draft from an input idea using retrieved voice/knowledge context and CrewAI (supports `--dry-run`, `--offline`, and `--trends`, which runs fail-fast trend research before drafting and works with `--offline` and `--dry-run`). Longer ideas automatically extract semantic keywords and display `Trend keywords:` in the output context. |
-| `research`    | Research recent trends for a topic across configured web sources (supports `--source`, `--max-results`, `--recency-days`, `--offline`). Automatically extracts semantic keywords from longer ideas/drafts (passing concise single-sentence topics straight through) and displays `Trend keywords:` above the results. |
+| `research`    | Research and synthesize Trend Briefs for a topic across configured web sources (supports `--source`, `--max-results`, `--recency-days` `0–365` where `0` = any time, `--offline`). Automatically extracts semantic keywords from longer ideas/drafts (passing concise single-sentence topics straight through) and renders Trend Analysis, Key Takeaways, LinkedIn Angle, and verified Sources. |
 | `import-csv`  | Import historical posts from a LinkedIn export CSV (such as `Shares.csv`; supports `--commit`, `--verbose`).                            |
 | `list-posts`  | List posts stored in the local SQLite database (supports `--hashtag`, `--sort`, `--limit`).                                             |
 | `insights`    | Show post counts grouped by hashtag (supports `--sort`, `--limit`, `--page`).                                                           |
@@ -42,5 +42,5 @@ li2p insights --sort desc --limit 20 --page 1
 li2p draft "Why boring architectures beat over-engineered microservices" --dry-run
 li2p draft "AI coding agents in production" --trends --dry-run
 li2p research "AI coding agents" --offline
-li2p research "AI coding agents" --source "Martin Fowler" --source "TechCrunch" --max-results 5 --recency-days 14
+li2p research "AI coding agents" --source "Tech.eu" --source "Euronews" --max-results 5 --recency-days 0
 ```

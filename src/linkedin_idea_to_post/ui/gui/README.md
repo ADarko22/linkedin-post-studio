@@ -47,9 +47,9 @@ The GUI binds strictly to `127.0.0.1` (localhost only) so the local configuratio
 The `ui/gui` package follows a layered UI architecture with NiceGUI-free pure-Python helper/formatting/token/state
 modules so view and component modules avoid inline styling and stay unit-testable:
 
-* `theme.css` & `styles.py` — Standalone theme stylesheet (CSS variables for light/dark themes and `.li2p-*` classes)
-  loaded by `styles.py` alongside `ThemeColor`, `Props`, and `LayoutClass` design tokens. `styles.py` has zero `nicegui`
-  imports.
+* `theme.css` & `styles.py` — Standalone theme stylesheet (CSS variables for light/dark themes, pastel per-Area color
+  tokens, and `.li2p-*` classes) loaded by `styles.py` alongside `ThemeColor`, `Props`, `LayoutClass`, and
+  `area_color_class`. `styles.py` has zero `nicegui` imports.
 * `formatting.py` & `helpers.py` — Pure-Python formatting helpers (status/origin labels, dates, word counts, HTML
   rendering) and UI logic helpers (`PageCursor`, `PostFilterValues`, `apply_unicode_style_to_selection`,
   `find_textarea_js`, `utf16_offset`, `toggle_post_sort`, `run_blocking`, `TaskTracker`). Zero `nicegui` imports.
@@ -73,14 +73,16 @@ modules so view and component modules avoid inline styling and stay unit-testabl
     * `post_filters.py` & `hashtag_dropdown.py` — `PostFilterMenuButton`, `PostTableHeader`, and
       `HashtagDropdownFilter`.
     * `editor_toolbar.py` — `formatting_toolbar` (Unicode Bold/Italic selection toggles and copy action).
-    * `trends_pane.py` — `TrendsPane` and `TrendReaderModal` (delegated from `draft_context_dialog.py`: removable
-      semantic keyword chips with optional per-keyword Area assignment (`Auto` or enabled area), inline keyword input,
-      additive `Extract keywords from Idea` that preserves user chips, non-destructive result merging with explicit
-      `Clear`, live research loading spinner, 1-click source links, and trend detail modal).
+    * `trends_pane.py` — `TrendsPane` and `TrendReaderModal` (delegated from `draft_context_dialog.py`: area-colored
+      interactive topic pills with 1-click in-place Area reassignment (`Auto` or enabled area), **Freshness** selector
+      (`Past 24h` / `Past week` / `Past month` / `Past year` / `Any time`), inline topic input, additive `Extract topics
+      from Idea`, non-destructive result merging with explicit `Clear`, live research loading spinner, highlighted Trend
+      Brief cards with area badges, and rich `TrendReaderModal` showing Trend Analysis, Key Takeaways, LinkedIn Angle,
+      and clickable Backing Sources).
     * `config_fields.py` & `config_trends_card.py` — shared Config field helpers (`render_env_badge`, `field_block`,
       `render_number_field`, `render_text_field`, `render_select_field`) and Trends settings card (`render_view_trends`
-      grouping sources by area/category, `render_edit_trends` with editable area-labeled `[[trends.sources]]` rows)
-      used by `config_tab.py`.
+      with Freshness label and area-colored source groups, `render_edit_trends` with Freshness preset selector and
+      editable area-labeled `[[trends.sources]]` rows) used by `config_tab.py`.
 * `*_state.py` (`posts_state.py`, `hashtag_picker_state.py`, `insights_state.py`, `draft_context_state.py` including
   `GuiDraftSession` and `TrendKeyword`, `draft_history_state.py`, `import_state.py`, `config_state.py`) — NiceGUI-free
   state and transition logic covered by unit tests under `tests/unit/ui/gui/`.
@@ -92,20 +94,21 @@ modules so view and component modules avoid inline styling and stay unit-testabl
 The header navbar uses icon-only tabs with hover labels in the following order:
 
 * **Draft**: Fixed-height 2-column workspace (`Idea` and `Draft`). Shows a setup banner jumping straight to **Config**
-  Edit mode when no writer API key is configured. Enter an idea and curate drafting context via the multi-section
-  `DraftContextDialog` studio (**Voice**, **Knowledge**, and **Trends Research**, summarized by the `V · K · T` context
-  chip): archive sections offer contextual debounced search, breathable two-row post cards with word-count metadata, and
-  descriptive mode pickers (`context_mode_picker.py`) showing human labels and plain-English effects for `VoiceTuning`
-  and `KnowledgeStance`; the interactive **Trends Research** pane (`trends_pane.py`) displays removable semantic keyword
-  chips auto-prefilled on **Build Context** or when opening **Trends Research** (with inline add/remove controls, an
-  optional per-keyword **Area** selector defaulting to `Auto` so the researcher picks matching sources automatically or
-  scopes specific keywords to an enabled area, and an additive **Extract keywords from Idea** button that merges newly
-  extracted chips without overwriting user-added ones), shows loading spinners during extraction and research, merges
-  new relevance-ranked proposals non-destructively (keeping prior checked and unchecked findings until explicitly
-  cleared via **Clear**) with 1-click source links and a `TrendReaderModal` detail view, and warns when no researcher
-  API key is configured. Active draft text, idea, history, keywords, and trend results are held in a localhost-scoped
-  `GuiDraftSession` so closing Context Studio, switching tabs, browser refresh, and Back/Forward preserve in-progress
-  work cleanly.
+  Edit mode when no writer API key is configured. Enter an idea and open the prominent **Draft Context** button in the
+  Idea header (showing live `V · K · T` counts) to curate drafting context via the multi-section `DraftContextDialog`
+  studio (**Voice**, **Knowledge**, and **Trends Research**): archive sections offer contextual debounced search,
+  breathable two-row post cards with word-count metadata, and descriptive mode pickers (`context_mode_picker.py`)
+  showing human labels and plain-English effects for `VoiceTuning` and `KnowledgeStance`; the interactive **Trends
+  Research** pane (`trends_pane.py`) displays area-colored interactive topic pills auto-prefilled on **Build Context**
+  or when opening **Trends Research** (clicking a pill's area tag reassigns its target Area in place between `Auto` and
+  any enabled area, plus inline add/remove controls, an additive **Extract topics from Idea** button, and a **Freshness**
+  selector including **Any time** for older/evergreen coverage), shows loading spinners during extraction and research,
+  merges synthesized, relevance-ranked Trend Briefs non-destructively (keeping prior checked and unchecked findings
+  until explicitly cleared via **Clear**) with area-accent selection highlighting and a rich `TrendReaderModal` (Trend
+  Analysis, Key Takeaways, LinkedIn Angle, and clickable Backing Sources), and warns when no researcher API key is
+  configured. Active draft text, idea, history, topics, freshness override, and trend briefs are held in a
+  localhost-scoped `GuiDraftSession` so closing Context Studio, switching tabs, browser refresh, and Back/Forward
+  preserve in-progress work cleanly.
   Generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the
   draft toolbar, and navigate the last `N` drafts (restoring their saved Voice, Knowledge, and selected Trends context;
   configured via `[drafting].draft_history_limit`, default `5`). Drafting limits, researcher/trends settings, and API
@@ -125,8 +128,9 @@ The header navbar uses icon-only tabs with hover labels in the following order:
 * **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` header status pill and View-mode
   secret masking toggle, independent **AI Writer** and **AI Researcher** cards (each with its own API key input, LLM
   model presets for Google Gemini, OpenAI (ChatGPT), and Anthropic (Claude) plus custom `<provider>/<model>` entry,
-  temperature, and max tokens), a **Drafting** card, a **Trends** card (`max_results`, `recency_days`, and area-grouped
-  / editable `[[trends.sources]]` rows with curated macro-area or custom category labels), collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with
+  temperature, and max tokens), a **Drafting** card, a **Trends** card (`max_results`, **Freshness** preset selector
+  including `Any time`, and area-colored / editable `[[trends.sources]]` rows with curated macro-area or custom
+  category labels), collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with
   dimension-change warning, locked `Set via <ENV_VAR>` badges for environment overrides, atomic persistence
   (`config.toml` + `0o600` `secrets.toml`), busy-task guard preventing reloads mid-job, and selective live `AppContext`
   reload.

@@ -109,7 +109,7 @@ Any setting overridden by an environment variable is locked in the GUI **Config*
 | `WRITER_LLM__<FIELD>`     | CLI & GUI | *(see file)* | Override writer `API_KEY`, `MODEL`, `TEMPERATURE`, or `MAX_TOKENS`.                                |
 | `RESEARCHER_LLM__API_KEY` | CLI & GUI | *(unset)*    | Researcher LLM provider API key (overrides `secrets.toml`; never falls back to `WRITER_LLM`).      |
 | `RESEARCHER_LLM__<FIELD>` | CLI & GUI | *(see file)* | Override researcher `API_KEY`, `MODEL`, `TEMPERATURE` (default `0.2`), or `MAX_TOKENS`.            |
-| `TRENDS__<FIELD>`         | CLI & GUI | *(see file)* | Override `MAX_RESULTS` (`1–10`), `RECENCY_DAYS` (`1–365`), or `SOURCES` (JSON list of sources).    |
+| `TRENDS__<FIELD>`         | CLI & GUI | *(see file)* | Override `MAX_RESULTS` (`1–10`), `RECENCY_DAYS` (`0–365`; `0` = any time), or `SOURCES` (JSON).    |
 | `DRAFTING__<FIELD>`       | CLI & GUI | *(see file)* | Override `VOICE_EXAMPLES_COUNT`, `KNOWLEDGE_EXAMPLES_COUNT`, or `DRAFT_HISTORY_LIMIT`.             |
 | `EMBEDDING__<FIELD>`      | CLI & GUI | *(see file)* | Override `MODEL_NAME`, `LOCAL_MODEL_PATH`, or `DEVICE` (`auto`, `cpu`, `cuda`, `mps`).             |
 | `STORAGE__<FIELD>`        | CLI & GUI | *(see file)* | Override `DB_PATH` or `POST_GET_ALL_PAGE_SIZE`.                                                    |

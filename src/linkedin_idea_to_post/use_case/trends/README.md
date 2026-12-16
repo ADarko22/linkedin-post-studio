@@ -82,7 +82,7 @@ future search backend (RSS, Algolia, Brave API, Tavily).
 
 | Function                                                                                                                 | Description                                                                                                                                                                                 |
 |--------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `rank_trends_by_relevance(items: Sequence[TrendItem], query: str, embedding_generator: EmbeddingGenerator) -> list[TrendItem]` | Batch-embeds `query` and each item's `"{title}. {summary}"` in one `embed_texts` call and returns items ordered by descending [Cosine Similarity](https://en.wikipedia.org/wiki/Cosine_similarity) (preserving input order on ties). |
+| `rank_trends_by_relevance(items: Sequence[TrendItem], query: str, embedding_generator: EmbeddingGenerator) -> list[TrendItem]` | Batch-embeds `query` and each trend brief's `title`, `summary`, and `details` in one `embed_texts` call and returns items ordered by descending [Cosine Similarity](https://en.wikipedia.org/wiki/Cosine_similarity) (preserving input order on ties). |
 
 ### Curated Area-Labeled Sources
 
@@ -101,8 +101,9 @@ the core research workflow.
 ### Implemented
 
 - **Web Domain Search (`web_domain`)**: Queries each configured domain using the `site:<domain> <query>` search operator
-  and a recency time window (`d`, `w`, `m`, `y`) via keyless `ddgs.news` (`backend="bing,duckduckgo"`,
-  `region="wt-wt"`) with `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`) fallback and hostname verification.
+  and an optional recency time window (`d`, `w`, `m`, `y`, or `None` when `recency_days=0` for any time) via keyless
+  `ddgs.news` (`backend="bing,duckduckgo"`, `region="wt-wt"`) with `ddgs.text`
+  (`backend="yahoo,duckduckgo,brave,startpage"`) fallback and hostname verification.
   - Learn more: [DuckDuckGo Search Syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/),
     [`ddgs` on PyPI](https://pypi.org/project/ddgs/).
 

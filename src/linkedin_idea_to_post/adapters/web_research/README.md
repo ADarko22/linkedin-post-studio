@@ -32,12 +32,13 @@ without live network calls.
 
 DuckDuckGo's `timelimit` parameter uses coarse buckets, mapped from `request.recency_days` by `_timelimit_for`:
 
-| `recency_days` | DuckDuckGo `timelimit` | Meaning    |
-|----------------|------------------------|------------|
-| `<= 1`         | `"d"`                  | Past day   |
-| `2–7`          | `"w"`                  | Past week  |
-| `8–31`         | `"m"`                  | Past month |
-| `> 31`         | `"y"`                  | Past year  |
+| `recency_days` | DuckDuckGo `timelimit` | Meaning                     |
+|----------------|------------------------|-----------------------------|
+| `<= 0`         | `None`                 | Any time (no date filter)   |
+| `1`            | `"d"`                  | Past day                    |
+| `2–7`          | `"w"`                  | Past week                   |
+| `8–31`         | `"m"`                  | Past month                  |
+| `> 31`         | `"y"`                  | Past year                   |
 
 #### URL Deduplication & Generic Warnings
 
