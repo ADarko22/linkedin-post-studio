@@ -558,6 +558,26 @@ def test_draft_context_state_merge_trend_keywords_preserves_user_chips() -> None
     assert state.trend_keywords_edited is True
     assert state.merge_trend_keywords(["DIGITAL POLICY"]) == []
 
+    # Reassigning a keyword's area in place updates grouping and supports resetting to Auto.
+    assert state.set_trend_keyword_category("sovereign cloud", "Technology") is True
+    assert state.set_trend_keyword_category("European AI Act", "Auto") is True
+    assert state.set_trend_keyword_category("unknown", "Politics") is False
+    assert state.trend_keyword_groups() == [
+        ("", "European AI Act OR startup funding OR digital policy"),
+        ("Technology", "sovereign cloud"),
+    ]
+
+
+def test_draft_context_state_trend_recency_override_defaults_to_config() -> None:
+    state = DraftContextState(voice_limit=1, knowledge_limit=1)
+    assert state.effective_trend_recency_days(30) == 30
+
+    state.set_trend_recency_days(0)
+    assert state.effective_trend_recency_days(30) == 0
+
+    state.set_trend_recency_days(7)
+    assert state.effective_trend_recency_days(30) == 7
+
 
 def test_trend_area_selector_options_orders_auto_curated_and_custom() -> None:
     sources = [

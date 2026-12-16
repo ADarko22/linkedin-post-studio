@@ -234,6 +234,7 @@ class DraftContextState:
     trends: list[TrendContextItem] = field(default_factory=list)
     trend_keywords: list[TrendKeyword] = field(default_factory=list)
     trend_keywords_edited: bool = False
+    trend_recency_days: int | None = None
     active_section: ContextSectionId = "voice"
 
     def select_section(self, section_id: ContextSectionId) -> None:
@@ -327,6 +328,28 @@ class DraftContextState:
         self.trend_keywords = updated
         # Clearing all chips allows auto-prefill from Idea to run again.
         self.trend_keywords_edited = bool(self.trend_keywords)
+
+    def set_trend_keyword_category(self, keyword: str, category: str) -> bool:
+        cleaned = category.strip()
+        resolved = "" if cleaned.casefold() == AUTO_TREND_AREA.casefold() else cleaned
+        for idx, kw in enumerate(self.trend_keywords):
+            if kw.text == keyword:
+                if kw.category == resolved:
+                    return False
+                self.trend_keywords[idx] = TrendKeyword(text=kw.text, category=resolved)
+                self.trend_keywords_edited = True
+                return True
+        return False
+
+    def effective_trend_recency_days(self, default_days: int) -> int:
+        return (
+            self.trend_recency_days
+            if self.trend_recency_days is not None
+            else default_days
+        )
+
+    def set_trend_recency_days(self, days: int) -> None:
+        self.trend_recency_days = days
 
     def prefill_trend_keywords(self, keywords: Sequence[str]) -> bool:
         if self.trend_keywords_edited:

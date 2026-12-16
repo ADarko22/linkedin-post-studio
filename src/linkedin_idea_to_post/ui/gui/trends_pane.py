@@ -5,21 +5,27 @@ from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from nicegui import ui
-from nicegui.events import ValueChangeEventArguments
 
 from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.config import ConfigurationError, freshness_label
+from linkedin_idea_to_post.config import ConfigurationError
 from linkedin_idea_to_post.domain.trends import TrendItem, TrendResearchError
 from linkedin_idea_to_post.ui.gui import layout, post_cards, primitives
+from linkedin_idea_to_post.ui.gui.config_state import trend_freshness_options
 from linkedin_idea_to_post.ui.gui.draft_context_state import (
     AUTO_TREND_AREA,
     ContextSectionSpec,
     DraftContextState,
     TrendContextItem,
+    TrendKeyword,
     trend_area_selector_options,
 )
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
-from linkedin_idea_to_post.ui.gui.styles import LayoutClass, Props, ThemeColor
+from linkedin_idea_to_post.ui.gui.styles import (
+    LayoutClass,
+    Props,
+    ThemeColor,
+    area_color_class,
+)
 from linkedin_idea_to_post.use_case.trends.keyword_extractor import (
     extract_trend_keywords,
     needs_keyword_extraction,
@@ -34,45 +40,51 @@ def _safe_http_url(raw: str) -> str:
     return url if parsed.scheme in {"http", "https"} and parsed.netloc else ""
 
 
+def _set_trend_card_selected(card: ui.card, selected: bool) -> None:
+    post_cards.set_card_muted(card, not selected)
+    if selected:
+        card.classes(add=LayoutClass.TREND_CARD_SELECTED)
+    else:
+        card.classes(remove=LayoutClass.TREND_CARD_SELECTED)
+
+
 class TrendReaderModal:
-    """Compact detail modal for reading a trend finding's full summary and source link."""
+    """Rich detail modal for reading a synthesized trend brief and its backing sources."""
 
     def __init__(self) -> None:
-        with layout.modal_dialog("md", blur="blur(3px)") as (dialog, _):
+        with layout.modal_dialog("lg", blur="blur(3px)") as (dialog, _):
             self._dialog = dialog
-            header = layout.modal_header("Trend Finding", on_close=dialog.close)
+            header = layout.modal_header("Trend Brief", on_close=dialog.close)
             self._title = header.title_label
             self._meta_row = primitives.row(gap="sm", shrink=True, wrap=True)
-            with primitives.scroll_box(height="sm"):
-                self._summary = primitives.text("", tone="prose")
-            self._url_row = primitives.row(gap="xs", shrink=True)
+            with primitives.scroll_box(height="md"):
+                self._body = primitives.column(gap="md")
             self._footer = primitives.row(justify="end", shrink=True)
 
     def open(self, item: TrendItem) -> None:
         self._title.set_text(item.title)
         self._meta_row.clear()
         with self._meta_row:
-            primitives.pill(item.source_name)
+            if area := item.category.strip():
+                ui.label(area).classes(
+                    f"{LayoutClass.AREA_PILL} {area_color_class(area)}"
+                )
+            if item.source_name.strip():
+                primitives.pill(item.source_name.strip())
             if item.published_at:
                 primitives.text(item.published_at, tone="muted", shrink=True)
 
-        self._summary.set_text(item.summary.strip() or "No summary provided.")
+        self._body.clear()
+        with self._body:
+            self._render_body(item)
 
         url = _safe_http_url(item.url)
-        self._url_row.clear()
-        self._url_row.set_visibility(bool(url))
-        if url:
-            with self._url_row:
-                ui.link(url, url, new_tab=True).classes(
-                    f"{LayoutClass.LINK} {LayoutClass.BREAK_ALL}"
-                )
-
         self._footer.clear()
         with self._footer:
             primitives.button("Close", variant="flat", on_click=self._dialog.close)
             if url:
                 open_btn = primitives.button(
-                    "Open Source",
+                    "Open Primary Source",
                     icon="open_in_new",
                     variant="primary",
                 )
@@ -82,9 +94,68 @@ class TrendReaderModal:
 
         self._dialog.open()
 
+    def _render_body(self, item: TrendItem) -> None:
+        summary = item.summary.strip()
+        details = item.details.strip()
+        if summary or details:
+            with primitives.column(gap="xs"):
+                ui.label("TREND ANALYSIS").classes(LayoutClass.FILTER_SECTION_LABEL)
+                if summary:
+                    primitives.text(summary, tone="body")
+                if details and details != summary:
+                    primitives.text(details, tone="prose")
+        else:
+            primitives.text("No analysis provided.", tone="muted")
+
+        takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
+        if takeaways:
+            with primitives.column(gap="xs"):
+                ui.label("KEY TAKEAWAYS").classes(LayoutClass.FILTER_SECTION_LABEL)
+                for point in takeaways:
+                    primitives.text(f"• {point}", tone="body")
+
+        if angle := item.linkedin_angle.strip():
+            with ui.element("div").classes(LayoutClass.ANGLE_BOX):
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    primitives.icon("lightbulb", size="16px", color=ThemeColor.PRIMARY)
+                    ui.label("LINKEDIN ANGLE").classes(LayoutClass.FILTER_SECTION_LABEL)
+                primitives.text(angle, tone="body")
+
+        evidence_links = [
+            (ev, ev_url) for ev in item.evidence if (ev_url := _safe_http_url(ev.url))
+        ]
+        primary_url = _safe_http_url(item.url)
+        if evidence_links:
+            with primitives.column(gap="xs"):
+                ui.label(f"BACKING SOURCES ({len(evidence_links)})").classes(
+                    LayoutClass.FILTER_SECTION_LABEL
+                )
+                for ev, ev_url in evidence_links:
+                    with primitives.row(
+                        justify="between", align="center", gap="sm", wrap=True
+                    ):
+                        ui.link(
+                            ev.title.strip() or ev_url, ev_url, new_tab=True
+                        ).classes(f"{LayoutClass.LINK} {LayoutClass.GROW_FLEX}")
+                        with primitives.row(
+                            full_width=False, gap="xs", shrink=True, no_wrap=True
+                        ):
+                            if ev.source_name.strip():
+                                primitives.pill(ev.source_name.strip())
+                            if ev.published_at:
+                                primitives.text(
+                                    ev.published_at, tone="muted", shrink=True
+                                )
+        elif primary_url:
+            with primitives.column(gap="xs"):
+                ui.label("SOURCE").classes(LayoutClass.FILTER_SECTION_LABEL)
+                ui.link(primary_url, primary_url, new_tab=True).classes(
+                    f"{LayoutClass.LINK} {LayoutClass.BREAK_ALL}"
+                )
+
 
 class TrendsPane:
-    """Section pane for researching and curating live web trend findings."""
+    """Section pane for researching and curating synthesized web trend briefs."""
 
     def __init__(
         self,
@@ -103,6 +174,7 @@ class TrendsPane:
         self._on_change = on_change
         self._researching = False
         self._extracting = False
+        self._syncing_config = False
         self._empty_research_btn: ui.button | None = None
         self._reader = TrendReaderModal()
 
@@ -120,6 +192,17 @@ class TrendsPane:
                     primitives.text(spec.subtitle, tone="muted")
 
                 with primitives.row(full_width=False, gap="xs", shrink=True):
+                    initial_days = state.effective_trend_recency_days(
+                        ctx.config.trends.recency_days
+                    )
+                    self._freshness_select = primitives.select_input(
+                        trend_freshness_options(initial_days),
+                        label="Freshness",
+                        value=str(initial_days),
+                        width="sm",
+                        tooltip="Time window for trend sources (Any time includes older coverage)",
+                    )
+                    self._freshness_select.on_value_change(self._on_freshness_changed)
                     self._clear_btn = primitives.button(
                         "Clear",
                         icon="delete_sweep",
@@ -151,7 +234,7 @@ class TrendsPane:
 
             with primitives.row(gap="xs", shrink=True, no_wrap=True):
                 self._keyword_input = primitives.text_input(
-                    "Add keyword or topic",
+                    "Add topic or keyword",
                     placeholder="e.g. coding agents, EU AI Act",
                     grow=True,
                 )
@@ -161,19 +244,19 @@ class TrendsPane:
                     label="Area",
                     value=AUTO_TREND_AREA,
                     width="md",
-                    tooltip="Auto picks matching sources, or target one area for new keywords",
+                    tooltip="Auto picks matching sources, or target one area for new topics",
                 )
                 self._add_keyword_btn = primitives.icon_button(
                     "add",
                     color=ThemeColor.PRIMARY,
-                    tooltip="Add keyword",
+                    tooltip="Add topic",
                     shrink=True,
                     on_click=self._commit_keyword_input,
                 )
                 self._extract_btn = primitives.icon_button(
                     "auto_awesome",
                     color=ThemeColor.PRIMARY,
-                    tooltip="Extract keywords from Idea",
+                    tooltip="Extract topics from Idea",
                     shrink=True,
                     on_click=lambda: self._on_extract_keywords(manual=True),
                 )
@@ -185,7 +268,7 @@ class TrendsPane:
             with self._status_row:
                 ui.spinner(size="sm", color=ThemeColor.PRIMARY)
                 primitives.text(
-                    "Researching trends across active sources...",
+                    "Synthesizing trends across active sources...",
                     tone="muted",
                 )
             self._cards_box = ui.element("div").classes(LayoutClass.STUDIO_LIST_SCROLL)
@@ -206,46 +289,88 @@ class TrendsPane:
         )
         enabled = [s.name for s in self._ctx.config.trends.sources if s.enabled]
         if enabled:
-            days = self._ctx.config.trends.recency_days
-            summary = f"Sources: {', '.join(enabled)} · {freshness_label(days)}"
+            summary = f"Active sources: {', '.join(enabled)}"
         else:
             summary = "No trend sources enabled in Configuration."
         self._sources_lbl.set_text(summary)
+
         options = trend_area_selector_options(self._ctx.config.trends.sources)
         value = (
             self._area_select.value
             if self._area_select.value in options
             else AUTO_TREND_AREA
         )
-        self._area_select.set_options(options, value=value)
+        days = self._state.effective_trend_recency_days(
+            self._ctx.config.trends.recency_days
+        )
+        # Guard against programmatic set_options firing on_value_change as a user override.
+        self._syncing_config = True
+        try:
+            self._area_select.set_options(options, value=value)
+            self._freshness_select.set_options(
+                trend_freshness_options(days), value=str(days)
+            )
+        finally:
+            self._syncing_config = False
 
     def render_keywords(self) -> None:
         if self._chips_row.is_deleted:
             return
         self._chips_row.clear()
+        area_options = trend_area_selector_options(self._ctx.config.trends.sources)
         with self._chips_row:
             if not self._state.trend_keywords:
                 primitives.text(
-                    "No search keywords yet — type a keyword or click Extract from Idea.",
+                    "No research topics yet — add a topic or click Extract from Idea.",
                     tone="muted",
                 )
                 return
             for kw in self._state.trend_keywords:
+                self._render_topic_pill(kw, area_options)
 
-                def _on_chip_change(
-                    ev: ValueChangeEventArguments[bool], target: str = kw.text
-                ) -> None:
-                    if not ev.value:
-                        self._on_remove_keyword(target)
+    def _render_topic_pill(self, kw: TrendKeyword, area_options: list[str]) -> None:
+        current_cls = area_color_class(kw.category)
+        pill = ui.element("div").classes(f"{LayoutClass.TOPIC_PILL} {current_cls}")
+        with pill:
+            area_btn = (
+                ui.element("button")
+                .props("type=button")
+                .classes(LayoutClass.TOPIC_AREA_BTN)
+            )
+            area_btn.tooltip("Click to change target area")
+            with area_btn:
+                area_lbl = ui.label(kw.category or AUTO_TREND_AREA)
+                primitives.icon("expand_more", size="13px")
+                menu = ui.menu().props(Props.MENU_NO_FOCUS)
+                with menu:
 
-                label = f"{kw.text} · {kw.category}" if kw.category else kw.text
-                ui.chip(
-                    label,
-                    removable=True,
-                    color=ThemeColor.PRIMARY,
-                    text_color="white",
-                    on_value_change=_on_chip_change,
-                ).props(Props.DENSE)
+                    def _select_area(opt: str) -> None:
+                        nonlocal current_cls
+                        menu.close()
+                        if not self._state.set_trend_keyword_category(kw.text, opt):
+                            return
+                        if pill.is_deleted:
+                            return
+                        # Update in place so Quasar's QMenu teardown is never interrupted by .clear().
+                        new_cls = area_color_class(opt)
+                        if new_cls != current_cls:
+                            pill.classes(remove=current_cls, add=new_cls)
+                            current_cls = new_cls
+                        area_lbl.set_text(opt)
+
+                    for option in area_options:
+                        ui.menu_item(
+                            option,
+                            on_click=lambda _, opt=option: _select_area(opt),
+                        )
+            ui.label(kw.text).classes("font-medium")
+            primitives.icon_button(
+                "close",
+                size="xs",
+                color=ThemeColor.MUTED,
+                tooltip="Remove topic",
+                on_click=lambda _, t=kw.text: self._on_remove_keyword(t),
+            )
 
     async def ensure_prefilled_keywords(self) -> None:
         if (
@@ -286,9 +411,12 @@ class TrendsPane:
 
     def _render_trend_card(self, entry: TrendContextItem) -> None:
         item = entry.item
+        area = item.category.strip()
         card = layout.panel_card(size="compact")
-        post_cards.set_card_muted(card, not entry.selected)
+        card.classes(add=area_color_class(area))
+        _set_trend_card_selected(card, entry.selected)
         url = _safe_http_url(item.url)
+        evidence_count = len([ev for ev in item.evidence if _safe_http_url(ev.url)])
 
         with card:
             with primitives.row(
@@ -308,7 +436,17 @@ class TrendsPane:
                 with primitives.row(
                     full_width=False, shrink=True, gap="xs", no_wrap=True
                 ):
-                    primitives.pill(item.source_name)
+                    if area:
+                        ui.label(area).classes(
+                            f"{LayoutClass.AREA_PILL} {area_color_class(area)}"
+                        )
+                    source_badge = (
+                        f"{evidence_count} sources"
+                        if evidence_count > 1
+                        else item.source_name
+                    )
+                    if source_badge:
+                        primitives.pill(source_badge)
                     if item.published_at:
                         primitives.text(item.published_at, tone="muted", shrink=True)
                     if url:
@@ -319,7 +457,7 @@ class TrendsPane:
                                 "open_in_new",
                                 size="18px",
                                 color=ThemeColor.PRIMARY,
-                            ).tooltip("Open source")
+                            ).tooltip("Open primary source")
                     primitives.icon_button(
                         "delete",
                         color=ThemeColor.NEGATIVE,
@@ -329,15 +467,42 @@ class TrendsPane:
                     )
 
             summary = item.summary.strip()
-            if summary:
+            has_depth = bool(
+                item.details.strip()
+                or item.key_takeaways
+                or item.linkedin_angle.strip()
+                or evidence_count > 1
+            )
+            if summary or has_depth:
                 with ui.element("div").classes(LayoutClass.CARD_FOOTER_INDENT):
-                    summary_lbl = primitives.text(summary, tone="muted")
-                    summary_lbl.classes(LayoutClass.CURSOR_POINTER)
-                    summary_lbl.on("click", lambda _, it=item: self._reader.open(it))
+                    if summary:
+                        summary_lbl = primitives.text(summary, tone="muted")
+                        summary_lbl.classes(LayoutClass.CURSOR_POINTER)
+                        summary_lbl.on(
+                            "click", lambda _, it=item: self._reader.open(it)
+                        )
+                    if has_depth:
+                        more_text = (
+                            f"View trend brief ({evidence_count} sources) →"
+                            if evidence_count > 1
+                            else "View full trend brief →"
+                        )
+                        more_lbl = ui.label(more_text).classes(
+                            f"{LayoutClass.LINK} text-[11.5px] mt-0.5 cursor-pointer"
+                        )
+                        more_lbl.on("click", lambda _, it=item: self._reader.open(it))
 
     def _selected_area(self) -> str:
         raw = str(self._area_select.value or "").strip()
         return "" if not raw or raw == AUTO_TREND_AREA else raw
+
+    def _on_freshness_changed(self, ev: object) -> None:
+        if self._syncing_config:
+            return
+        raw = getattr(ev, "value", None)
+        if raw is None or str(raw).strip() == "":
+            return
+        self._state.set_trend_recency_days(int(raw))
 
     def _commit_keyword_input(self) -> None:
         raw = (self._keyword_input.value or "").strip()
@@ -352,7 +517,7 @@ class TrendsPane:
         if not self._state.trends:
             return
         self._state.clear_trends()
-        ui.notify("Cleared trend findings.", type="info")
+        ui.notify("Cleared trend briefs.", type="info")
         self.render_cards()
         self._on_change()
 
@@ -366,13 +531,13 @@ class TrendsPane:
                 self.render_keywords()
             return
         if not keywords:
-            ui.notify("No keywords could be extracted from the Idea.", type="info")
+            ui.notify("No topics could be extracted from the Idea.", type="info")
             return
         added = self._state.merge_trend_keywords(keywords)
         if not added:
-            ui.notify("All extracted keywords are already listed.", type="info")
+            ui.notify("All extracted topics are already listed.", type="info")
             return
-        ui.notify(f"Added {len(added)} keyword(s) from Idea.", type="positive")
+        ui.notify(f"Added {len(added)} topic(s) from Idea.", type="positive")
         self.render_keywords()
 
     async def _on_extract_keywords(self, *, manual: bool) -> None:
@@ -398,7 +563,7 @@ class TrendsPane:
                 )
             except Exception as exc:
                 if not self.container.is_deleted:
-                    ui.notify(f"Failed to extract keywords: {exc}", type="negative")
+                    ui.notify(f"Failed to extract topics: {exc}", type="negative")
                 return
             finally:
                 self._extracting = False
@@ -414,7 +579,7 @@ class TrendsPane:
     ) -> None:
         self._state.toggle_trend(target, checked)
         if not card.is_deleted:
-            post_cards.set_card_muted(card, not checked)
+            _set_trend_card_selected(card, checked)
         self._on_change()
 
     def _on_remove(self, target: TrendContextItem) -> None:
@@ -441,10 +606,14 @@ class TrendsPane:
         full_query = self._state.trend_search_query()
         if not groups or not full_query:
             ui.notify(
-                "Add at least one keyword or click Extract from Idea before researching.",
+                "Add at least one topic or click Extract from Idea before researching.",
                 type="warning",
             )
             return
+
+        recency_days = self._state.effective_trend_recency_days(
+            self._ctx.config.trends.recency_days
+        )
 
         async def _research() -> None:
             self._researching = True
@@ -453,7 +622,9 @@ class TrendsPane:
                 self._set_status_visible(True)
                 result = await run_blocking(
                     lambda: self._ctx.trend_research_service.research_groups(
-                        groups, full_query=full_query
+                        groups,
+                        full_query=full_query,
+                        recency_days=recency_days,
                     ),
                     ctx=self._ctx,
                 )
@@ -489,12 +660,12 @@ class TrendsPane:
                 ui.notify(warning, type="warning", close_button=True, timeout=8000)
             if result.items:
                 ui.notify(
-                    f"Found {len(result.items)} trend finding(s). Check items to include in your draft.",
+                    f"Synthesized {len(result.items)} trend brief(s). Check items to include in your draft.",
                     type="positive",
                 )
             else:
                 ui.notify(
-                    "No trend findings returned for these keywords.",
+                    "No trends found for these topics and freshness window.",
                     type="info",
                 )
 
