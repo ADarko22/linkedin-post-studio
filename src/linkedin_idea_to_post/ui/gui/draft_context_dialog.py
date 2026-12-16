@@ -404,9 +404,7 @@ class DraftContextDialog:
         for pane in self._archive_panes.values():
             pane.sync_open_search()
         if self._trends_pane is not None:
-            self._trends_pane.sync_config()
-            self._trends_pane.render_keywords()
-            self._trends_pane.render_cards()
+            self._trends_pane.sync_on_open()
         if self._state.active_section == "trends":
             self._schedule_trends_prefill()
         self._dialog.open()
@@ -420,8 +418,7 @@ class DraftContextDialog:
             pane.render_cards()
             pane.refresh_search_results()
         if self._trends_pane is not None:
-            self._trends_pane.render_keywords()
-            self._trends_pane.render_cards()
+            self._trends_pane.sync_on_open()
         self._sync_badges()
 
     def sync_config(self) -> None:

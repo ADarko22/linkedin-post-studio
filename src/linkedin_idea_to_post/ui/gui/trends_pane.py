@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlsplit
 
 from nicegui import ui
@@ -317,6 +318,22 @@ class TrendsPane:
         finally:
             self._syncing_config = False
 
+    def sync_on_open(self) -> None:
+        """Refresh pane widgets without tearing down in-flight async action slots."""
+        self.sync_config()
+        if not self._extracting:
+            self.render_keywords()
+        if not self._researching:
+            self.render_cards()
+
+    def _notify(self, message: str, **kwargs: Any) -> None:
+        if self.container.is_deleted:
+            return
+        # Bind to the long-lived pane slot so post-await notifications never fail if
+        # a transient child control (like the empty-state Research button) was cleared.
+        with self.container:
+            ui.notify(message, **kwargs)
+
     def render_keywords(self) -> None:
         if self._chips_row.is_deleted:
             return
@@ -531,7 +548,7 @@ class TrendsPane:
         if not self._state.trends:
             return
         self._state.clear_trends()
-        ui.notify("Cleared trend briefs.", type="info")
+        self._notify("Cleared trend briefs.", type="info")
         self.render_cards()
         self._on_change()
 
@@ -545,13 +562,13 @@ class TrendsPane:
                 self.render_keywords()
             return
         if not keywords:
-            ui.notify("No topics could be extracted from the Idea.", type="info")
+            self._notify("No topics could be extracted from the Idea.", type="info")
             return
         added = self._state.merge_trend_keywords(keywords)
         if not added:
-            ui.notify("All extracted topics are already listed.", type="info")
+            self._notify("All extracted topics are already listed.", type="info")
             return
-        ui.notify(f"Added {len(added)} topic(s) from Idea.", type="positive")
+        self._notify(f"Added {len(added)} topic(s) from Idea.", type="positive")
         self.render_keywords()
 
     async def _on_extract_keywords(self, *, manual: bool) -> None:
@@ -560,7 +577,7 @@ class TrendsPane:
         idea = self._get_idea().strip()
         if not idea:
             if manual:
-                ui.notify("Write an idea first.", type="warning")
+                self._notify("Write an idea first.", type="warning")
             return
 
         if not needs_keyword_extraction(idea):
@@ -576,15 +593,15 @@ class TrendsPane:
                     lambda: extract_trend_keywords(idea, self._ctx.embedding_generator),
                 )
             except Exception as exc:
-                if not self.container.is_deleted:
-                    ui.notify(f"Failed to extract topics: {exc}", type="negative")
+                self._notify(f"Failed to extract topics: {exc}", type="negative")
                 return
             finally:
                 self._extracting = False
 
             if self.container.is_deleted:
                 return
-            self._apply_extracted_keywords(keywords, manual=manual)
+            with self.container:
+                self._apply_extracted_keywords(keywords, manual=manual)
 
         await layout.run_with_disabled([self._extract_btn], _extract)
 
@@ -619,7 +636,7 @@ class TrendsPane:
         groups = self._state.trend_keyword_groups()
         full_query = self._state.trend_search_query()
         if not groups or not full_query:
-            ui.notify(
+            self._notify(
                 "Add at least one topic or click Extract from Idea before researching.",
                 type="warning",
             )
@@ -643,22 +660,18 @@ class TrendsPane:
                     ctx=self._ctx,
                 )
             except ConfigurationError as exc:
-                if self.container.is_deleted:
-                    return
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
-                ui.notify(message, type="warning", close_button=True, timeout=8000)
+                self._notify(message, type="warning", close_button=True, timeout=8000)
                 return
             except TrendResearchError as exc:
-                if self.container.is_deleted:
-                    return
                 message = str(exc) or "Trend research failed. Please try again."
-                ui.notify(message, type="negative", close_button=True, timeout=8000)
+                self._notify(message, type="negative", close_button=True, timeout=8000)
                 return
             except Exception:
                 logger.exception("Unexpected trend research failure")
-                if self.container.is_deleted:
-                    return
-                ui.notify("Trend research failed. Please try again.", type="negative")
+                self._notify(
+                    "Trend research failed. Please try again.", type="negative"
+                )
                 return
             finally:
                 self._researching = False
@@ -669,21 +682,21 @@ class TrendsPane:
                 return
 
             self._state.merge_trend_results(result.items)
-            # Notify before clearing _cards_box, which may hold the clicked empty-state button.
             for warning in result.warnings:
-                ui.notify(warning, type="warning", close_button=True, timeout=8000)
+                self._notify(warning, type="warning", close_button=True, timeout=8000)
             if result.items:
-                ui.notify(
+                self._notify(
                     f"Synthesized {len(result.items)} trend brief(s). Check items to include in your draft.",
                     type="positive",
                 )
             else:
-                ui.notify(
+                self._notify(
                     "No trends found for these topics and freshness window.",
                     type="info",
                 )
 
-            self.render_cards()
-            self._on_change()
+            with self.container:
+                self.render_cards()
+                self._on_change()
 
         await layout.run_with_disabled([self._research_btn], _research)
