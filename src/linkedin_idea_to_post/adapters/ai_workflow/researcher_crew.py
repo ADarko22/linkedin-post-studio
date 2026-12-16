@@ -49,6 +49,7 @@ class CrewaiSearchTool(BaseTool):
     )
     args_schema: type[BaseModel] = _SearchSourcesArgs
     warnings: list[str] = Field(default_factory=list)
+    seen_urls: set[str] = Field(default_factory=set)
 
     _search_tool: TrendSearchTool = PrivateAttr()
     _request: TrendResearchRequest = PrivateAttr()
@@ -107,6 +108,10 @@ class CrewaiSearchTool(BaseTool):
             if warning not in self.warnings:
                 self.warnings.append(warning)
 
+        for item in result.items:
+            if url := item.url.strip():
+                self.seen_urls.add(url)
+
         if not result.items:
             return "No results found for this query."
 
@@ -116,7 +121,8 @@ class CrewaiSearchTool(BaseTool):
 def _format_search_hits(items: list[TrendItem]) -> str:
     lines: list[str] = []
     for idx, item in enumerate(items, start=1):
-        header = f"{idx}. {item.title} ({item.source_name})"
+        area = f" [{item.category}]" if item.category else ""
+        header = f"{idx}. {item.title} ({item.source_name}{area})"
         if item.published_at:
             header = f"{header} [{item.published_at}]"
         lines.append(header)

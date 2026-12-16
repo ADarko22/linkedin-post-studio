@@ -15,6 +15,7 @@ from linkedin_idea_to_post.adapters.ai_workflow.researcher_crew import (
     TrendResearchOutput,
 )
 from linkedin_idea_to_post.domain.trends import (
+    TrendEvidence,
     TrendItem,
     TrendResearchError,
     TrendResearchRequest,
@@ -122,13 +123,6 @@ def test_crewai_trend_researcher_offline_returns_deterministic_preview(
 def test_crewai_trend_researcher_online_caps_items_and_propagates_tool_warnings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fake_search = _FakeSearchTool(
-        TrendResearchResult(
-            query="",
-            items=[],
-            warnings=["Slow Source: could not fetch results."],
-        )
-    )
     proposed_items = [
         TrendItem(
             title=f"Trend {idx}",
@@ -138,6 +132,13 @@ def test_crewai_trend_researcher_online_caps_items_and_propagates_tool_warnings(
         )
         for idx in range(1, 4)
     ]
+    fake_search = _FakeSearchTool(
+        TrendResearchResult(
+            query="",
+            items=proposed_items,
+            warnings=["Slow Source: could not fetch results."],
+        )
+    )
     captured_inputs: dict[str, Any] = {}
 
     class _FakeResearcherCrew:
@@ -166,7 +167,7 @@ def test_crewai_trend_researcher_online_caps_items_and_propagates_tool_warnings(
     assert result.warnings == ["Slow Source: could not fetch results."]
     assert captured_inputs["query"] == "AI coding agents"
     assert captured_inputs["max_results"] == 2
-    assert captured_inputs["recency_days"] == 14
+    assert "14 days" in captured_inputs["recency_window"]
     assert captured_inputs["sources_summary"] == (
         "TechCrunch [Technology] (techcrunch.com), Martin Fowler (martinfowler.com)"
     )
@@ -266,6 +267,85 @@ def test_crewai_search_tool_filters_sources_by_name_or_category_with_safe_fallba
     ]
 
 
+def test_crewai_trend_researcher_filters_evidence_urls_backfills_primary_and_handles_any_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_inputs: dict[str, Any] = {}
+    tool_hit = TrendItem(
+        title="Good Link",
+        url="https://tech.eu/agents",
+        summary="Real tool hit.",
+        source_name="Tech.eu",
+        published_at="2026-12-08",
+    )
+    backfilled_item = TrendItem(
+        title="Vertical AI Agents Shift",
+        url="https://hallucinated.example.com/fake",
+        summary="Startups pivot to vertical agents.",
+        source_name="",
+        category="Technology",
+        evidence=[
+            TrendEvidence(
+                title="Bad Link", url="javascript:alert(1)", source_name="Bogus"
+            ),
+            TrendEvidence(
+                title="Hallucinated HTTPS",
+                url="https://made-up.example.com/nope",
+                source_name="Made Up",
+            ),
+            TrendEvidence(
+                title="Good Link",
+                url="  https://tech.eu/agents  ",
+                source_name="Tech.eu",
+                published_at="2026-12-08",
+            ),
+        ],
+    )
+    ungrounded = TrendItem(
+        title="Hallucinated Only",
+        url="https://hallucinated.example.com/never-returned",
+        summary="Should be dropped.",
+        source_name="Unknown",
+        evidence=[
+            TrendEvidence(
+                title="Whitespace URL",
+                url="https://tech.eu/bad path",
+                source_name="Tech.eu",
+            )
+        ],
+    )
+
+    class _FakeCrew:
+        def __init__(self, _llm: Any, search_tool: CrewaiSearchTool) -> None:
+            self._search_tool = search_tool
+
+        def crew(self) -> Any:
+            return self
+
+        def kickoff(self, *, inputs: dict[str, Any]) -> Any:
+            captured_inputs.update(inputs)
+            self._search_tool._run(search_query=inputs["query"])
+            return SimpleNamespace(
+                pydantic=TrendResearchOutput(items=[backfilled_item, ungrounded])
+            )
+
+    monkeypatch.setattr(mod, "ResearcherCrew", _FakeCrew)
+    researcher = CrewaiTrendResearcher(
+        llm=SimpleNamespace(model="gemini/gemini-3.5-flash-lite"),
+        search_tool=_FakeSearchTool(TrendResearchResult(query="", items=[tool_hit])),
+    )
+    req = _sample_request(max_results=3).model_copy(update={"recency_days": 0})
+
+    result = researcher.research(req)
+
+    assert "any time" in captured_inputs["recency_window"].lower()
+    assert len(result.items) == 1
+    assert result.items[0].url == "https://tech.eu/agents"
+    assert result.items[0].source_name == "Tech.eu"
+    assert result.items[0].published_at == "2026-12-08"
+    assert [e.url for e in result.items[0].evidence] == ["https://tech.eu/agents"]
+
+
 def test_crewai_trend_researcher_drops_invalid_urls_before_capping_results(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -302,25 +382,34 @@ def test_crewai_trend_researcher_drops_invalid_urls_before_capping_results(
             summary="",
             source_name="TechCrunch",
         ),
+        TrendItem(
+            title="Ungrounded HTTPS",
+            url="https://unreturned.example.com/hallucinated",
+            summary="",
+            source_name="TechCrunch",
+        ),
         valid_https,
         valid_http,
         extra_valid,
     ]
 
     class _FakeResearcherCrew:
-        def __init__(self, *_args: Any, **_kwargs: Any) -> None:
-            pass
+        def __init__(self, _llm: Any, search_tool: CrewaiSearchTool) -> None:
+            self._search_tool = search_tool
 
         def crew(self) -> Any:
             return self
 
         def kickoff(self, *, inputs: dict[str, Any]) -> Any:
+            self._search_tool._run(search_query=inputs["query"])
             return SimpleNamespace(pydantic=TrendResearchOutput(items=proposed_items))
 
     monkeypatch.setattr(mod, "ResearcherCrew", _FakeResearcherCrew)
     researcher = CrewaiTrendResearcher(
         llm=SimpleNamespace(model="gemini/gemini-3.5-flash-lite"),
-        search_tool=_FakeSearchTool(),
+        search_tool=_FakeSearchTool(
+            TrendResearchResult(query="", items=[valid_https, valid_http, extra_valid])
+        ),
     )
 
     result = researcher.research(_sample_request(max_results=2))

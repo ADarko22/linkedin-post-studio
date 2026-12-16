@@ -13,6 +13,7 @@ from linkedin_idea_to_post.config import (
 )
 from linkedin_idea_to_post.domain.insights import TopicCluster
 from linkedin_idea_to_post.domain.trends import (
+    TrendEvidence,
     TrendItem,
     TrendResearchResult,
     TrendSource,
@@ -169,6 +170,18 @@ def test_render_trend_result_renders_items_warnings_and_empty_state() -> None:
                 summary="Adoption accelerates across engineering teams.",
                 source_name="TechCrunch",
                 published_at="2026-04-10",
+                category="Technology",
+                details="Engineering orgs standardize agent sandboxes.",
+                key_takeaways=["Sandboxed CI runs grew 3x"],
+                linkedin_angle="Share your team's guardrail checklist.",
+                evidence=[
+                    TrendEvidence(
+                        title="Sandboxed Agents",
+                        url="https://techcrunch.com/agents",
+                        source_name="TechCrunch",
+                        published_at="2026-04-10",
+                    )
+                ],
             )
         ],
         warnings=["arXiv: could not fetch results."],
@@ -178,8 +191,12 @@ def test_render_trend_result_renders_items_warnings_and_empty_state() -> None:
 
     output = buf.getvalue()
     assert "Agents in Production [v2]" in output
+    assert "Technology" in output
     assert "TechCrunch" in output
     assert "Adoption accelerates across engineering teams." in output
+    assert "Engineering orgs standardize agent sandboxes." in output
+    assert "Sandboxed CI runs grew 3x" in output
+    assert "Share your team's guardrail checklist." in output
     assert "https://techcrunch.com/agents" in output
     assert "arXiv: could not fetch results." in output
 

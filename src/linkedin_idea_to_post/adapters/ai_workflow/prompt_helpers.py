@@ -85,7 +85,7 @@ def format_knowledge_examples(request: DraftRequest) -> str:
 
 
 def format_trend_context(request: DraftRequest) -> str:
-    """Format selected external trend items into prompt trend blocks."""
+    """Format selected external trend briefs into prompt trend blocks."""
     if not request.context.trend_items:
         return "No external trends provided."
 
@@ -99,12 +99,35 @@ def format_trend_context(request: DraftRequest) -> str:
         lines = [
             f'<trend index="{idx}">',
             f"Title: {item.title.strip()}",
-            source_line,
-            f"URL: {item.url.strip()}",
         ]
-        summary = item.summary.strip()
-        if summary:
+        if area := item.category.strip():
+            lines.append(f"Area: {area}")
+        lines.extend([source_line, f"URL: {item.url.strip()}"])
+        if summary := item.summary.strip():
             lines.append(f"Summary: {summary}")
+        if details := item.details.strip():
+            lines.append(f"Details: {details}")
+        takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
+        if takeaways:
+            lines.append("Key Takeaways:")
+            lines.extend(f"- {pt}" for pt in takeaways)
+        if angle := item.linkedin_angle.strip():
+            lines.append(f"LinkedIn Angle: {angle}")
+        extra_sources = [
+            ev
+            for ev in item.evidence
+            if ev.url.strip() and ev.url.strip() != item.url.strip()
+        ]
+        if extra_sources:
+            lines.append("Additional Sources:")
+            for ev in extra_sources:
+                meta_parts = [
+                    p
+                    for p in (ev.source_name.strip(), (ev.published_at or "").strip())
+                    if p
+                ]
+                meta = f" ({', '.join(meta_parts)})" if meta_parts else ""
+                lines.append(f"- {ev.title.strip()}{meta}: {ev.url.strip()}")
         lines.append("</trend>")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)

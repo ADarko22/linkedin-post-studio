@@ -34,7 +34,9 @@ def _matches_domain(url: str, target: str) -> bool:
     return host == expected or host.endswith(f".{expected}")
 
 
-def _timelimit_for(recency_days: int) -> str:
+def _timelimit_for(recency_days: int) -> str | None:
+    if recency_days <= 0:
+        return None
     if recency_days <= 1:
         return "d"
     if recency_days <= 7:
@@ -71,6 +73,7 @@ def _extract_on_domain_hits(
                 summary=str(hit.get("body") or "").strip(),
                 source_name=source.name,
                 published_at=published_at,
+                category=source.category.strip(),
             )
         )
     return items
@@ -81,7 +84,7 @@ def _search_source(
     *,
     source: TrendSource,
     scoped_query: str,
-    timelimit: str,
+    timelimit: str | None,
     max_results: int,
     seen_urls: set[str],
 ) -> tuple[list[TrendItem], bool]:

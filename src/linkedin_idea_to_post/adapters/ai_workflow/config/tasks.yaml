@@ -83,7 +83,7 @@ write_post:
 
 research_trends:
   description: >
-    Research recent, high-signal trends related to the following topic:
+    Research and synthesize emerging trends related to the following topic:
 
     <topic>
     {query}
@@ -95,13 +95,20 @@ research_trends:
 
     ### INSTRUCTIONS
 
-    - Use your search tool (`search_trend_sources`) to look up recent articles on the configured sources within roughly the last {recency_days} days.
+    - Use your search tool (`search_trend_sources`) to look up articles on the configured sources covering {recency_window}.
     - Match sources to each topic: pass `source_names` with only the source names or area labels shown in brackets in `<sources>` that fit the topic instead of searching unrelated publications (for example, `Technology` or `Business & Finance` for AI startups, or `Politics` for EU legislation).
     - Run 1 focused topic per `search_trend_sources` call using 2-4 plain unquoted keywords (for example, if `<topic>` contains `A OR B`, call `search_trend_sources` with `A` and separately with `B`). Never combine OR clauses, quotes, or multi-sentence prose in a single tool call.
     - If a search returns no hits, broaden the keywords for that topic and retry once, then stop and synthesize your findings.
-    - Select up to {max_results} of the strongest, most relevant, non-duplicate findings for a LinkedIn content creator.
-    - CRITICAL GROUNDING RULE: Propose ONLY findings backed by exact URLs returned by the search tool during this run. Never invent, guess, or alter URLs, titles, or source names.
-    - For each finding, write a concise 1-2 sentence summary explaining why it matters and preserve the source name from the tool results.
+    - SYNTHESIZE TRENDS (DO NOT JUST COPY NEWS HEADLINES): Group related findings into up to {max_results} clear, distinct **Trend Briefs** relevant to the user's topic. For each trend brief provide:
+      * `title`: A crisp, trend-level headline describing the shift or theme (not just a verbatim article title unless a single landmark event defines the trend).
+      * `category`: The primary `[Area]` label from `<sources>` that this trend belongs to.
+      * `summary`: 1 concise sentence for quick scanning.
+      * `details`: 2-3 substantive sentences explaining what is changing, why it is trending, and concrete facts from the gathered articles.
+      * `key_takeaways`: 2-4 concise, concrete bullet facts or signals grounded in the search results.
+      * `linkedin_angle`: 1 sharp angle or hook idea for a LinkedIn post connecting this trend to the user's topic.
+      * `evidence`: 1-3 backing articles (`title`, exact `url`, `source_name`, optional `published_at`) directly from the tool output.
+      * `url`, `source_name`, and `published_at`: Set these to the primary backing article from `evidence`.
+    - CRITICAL GROUNDING RULE: Every `url` (both primary `url` and every entry in `evidence`) MUST be an exact URL returned by `search_trend_sources` during this run. Never invent, guess, or alter URLs or source names.
 
   expected_output: >
-    A structured list of up to {max_results} grounded trend items (title, exact URL from tool output, concise summary, source_name, and optional published_at).
+    A structured list of up to {max_results} synthesized, grounded trend briefs (title, category, concise summary, deeper details, key_takeaways, linkedin_angle, backing evidence list with exact URLs, and primary url/source_name/published_at).

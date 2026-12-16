@@ -174,9 +174,9 @@ def draft(idea: str, dry_run: bool, offline: bool, trends: bool) -> None:
 )
 @click.option(
     "--recency-days",
-    type=click.IntRange(min=1, max=365),
+    type=click.IntRange(min=0, max=365),
     default=None,
-    help="Lookback window in days.",
+    help="Lookback window in days (0 for any time).",
 )
 @click.option(
     "--offline",

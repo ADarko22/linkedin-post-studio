@@ -62,8 +62,10 @@ class _FakeDdgClient:
 
 def test_search_uses_news_primary_and_maps_url_and_published_at() -> None:
     sources = [
-        TrendSource(name="Euronews", target="euronews.com"),
-        TrendSource(name="Tech.eu", target="tech.eu"),
+        TrendSource(
+            name="Euronews", target="euronews.com", category="Business & Finance"
+        ),
+        TrendSource(name="Tech.eu", target="tech.eu", category="Technology"),
     ]
     responses: dict[str, list[dict[str, Any]]] = {
         "site:euronews.com AI coding agents": [
@@ -121,6 +123,7 @@ def test_search_uses_news_primary_and_maps_url_and_published_at() -> None:
             summary="Adoption surged across engineering teams.",
             source_name="Euronews",
             published_at="2026-12-09T10:00:00+00:00",
+            category="Business & Finance",
         ),
         TrendItem(
             title="European Agentic Startups",
@@ -128,6 +131,7 @@ def test_search_uses_news_primary_and_maps_url_and_published_at() -> None:
             summary="Practical workflows for reliable agentic coding.",
             source_name="Tech.eu",
             published_at=None,
+            category="Technology",
         ),
     ]
 
@@ -215,6 +219,7 @@ def test_search_falls_back_to_text_when_news_returns_no_hits_or_fails() -> None:
 @pytest.mark.parametrize(
     ("recency_days", "expected_timelimit"),
     [
+        (0, None),
         (1, "d"),
         (2, "w"),
         (7, "w"),
@@ -226,7 +231,7 @@ def test_search_falls_back_to_text_when_news_returns_no_hits_or_fails() -> None:
 )
 def test_search_maps_recency_days_to_ddg_timelimit(
     recency_days: int,
-    expected_timelimit: str,
+    expected_timelimit: str | None,
 ) -> None:
     fake_client = _FakeDdgClient(
         news_handler=lambda _q, _tl, _mr: [

@@ -102,7 +102,7 @@ def test_cli_list_posts_and_insights_reject_non_positive_pagination() -> None:
     for args in (
         ["research", "ai", "--max-results", "0"],
         ["research", "ai", "--max-results", "11"],
-        ["research", "ai", "--recency-days", "0"],
+        ["research", "ai", "--recency-days", "-1"],
         ["research", "ai", "--recency-days", "366"],
     ):
         assert runner.invoke(cli_app.cli, args).exit_code != 0

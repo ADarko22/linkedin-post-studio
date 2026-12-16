@@ -16,19 +16,32 @@ class TrendSource(BaseModel):
     enabled: bool = True
 
 
+class TrendEvidence(BaseModel):
+    title: str
+    url: str
+    source_name: str
+    published_at: str | None = None
+
+
 class TrendItem(BaseModel):
     title: str
     url: str
     summary: str = ""
     source_name: str
     published_at: str | None = None
+    category: str = ""
+    details: str = ""
+    key_takeaways: list[str] = Field(default_factory=list)
+    linkedin_angle: str = ""
+    evidence: list[TrendEvidence] = Field(default_factory=list)
 
 
 class TrendResearchRequest(BaseModel):
     query: str
     sources: list[TrendSource]
     max_results: int = Field(default=5, ge=1, le=10)
-    recency_days: int = Field(default=30, ge=1, le=365)
+    # 0 means "Any time" (no recency restriction).
+    recency_days: int = Field(default=30, ge=0, le=365)
 
 
 class TrendResearchResult(BaseModel):

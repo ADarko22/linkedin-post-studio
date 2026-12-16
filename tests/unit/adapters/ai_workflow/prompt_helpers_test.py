@@ -15,7 +15,7 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceSelection,
     VoiceTuning,
 )
-from linkedin_idea_to_post.domain.trends import TrendItem
+from linkedin_idea_to_post.domain.trends import TrendEvidence, TrendItem
 
 
 def test_format_voice_examples_with_no_examples() -> None:
@@ -177,7 +177,27 @@ def test_format_trend_context_renders_indexed_items_and_optional_fields() -> Non
         url="https://example.com/ai-agents",
         source_name="Engineering Weekly",
         published_at="2026-04-01",
+        category="Technology",
         summary="  Teams report faster PR turnaround with scoped agents.  ",
+        details="Organizations are moving past demos into gated CI workflows.",
+        key_takeaways=[
+            "Scoped tasks cut review time",
+            "Human review remains mandatory",
+        ],
+        linkedin_angle="Contrast hype with real CI review bottlenecks.",
+        evidence=[
+            TrendEvidence(
+                title="Scoped Agents in CI",
+                url="https://example.com/ai-agents",
+                source_name="Engineering Weekly",
+                published_at="2026-04-01",
+            ),
+            TrendEvidence(
+                title="EU AI Tooling Report",
+                url="https://tech.eu/ai-tooling",
+                source_name="Tech.eu",
+            ),
+        ],
     )
     trend_minimal = TrendItem(
         title="Minimal Trend Without Summary",
@@ -198,12 +218,22 @@ def test_format_trend_context_renders_indexed_items_and_optional_fields() -> Non
 
     first_block = blocks[0][1]
     assert "Title: AI Coding Agents Reach Production" in first_block
+    assert "Area: Technology" in first_block
     assert "Source: Engineering Weekly" in first_block
     assert "Published: 2026-04-01" in first_block
     assert "URL: https://example.com/ai-agents" in first_block
     assert (
         "Summary: Teams report faster PR turnaround with scoped agents." in first_block
     )
+    assert (
+        "Details: Organizations are moving past demos into gated CI workflows."
+        in first_block
+    )
+    assert "- Scoped tasks cut review time" in first_block
+    assert (
+        "LinkedIn Angle: Contrast hype with real CI review bottlenecks." in first_block
+    )
+    assert "https://tech.eu/ai-tooling" in first_block
 
     second_block = blocks[1][1]
     assert "Title: Minimal Trend Without Summary" in second_block
@@ -211,3 +241,5 @@ def test_format_trend_context_renders_indexed_items_and_optional_fields() -> Non
     assert "URL: https://example.com/minimal" in second_block
     assert "Published:" not in second_block
     assert "Summary:" not in second_block
+    assert "Details:" not in second_block
+    assert "LinkedIn Angle:" not in second_block

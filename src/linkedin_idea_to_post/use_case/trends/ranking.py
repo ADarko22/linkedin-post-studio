@@ -28,7 +28,18 @@ def rank_trends_by_relevance(
 
     texts = [
         cleaned_query,
-        *(f"{item.title}. {item.summary}".strip() for item in items),
+        *(
+            " ".join(
+                part
+                for part in (
+                    item.title.strip(),
+                    item.summary.strip(),
+                    item.details.strip(),
+                )
+                if part
+            )
+            for item in items
+        ),
     ]
     embeddings = embedding_generator.embed_texts(texts)
     query_vector = embeddings[0].vector

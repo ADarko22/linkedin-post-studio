@@ -375,13 +375,31 @@ DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
 )
 
 
+TREND_FRESHNESS_OPTIONS: tuple[tuple[int, str], ...] = (
+    (1, "Past 24h"),
+    (7, "Past week"),
+    (30, "Past month"),
+    (365, "Past year"),
+    (0, "Any time"),
+)
+
+
+def freshness_label(recency_days: int) -> str:
+    """Return a concise human-readable freshness label for a recency_days value."""
+    for days, label in TREND_FRESHNESS_OPTIONS:
+        if recency_days == days:
+            return label
+    return f"Last {recency_days}d"
+
+
 def default_trend_sources() -> list[TrendSource]:
     return [source.model_copy() for source in DEFAULT_TREND_SOURCES]
 
 
 class TrendsSettings(BaseModel):
     max_results: int = Field(default=5, ge=1, le=10)
-    recency_days: int = Field(default=30, ge=1, le=365)
+    # 0 means "Any time" (no recency filter).
+    recency_days: int = Field(default=30, ge=0, le=365)
     sources: list[TrendSource] = Field(default_factory=default_trend_sources)
 
 

@@ -179,23 +179,45 @@ def render_trend_result(console: Console, result: TrendResearchResult) -> None:
         return
 
     for idx, item in enumerate(result.items, 1):
-        meta = item.source_name
+        meta_parts = [p for p in (item.category.strip(), item.source_name.strip()) if p]
         if item.published_at:
-            meta = f"{meta} | {item.published_at}"
+            meta_parts.append(item.published_at)
 
-        content = Text()
-        content.append(f"{item.title}\n", style="bold")
-        content.append(meta, style="dim")
-        if item.summary:
-            content.append("\n\n")
-            content.append_text(format_body_for_rich(item.summary))
-        if item.url:
-            content.append("\n\n")
-            content.append_text(format_body_for_rich(item.url))
+        header = Text()
+        header.append(f"{item.title}\n", style="bold")
+        header.append(" | ".join(meta_parts), style="dim")
+        sections: list[Text] = [header]
+
+        if summary := item.summary.strip():
+            sections.append(format_body_for_rich(summary))
+        if details := item.details.strip():
+            sections.append(format_body_for_rich(details))
+
+        takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
+        if takeaways:
+            takeaway_block = Text("Key Takeaways:", style="bold")
+            for pt in takeaways:
+                takeaway_block.append("\n• ")
+                takeaway_block.append_text(format_body_for_rich(pt))
+            sections.append(takeaway_block)
+
+        if angle := item.linkedin_angle.strip():
+            angle_block = Text("LinkedIn Angle: ", style="bold")
+            angle_block.append_text(format_body_for_rich(angle))
+            sections.append(angle_block)
+
+        if item.evidence:
+            sources_block = Text("Sources:", style="bold dim")
+            for ev in item.evidence:
+                sources_block.append(f"\n- {ev.title} ({ev.source_name}): ")
+                sources_block.append_text(format_body_for_rich(ev.url))
+            sections.append(sources_block)
+        elif item.url:
+            sections.append(format_body_for_rich(item.url))
 
         console.print(
             Panel(
-                content,
+                Text("\n\n").join(sections),
                 title=f"Trend {idx} of {len(result.items)}",
                 border_style="cyan",
             )
