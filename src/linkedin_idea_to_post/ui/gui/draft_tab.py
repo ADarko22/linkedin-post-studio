@@ -12,7 +12,7 @@ from linkedin_idea_to_post.domain.drafting import (
     DraftGenerationError,
     DraftRequest,
 )
-from linkedin_idea_to_post.domain.post import PostStatus
+from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
 from linkedin_idea_to_post.ui.gui import editor_toolbar, layout, primitives
 from linkedin_idea_to_post.ui.gui.draft_context_dialog import DraftContextDialog
 from linkedin_idea_to_post.ui.gui.draft_context_state import GuiDraftSession
@@ -22,6 +22,7 @@ from linkedin_idea_to_post.ui.gui.draft_history_state import (
     MIN_TARGET_WORDS,
     WORD_COUNT_STEP,
 )
+from linkedin_idea_to_post.ui.gui.formatting import ORIGIN_LABELS, STATUS_LABELS
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.styles import LayoutClass, ThemeColor
 from linkedin_idea_to_post.use_case.trends.keyword_extractor import (
@@ -165,20 +166,52 @@ def build_draft_tab(
                         use_idea_btn.set_enabled(False)
                         editor_toolbar.formatting_toolbar(editor)
                     with primitives.row(full_width=False, gap="xs", shrink=True):
-                        save_draft_btn = primitives.button(
-                            "Draft",
+                        save_btn = primitives.button(
+                            "Save",
                             icon="save",
-                            variant="outline",
-                            tooltip="Save as Draft",
+                            variant="primary",
+                            tooltip="Save post to archive",
                         )
-                        save_pub_btn = primitives.button(
-                            "Publish",
-                            icon="publish",
-                            variant="positive",
-                            tooltip="Save as Published",
-                        )
-                        save_draft_btn.set_enabled(False)
-                        save_pub_btn.set_enabled(False)
+                        save_btn.set_enabled(False)
+
+    with layout.modal_dialog(size="md") as (save_dialog, _):
+        layout.modal_header("Save Post", on_close=save_dialog.close)
+        with primitives.column(gap="md"):
+            with primitives.column(gap="xs"):
+                primitives.text("Status", tone="muted")
+                save_status_toggle = primitives.toggle_group(
+                    {
+                        PostStatus.DRAFT.value: STATUS_LABELS[PostStatus.DRAFT],
+                        PostStatus.PUBLISHED.value: STATUS_LABELS[PostStatus.PUBLISHED],
+                    },
+                    value=PostStatus.DRAFT.value,
+                )
+            with primitives.column(gap="xs"):
+                primitives.text("Source", tone="muted")
+                save_origin_toggle = primitives.toggle_group(
+                    {
+                        PostOrigin.AI_DRAFT.value: ORIGIN_LABELS[PostOrigin.AI_DRAFT],
+                        PostOrigin.AI_EDIT.value: ORIGIN_LABELS[PostOrigin.AI_EDIT],
+                        PostOrigin.HUMAN.value: ORIGIN_LABELS[PostOrigin.HUMAN],
+                    },
+                    value=PostOrigin.HUMAN.value,
+                )
+        with primitives.row(justify="end", gap="sm"):
+            cancel_save_btn = primitives.button(
+                "Cancel",
+                variant="flat",
+                on_click=save_dialog.close,
+            )
+            confirm_save_btn = primitives.button(
+                "Save Post",
+                icon="save",
+                variant="primary",
+            )
+
+    def sync_editor_actions() -> None:
+        has_text = bool((editor.value or "").strip())
+        save_btn.set_enabled(has_text)
+        use_idea_btn.set_enabled(has_text)
 
     def sync_status() -> None:
         status_lbl.set_text(hist_state.active_status_text(editor.value or ""))
@@ -204,6 +237,7 @@ def build_draft_tab(
                     ctx_dialog.refresh()
                     render_history()
                     sync_status()
+                    sync_editor_actions()
 
                 btn = primitives.button(
                     lbl,
@@ -282,8 +316,7 @@ def build_draft_tab(
                     return
                 hist_state.record_draft(draft, draft_ctx)
                 editor.set_value(draft.generated_content)
-                for btn in (save_draft_btn, save_pub_btn, use_idea_btn):
-                    btn.set_enabled(True)
+                sync_editor_actions()
                 render_history()
                 sync_status()
                 ui.notify("Draft generated.", type="positive")
@@ -315,16 +348,27 @@ def build_draft_tab(
         idea_area.set_value(txt)
         ui.notify("Copied draft to Idea.", type="info")
 
-    async def on_save(status: PostStatus) -> None:
+    def open_save_dialog() -> None:
+        if not (editor.value or "").strip():
+            ui.notify("Draft cannot be empty.", type="warning")
+            return
+        save_status_toggle.set_value(PostStatus.DRAFT.value)
+        save_origin_toggle.set_value(
+            hist_state.default_origin_for_text(editor.value or "").value
+        )
+        save_dialog.open()
+
+    async def on_confirm_save() -> None:
+        status = PostStatus(str(save_status_toggle.value or PostStatus.DRAFT.value))
+        origin = PostOrigin(str(save_origin_toggle.value or PostOrigin.HUMAN.value))
         try:
-            prepared = hist_state.prepare_post_for_save(editor.value or "", status)
+            post, saved_label = hist_state.prepare_post_for_save(
+                editor.value or "", status, origin=origin
+            )
         except ValueError as exc:
             ui.notify(str(exc), type="warning")
             return
         target_entry = hist_state.current()
-        if prepared is None or target_entry is None:
-            return
-        post, saved_label = prepared
 
         async def _save() -> None:
             try:
@@ -336,20 +380,17 @@ def build_draft_tab(
                     return
                 ui.notify(f"Failed to save post: {exc}", type="negative")
                 return
-            hist_state.mark_entry_saved(target_entry, saved_label)
+            if target_entry is not None:
+                hist_state.mark_entry_saved(target_entry, saved_label)
             ctx.notify_posts_changed()
             if editor.is_deleted:
                 return
+            ui.notify(f"Saved ({saved_label}).", type="positive")
+            save_dialog.close()
             render_history()
             sync_status()
-            ui.notify(f"Saved ({saved_label}).", type="positive")
 
-        buttons = (
-            [save_pub_btn, save_draft_btn]
-            if status == PostStatus.PUBLISHED
-            else [save_draft_btn, save_pub_btn]
-        )
-        await layout.run_with_disabled(buttons, _save)
+        await layout.run_with_disabled([confirm_save_btn, cancel_save_btn], _save)
 
     def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
         nonlocal active_db_path
@@ -373,17 +414,17 @@ def build_draft_tab(
     def _on_editor_change() -> None:
         draft_session.draft_text = editor.value or ""
         sync_status()
+        sync_editor_actions()
 
     build_btn.on_click(on_build)
     gen_btn.on_click(on_generate)
     use_idea_btn.on_click(on_use_idea)
-    save_draft_btn.on_click(lambda: on_save(PostStatus.DRAFT))
-    save_pub_btn.on_click(lambda: on_save(PostStatus.PUBLISHED))
+    save_btn.on_click(open_save_dialog)
+    confirm_save_btn.on_click(on_confirm_save)
     editor.on_value_change(lambda _: _on_editor_change())
 
     sync_chip()
+    sync_editor_actions()
     if hist_state.history:
-        for btn in (save_draft_btn, save_pub_btn, use_idea_btn):
-            btn.set_enabled(True)
         render_history()
         sync_status()

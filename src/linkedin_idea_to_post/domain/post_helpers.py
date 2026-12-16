@@ -172,6 +172,28 @@ def markdown_to_unicode(text: str) -> str:
     return result
 
 
+def create_post(
+    body: str,
+    *,
+    origin: PostOrigin = PostOrigin.HUMAN,
+    status: PostStatus = PostStatus.DRAFT,
+    timestamp_provider: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> Post:
+    """Construct a new Post entity from text with derived word count and hashtags."""
+    now = timestamp_provider().astimezone(UTC)
+    return Post(
+        id=uuid.uuid4(),
+        url=None,
+        body=body,
+        word_count=count_words(body),
+        hashtags=extract_hashtags(body),
+        origin=origin,
+        status=status,
+        created_at=now,
+        updated_at=now,
+    )
+
+
 def post_from_draft(
     draft: Draft,
     body_override: str | None = None,
@@ -181,17 +203,11 @@ def post_from_draft(
 ) -> Post:
     """Convert a Draft (optionally edited in the UI) into a new Post entity."""
     content = body_override if body_override is not None else draft.generated_content
-    now = timestamp_provider().astimezone(UTC)
-    return Post(
-        id=uuid.uuid4(),
-        url=None,
-        body=content,
-        word_count=count_words(content),
-        hashtags=extract_hashtags(content),
+    return create_post(
+        content,
         origin=origin,
         status=status,
-        created_at=now,
-        updated_at=now,
+        timestamp_provider=timestamp_provider,
     )
 
 

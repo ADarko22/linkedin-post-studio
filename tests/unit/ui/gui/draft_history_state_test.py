@@ -153,3 +153,48 @@ def test_draft_history_state_mark_entry_saved_targets_captured_entry_after_switc
 
     assert entry_a.saved == "AI_DRAFT · DRAFT"
     assert entry_b.saved is None
+
+
+def test_default_origin_for_text_tracks_history_and_edits() -> None:
+    state = DraftHistoryState()
+    assert state.default_origin_for_text("Hand-written post") == PostOrigin.HUMAN
+
+    state.record_draft(_make_draft("Generated draft"), DraftContext())
+    assert state.default_origin_for_text("  Generated draft  ") == PostOrigin.AI_DRAFT
+    assert state.default_origin_for_text("Edited draft") == PostOrigin.AI_EDIT
+
+
+def test_prepare_post_for_save_honors_explicit_origin_override() -> None:
+    state = DraftHistoryState()
+    state.record_draft(_make_draft("Generated draft"), DraftContext())
+
+    post, label = state.prepare_post_for_save(
+        "Heavily rewritten post #Career",
+        PostStatus.PUBLISHED,
+        origin=PostOrigin.HUMAN,
+    )
+
+    assert post.origin == PostOrigin.HUMAN
+    assert post.status == PostStatus.PUBLISHED
+    assert post.body == "Heavily rewritten post #Career"
+    assert post.hashtags == {"career"}
+    assert label == "HUMAN · PUBLISHED"
+
+
+def test_prepare_post_for_save_supports_manual_text_without_history() -> None:
+    state = DraftHistoryState()
+
+    post, label = state.prepare_post_for_save(
+        "Written directly in the editor #Python #AI",
+        PostStatus.PUBLISHED,
+    )
+
+    assert post.origin == PostOrigin.HUMAN
+    assert post.status == PostStatus.PUBLISHED
+    assert post.body == "Written directly in the editor #Python #AI"
+    assert post.word_count == 7
+    assert post.hashtags == {"python", "ai"}
+    assert label == "HUMAN · PUBLISHED"
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        state.prepare_post_for_save("   ", PostStatus.DRAFT)

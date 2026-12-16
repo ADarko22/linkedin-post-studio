@@ -110,10 +110,14 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   configured. Active draft text, idea, history, topics, freshness override, and trend briefs are held in a
   localhost-scoped `GuiDraftSession` so closing Context Studio, switching tabs, browser refresh, and Back/Forward
   preserve in-progress work cleanly.
-  Generate a draft, apply LinkedIn-native Unicode Bold/Italic formatting to selected text or copy to clipboard via the
-  draft toolbar, and navigate the last `N` drafts (restoring their saved Voice, Knowledge, and selected Trends context;
-  configured via `[drafting].draft_history_limit`, default `5`). Drafting limits, researcher/trends settings, and API
-  key status reactively update when settings are saved without clearing unsaved drafts.
+  Generate a draft (or write/paste text directly in the Draft editor), apply LinkedIn-native Unicode Bold/Italic
+  formatting to selected text or copy to clipboard via the draft toolbar, navigate the last `N` drafts (restoring their
+  saved Voice, Knowledge, and selected Trends context; configured via `[drafting].draft_history_limit`, default `5`),
+  and click **Save** to choose the post **Status** (`Draft` / `Published`) and **Source** (`AI Draft` / `AI Edit` /
+  `Human`, pre-selected automatically from the active draft state). Saving, editing, deleting, or importing posts
+  notifies subscribers so the **Posts** and **Insights** tabs refresh automatically. Drafting limits,
+  researcher/trends settings, and API key status reactively update when settings are saved without clearing unsaved
+  drafts.
 * **Posts**: Reactive search, right-aligned `HashtagDropdownFilter` (debounced prefix DB search, paginated loading,
   `OR`/`AND` match toggle, and in-menu deselect-all icon), toolbar **Import** button launching `ImportPostsModal`
   (with a direct link to LinkedIn's data export page for `Shares.csv`, two-step preview/selection, and automatic list
