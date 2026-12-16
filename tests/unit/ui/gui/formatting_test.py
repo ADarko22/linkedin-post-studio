@@ -19,6 +19,7 @@ from linkedin_idea_to_post.ui.gui.formatting import (
     format_post_badge,
     format_post_pill_label,
     format_short_date,
+    format_trend_date,
     format_word_count,
     post_short_preview,
     render_formatted_body_html,
@@ -66,6 +67,17 @@ def test_format_created_at_and_short_date_render_utc_timestamps() -> None:
     post = _make_post()
     assert format_created_at(post) == "2026-03-15 14:30 UTC"
     assert format_short_date(post) == "2026-03-15"
+
+
+def test_format_trend_date_normalizes_iso_timestamps_and_preserves_relative_labels() -> (
+    None
+):
+    assert format_trend_date("2026-12-01T10:12:09+00:00") == "2026-12-01"
+    assert format_trend_date("2026-12-09T15:38:12Z") == "2026-12-09"
+    assert format_trend_date("2026-12-14") == "2026-12-14"
+    assert format_trend_date("  5 days ago  ") == "5 days ago"
+    assert format_trend_date(None) == ""
+    assert format_trend_date("   ") == ""
 
 
 def test_status_badge_color_and_labels() -> None:

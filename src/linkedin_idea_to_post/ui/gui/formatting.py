@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import html
 from collections.abc import Mapping
-from datetime import UTC
+from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import Literal
 
@@ -49,6 +49,18 @@ def format_created_at(post: Post) -> str:
 def format_short_date(post: Post) -> str:
     """Format a post's creation date in compact YYYY-MM-DD UTC form."""
     return post.created_at.astimezone(UTC).strftime("%Y-%m-%d")
+
+
+def format_trend_date(raw: str | None) -> str:
+    """Normalize ISO timestamps to YYYY-MM-DD while keeping relative labels intact."""
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(cleaned)
+    except ValueError:
+        return cleaned
+    return parsed.date().isoformat()
 
 
 def status_badge_color(status: PostStatus) -> str:

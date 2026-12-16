@@ -50,9 +50,10 @@ modules so view and component modules avoid inline styling and stay unit-testabl
 * `theme.css` & `styles.py` — Standalone theme stylesheet (CSS variables for light/dark themes, pastel per-Area color
   tokens, and `.li2p-*` classes) loaded by `styles.py` alongside `ThemeColor`, `Props`, `LayoutClass`, and
   `area_color_class`. `styles.py` has zero `nicegui` imports.
-* `formatting.py` & `helpers.py` — Pure-Python formatting helpers (status/origin labels, dates, word counts, HTML
-  rendering) and UI logic helpers (`PageCursor`, `PostFilterValues`, `apply_unicode_style_to_selection`,
-  `find_textarea_js`, `utf16_offset`, `toggle_post_sort`, `run_blocking`, `TaskTracker`). Zero `nicegui` imports.
+* `formatting.py` & `helpers.py` — Pure-Python formatting helpers (status/origin labels, post and trend dates via
+  `format_trend_date`, word counts, HTML rendering) and UI logic helpers (`PageCursor`, `PostFilterValues`,
+  `apply_unicode_style_to_selection`, `find_textarea_js`, `utf16_offset`, `toggle_post_sort`, `run_blocking`,
+  `TaskTracker`). Zero `nicegui` imports.
 * `primitives.py` — Semantic styled NiceGUI widget factories (`row`, `column`, `scroll_box`, `heading`, `text`, `icon`,
   `separator`, `pill`, `formatted_text`, `button`, `icon_button`, `badge`, `text_input`, `date_input`, `textarea`,
   `select_input`, `number_input`, `csv_upload`, `checkbox`, `toggle_group`, `hashtag_scroll_column`, `expansion`,

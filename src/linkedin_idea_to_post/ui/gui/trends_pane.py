@@ -19,6 +19,7 @@ from linkedin_idea_to_post.ui.gui.draft_context_state import (
     TrendKeyword,
     trend_area_selector_options,
 )
+from linkedin_idea_to_post.ui.gui.formatting import format_trend_date
 from linkedin_idea_to_post.ui.gui.helpers import run_blocking
 from linkedin_idea_to_post.ui.gui.styles import (
     LayoutClass,
@@ -57,22 +58,27 @@ class TrendReaderModal:
             header = layout.modal_header("Trend Brief", on_close=dialog.close)
             self._title = header.title_label
             self._meta_row = primitives.row(gap="sm", shrink=True, wrap=True)
-            with primitives.scroll_box(height="md"):
+            with primitives.scroll_box(height="xl"):
                 self._body = primitives.column(gap="md")
             self._footer = primitives.row(justify="end", shrink=True)
 
     def open(self, item: TrendItem) -> None:
         self._title.set_text(item.title)
         self._meta_row.clear()
+        area = item.category.strip()
+        source = item.source_name.strip()
+        show_source = bool(source and source.casefold() != area.casefold())
+        date_str = format_trend_date(item.published_at)
+        self._meta_row.set_visibility(bool(area or show_source or date_str))
         with self._meta_row:
-            if area := item.category.strip():
+            if area:
                 ui.label(area).classes(
                     f"{LayoutClass.AREA_PILL} {area_color_class(area)}"
                 )
-            if item.source_name.strip():
-                primitives.pill(item.source_name.strip())
-            if item.published_at:
-                primitives.text(item.published_at, tone="muted", shrink=True)
+            if show_source:
+                primitives.pill(source)
+            if date_str:
+                primitives.text(date_str, tone="muted", shrink=True)
 
         self._body.clear()
         with self._body:
@@ -142,10 +148,8 @@ class TrendReaderModal:
                         ):
                             if ev.source_name.strip():
                                 primitives.pill(ev.source_name.strip())
-                            if ev.published_at:
-                                primitives.text(
-                                    ev.published_at, tone="muted", shrink=True
-                                )
+                            if ev_date := format_trend_date(ev.published_at):
+                                primitives.text(ev_date, tone="muted", shrink=True)
         elif primary_url:
             with primitives.column(gap="xs"):
                 ui.label("SOURCE").classes(LayoutClass.FILTER_SECTION_LABEL)
@@ -199,7 +203,7 @@ class TrendsPane:
                         trend_freshness_options(initial_days),
                         label="Freshness",
                         value=str(initial_days),
-                        width="sm",
+                        width="md",
                         tooltip="Time window for trend sources (Any time includes older coverage)",
                     )
                     self._freshness_select.on_value_change(self._on_freshness_changed)
@@ -243,7 +247,7 @@ class TrendsPane:
                     trend_area_selector_options(ctx.config.trends.sources),
                     label="Area",
                     value=AUTO_TREND_AREA,
-                    width="md",
+                    width="lg",
                     tooltip="Auto picks matching sources, or target one area for new topics",
                 )
                 self._add_keyword_btn = primitives.icon_button(
@@ -417,6 +421,12 @@ class TrendsPane:
         _set_trend_card_selected(card, entry.selected)
         url = _safe_http_url(item.url)
         evidence_count = len([ev for ev in item.evidence if _safe_http_url(ev.url)])
+        source_badge = (
+            f"{evidence_count} sources"
+            if evidence_count > 1
+            else item.source_name.strip()
+        )
+        date_str = format_trend_date(item.published_at)
 
         with card:
             with primitives.row(
@@ -436,19 +446,6 @@ class TrendsPane:
                 with primitives.row(
                     full_width=False, shrink=True, gap="xs", no_wrap=True
                 ):
-                    if area:
-                        ui.label(area).classes(
-                            f"{LayoutClass.AREA_PILL} {area_color_class(area)}"
-                        )
-                    source_badge = (
-                        f"{evidence_count} sources"
-                        if evidence_count > 1
-                        else item.source_name
-                    )
-                    if source_badge:
-                        primitives.pill(source_badge)
-                    if item.published_at:
-                        primitives.text(item.published_at, tone="muted", shrink=True)
                     if url:
                         with ui.link("", url, new_tab=True).classes(
                             "inline-flex items-center no-underline"
@@ -465,6 +462,23 @@ class TrendsPane:
                         shrink=True,
                         on_click=lambda _, t=entry: self._on_remove(t),
                     )
+
+            show_source = bool(
+                source_badge and source_badge.casefold() != area.casefold()
+            )
+            if area or show_source or date_str:
+                with (
+                    ui.element("div").classes(LayoutClass.CARD_FOOTER_INDENT),
+                    primitives.row(gap="xs", wrap=True, shrink=True),
+                ):
+                    if area:
+                        ui.label(area).classes(
+                            f"{LayoutClass.AREA_PILL} {area_color_class(area)}"
+                        )
+                    if show_source:
+                        primitives.pill(source_badge)
+                    if date_str:
+                        primitives.text(date_str, tone="muted", shrink=True)
 
             summary = item.summary.strip()
             has_depth = bool(

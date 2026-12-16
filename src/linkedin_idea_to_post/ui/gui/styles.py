@@ -152,6 +152,7 @@ class LayoutClass:
         "xs": "w-28 shrink-0",
         "sm": "w-32 shrink-0",
         "md": "w-40 shrink-0",
+        "lg": "w-52 shrink-0",
         "col": "min-w-36 col",
         "grow": "flex-1 min-w-0",
         "full": "w-full",
