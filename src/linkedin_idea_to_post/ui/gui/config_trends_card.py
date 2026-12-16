@@ -9,8 +9,10 @@ from typing import Any
 from nicegui import ui
 
 from linkedin_idea_to_post.app_context import AppContext
+from linkedin_idea_to_post.config import freshness_label
 from linkedin_idea_to_post.ui.gui import layout, primitives
 from linkedin_idea_to_post.ui.gui.config_fields import (
+    field_block,
     render_env_badge,
     render_number_field,
 )
@@ -18,13 +20,12 @@ from linkedin_idea_to_post.ui.gui.config_state import (
     ConfigState,
     group_trend_sources_by_category,
     trend_category_options,
+    trend_freshness_options,
 )
-from linkedin_idea_to_post.ui.gui.styles import LayoutClass, ThemeColor
-
-# Numeric field specs: (field_key, label, min, max, step); bounds mirror config.py.
-_TRENDS_NUM_FIELDS: tuple[tuple[str, str, int, int, int], ...] = (
-    ("trends.max_results", "Max Results", 1, 10, 1),
-    ("trends.recency_days", "Recency (days)", 1, 365, 1),
+from linkedin_idea_to_post.ui.gui.styles import (
+    LayoutClass,
+    ThemeColor,
+    area_color_class,
 )
 
 
@@ -32,14 +33,18 @@ def render_view_trends(ctx: AppContext, state: ConfigState) -> None:
     with layout.panel_card(size="md"):
         ui.label("Trends").classes(LayoutClass.KV_TITLE)
         for label, field_key, value in (
-            ("Max Results", "trends.max_results", ctx.config.trends.max_results),
-            ("Recency (days)", "trends.recency_days", ctx.config.trends.recency_days),
+            ("Max Results", "trends.max_results", str(ctx.config.trends.max_results)),
+            (
+                "Freshness",
+                "trends.recency_days",
+                freshness_label(ctx.config.trends.recency_days),
+            ),
         ):
             with ui.row().classes(LayoutClass.KV_ROW):
                 with primitives.row(full_width=False, gap="xs", wrap=True):
                     ui.label(label).classes(LayoutClass.KV_KEY)
                     render_env_badge(state, field_key)
-                ui.label(str(value)).classes(LayoutClass.KV_VAL)
+                ui.label(value).classes(LayoutClass.KV_VAL)
 
         with primitives.column(gap="sm"):
             with primitives.row(full_width=False, gap="xs", wrap=True):
@@ -53,7 +58,9 @@ def render_view_trends(ctx: AppContext, state: ConfigState) -> None:
 
             for category, group_sources in group_trend_sources_by_category(sources):
                 with primitives.column(gap="xs"):
-                    ui.label(category).classes(LayoutClass.FILTER_SECTION_LABEL)
+                    ui.label(category).classes(
+                        f"{LayoutClass.AREA_PILL} {area_color_class(category)}"
+                    )
                     for source in group_sources:
                         with ui.row().classes(LayoutClass.KV_ROW):
                             with primitives.row(full_width=False, gap="sm", wrap=True):
@@ -137,8 +144,23 @@ def render_edit_trends(state: ConfigState) -> None:
     with layout.panel_card(size="md"):
         ui.label("Trends").classes(LayoutClass.KV_TITLE)
         with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
-            for spec in _TRENDS_NUM_FIELDS:
-                render_number_field(state, *spec)
+            render_number_field(state, "trends.max_results", "Max Results", 1, 10, 1)
+            raw_days = state.form_values.get("trends.recency_days", 30)
+            current_days = int(raw_days) if isinstance(raw_days, (int, float)) else 30
+            with field_block(state, "trends.recency_days") as locked:
+                freshness_sel = primitives.select_input(
+                    trend_freshness_options(current_days),
+                    label="Freshness",
+                    value=str(current_days),
+                    width="full",
+                    disabled=locked,
+                )
+                freshness_sel.on_value_change(
+                    lambda e: state.set_field(
+                        "trends.recency_days",
+                        int(e.value) if e.value is not None else 0,
+                    )
+                )
 
         with primitives.row(justify="between", wrap=True):
             with primitives.row(full_width=False, gap="xs", wrap=True):

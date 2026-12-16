@@ -26,6 +26,7 @@ from linkedin_idea_to_post.ui.gui.config_state import (
     join_llm_model,
     llm_models_for_provider,
     split_llm_model,
+    trend_freshness_options,
 )
 
 
@@ -946,3 +947,13 @@ def test_trend_sources_validation_trimming_and_apply_config_save(
     assert saved_cfg["trends"]["sources"][-1]["target"] == "infoq.com"
     assert saved_cfg["trends"]["sources"][-1]["category"] == ""
     assert saved_cfg["trends"]["sources"][-1]["enabled"] is False
+
+
+def test_trend_freshness_options_includes_any_time_and_preserves_custom_days() -> None:
+    default_opts = trend_freshness_options(30)
+    assert default_opts["0"] == "Any time"
+    assert default_opts["30"] == "Past month"
+
+    custom_opts = trend_freshness_options(14)
+    assert custom_opts["14"] == "Last 14d"
+    assert custom_opts["0"] == "Any time"

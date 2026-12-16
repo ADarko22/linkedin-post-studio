@@ -4,7 +4,12 @@ import ast
 import re
 from pathlib import Path
 
-from linkedin_idea_to_post.ui.gui.styles import GLOBAL_CSS, LayoutClass
+from linkedin_idea_to_post.config import TREND_SOURCE_CATEGORIES
+from linkedin_idea_to_post.ui.gui.styles import (
+    GLOBAL_CSS,
+    LayoutClass,
+    area_color_class,
+)
 
 
 def _extract_css_block_vars(css: str, selector: str) -> set[str]:
@@ -73,3 +78,21 @@ def test_layout_class_tokens_reference_defined_css_classes() -> None:
         referenced = re.findall(r"\bli2p-[a-z0-9-]+\b", token)
         missing = [cls for cls in referenced if cls not in defined_classes]
         assert not missing, f"{attr_name} references undefined CSS classes: {missing}"
+
+
+def test_area_color_class_maps_all_curated_areas_auto_and_custom_to_defined_css() -> (
+    None
+):
+    defined_classes = set(re.findall(r"\.(li2p-[a-z0-9-]+)", GLOBAL_CSS))
+    seen_curated: set[str] = set()
+    for category in TREND_SOURCE_CATEGORIES:
+        cls = area_color_class(category)
+        assert cls in defined_classes
+        assert area_color_class(category.lower()) == cls
+        seen_curated.add(cls)
+
+    assert len(seen_curated) == len(TREND_SOURCE_CATEGORIES)
+    assert area_color_class("") == area_color_class("Auto")
+    assert area_color_class("Other") == area_color_class("Auto")
+    assert area_color_class("Auto") in defined_classes
+    assert area_color_class("Custom Niche") in defined_classes

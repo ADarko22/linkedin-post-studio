@@ -241,3 +241,40 @@ class LayoutClass:
     MODE_INLINE_DESC = "li2p-text-muted leading-snug flex-1 basis-44 min-w-0"
     CARD_UNCHECKED = "li2p-card-unchecked"
     CARD_FOOTER_INDENT = "w-full pl-[26px]"
+    AREA_PILL = "li2p-area-pill shrink-0"
+    TOPIC_PILL = "li2p-topic-pill shrink-0"
+    TOPIC_AREA_BTN = "li2p-topic-area-btn shrink-0"
+    TREND_CARD_SELECTED = "li2p-trend-card-selected"
+    ANGLE_BOX = "li2p-angle-box w-full flex flex-col gap-1"
+    CTX_TRIGGER = "li2p-ctx-trigger shrink-0"
+    CTX_TRIGGER_ACTIVE = "li2p-ctx-trigger-active"
+
+
+_AREA_COLOR_MAP: dict[str, str] = {
+    "": "li2p-area-auto",
+    "auto": "li2p-area-auto",
+    "other": "li2p-area-auto",
+    "business & finance": "li2p-area-business",
+    "technology": "li2p-area-tech",
+    "politics": "li2p-area-politics",
+    "science": "li2p-area-science",
+    "sports": "li2p-area-sports",
+    "culture & lifestyle": "li2p-area-culture",
+}
+_CUSTOM_AREA_PALETTE: tuple[str, ...] = (
+    "li2p-area-tech",
+    "li2p-area-business",
+    "li2p-area-science",
+    "li2p-area-culture",
+    "li2p-area-politics",
+    "li2p-area-sports",
+)
+
+
+def area_color_class(category: str) -> str:
+    """Return the CSS area-color modifier class for a curated, Auto, or custom area."""
+    key = category.strip().casefold()
+    if key in _AREA_COLOR_MAP:
+        return _AREA_COLOR_MAP[key]
+    idx = sum(ord(ch) for ch in key) % len(_CUSTOM_AREA_PALETTE)
+    return _CUSTOM_AREA_PALETTE[idx]

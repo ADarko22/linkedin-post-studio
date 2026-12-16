@@ -22,11 +22,13 @@ from linkedin_idea_to_post.app_context import AppContext, ContextBusyError
 from linkedin_idea_to_post.config import (
     EMBEDDING_MODEL_PRESETS,
     LLM_PROVIDER_SPECS,
+    TREND_FRESHNESS_OPTIONS,
     TREND_SOURCE_CATEGORIES,
     AppConfig,
     LlmSettings,
     detect_env_overrides,
     ensure_app_dirs,
+    freshness_label,
     resolve_llm_provider,
     resolve_secrets_path,
 )
@@ -165,6 +167,15 @@ def trend_category_options(current: str) -> list[str]:
     cleaned = current.strip()
     if cleaned and cleaned not in options:
         options.append(cleaned)
+    return options
+
+
+def trend_freshness_options(current_days: int) -> dict[str, str]:
+    """Return freshness select options keyed by stringified days, preserving custom values."""
+    options = {str(days): label for days, label in TREND_FRESHNESS_OPTIONS}
+    key = str(current_days)
+    if key not in options:
+        options[key] = freshness_label(current_days)
     return options
 
 

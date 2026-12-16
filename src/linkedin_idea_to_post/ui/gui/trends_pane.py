@@ -8,7 +8,7 @@ from nicegui import ui
 from nicegui.events import ValueChangeEventArguments
 
 from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.config import ConfigurationError
+from linkedin_idea_to_post.config import ConfigurationError, freshness_label
 from linkedin_idea_to_post.domain.trends import TrendItem, TrendResearchError
 from linkedin_idea_to_post.ui.gui import layout, post_cards, primitives
 from linkedin_idea_to_post.ui.gui.draft_context_state import (
@@ -207,7 +207,7 @@ class TrendsPane:
         enabled = [s.name for s in self._ctx.config.trends.sources if s.enabled]
         if enabled:
             days = self._ctx.config.trends.recency_days
-            summary = f"Sources: {', '.join(enabled)} · Last {days}d"
+            summary = f"Sources: {', '.join(enabled)} · {freshness_label(days)}"
         else:
             summary = "No trend sources enabled in Configuration."
         self._sources_lbl.set_text(summary)

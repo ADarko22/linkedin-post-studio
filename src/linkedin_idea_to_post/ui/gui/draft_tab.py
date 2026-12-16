@@ -44,13 +44,16 @@ def build_draft_tab(
     active_db_path = ctx.config.storage.db_path
 
     def sync_chip() -> None:
+        has_sel = ctx_state.has_any_selection()
         ctx_chip.set_text(ctx_state.chip_summary())
         primitives.set_badge_color(
             ctx_chip,
-            ThemeColor.PRIMARY
-            if ctx_state.has_any_selection()
-            else ThemeColor.NEUTRAL_BADGE,
+            ThemeColor.PRIMARY if has_sel else ThemeColor.NEUTRAL_BADGE,
         )
+        if has_sel:
+            ctx_btn.classes(add=LayoutClass.CTX_TRIGGER_ACTIVE)
+        else:
+            ctx_btn.classes(remove=LayoutClass.CTX_TRIGGER_ACTIVE)
 
     with layout.page_container():
         api_key_banner, _ = layout.warning_banner(
@@ -71,14 +74,23 @@ def build_draft_tab(
             with layout.panel_card(size="fill"):
                 with primitives.row(justify="between", shrink=True):
                     primitives.heading("Idea", level=1)
-                    with primitives.row(full_width=False, gap="xs", shrink=True):
+                    ctx_btn = (
+                        ui.element("button")
+                        .props("type=button")
+                        .classes(LayoutClass.CTX_TRIGGER)
+                    )
+                    ctx_btn.tooltip(
+                        "Open Draft Context Studio (Voice, Knowledge & Trends)"
+                    )
+                    with ctx_btn:
+                        primitives.icon("tune", size="16px", color=ThemeColor.PRIMARY)
+                        ui.label("Draft Context").classes(
+                            "font-medium whitespace-nowrap"
+                        )
                         ctx_chip = primitives.badge(
                             ctx_state.chip_summary(),
                             color=ThemeColor.NEUTRAL_BADGE,
-                            clickable=True,
-                        )
-                        tune_btn = primitives.icon_button(
-                            "tune", color=ThemeColor.PRIMARY, tooltip="Tune Context"
+                            shrink=True,
                         )
 
                 idea_area = primitives.textarea(
@@ -97,8 +109,7 @@ def build_draft_tab(
                     on_change=sync_chip,
                     on_open_settings=on_open_settings,
                 )
-                ctx_chip.on("click", ctx_dialog.open)
-                tune_btn.on_click(ctx_dialog.open)
+                ctx_btn.on("click", ctx_dialog.open)
 
                 with primitives.row(justify="between", wrap=True, shrink=True):
                     words_input = primitives.number_input(
