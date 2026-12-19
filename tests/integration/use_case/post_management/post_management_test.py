@@ -1,6 +1,6 @@
 import pytest
 
-from linkedin_idea_to_post.use_case.post_management.post_post_management_service import (
+from linkedin_post_studio.use_case.post_management.post_post_management_service import (
     PostStoreManagementService,
 )
 

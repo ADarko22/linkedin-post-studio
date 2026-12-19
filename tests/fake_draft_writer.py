@@ -1,4 +1,4 @@
-from linkedin_idea_to_post.domain.drafting import Draft, DraftRequest, DraftWriter
+from linkedin_post_studio.domain.drafting import Draft, DraftRequest, DraftWriter
 
 
 class FakeDraftWriter(DraftWriter):

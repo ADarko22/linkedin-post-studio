@@ -33,7 +33,7 @@ jobs:
         run: uv run --no-build --locked mypy src
 
       - name: Run tests with coverage
-        run: uv run --no-build --locked pytest --cov=linkedin_idea_to_post --cov-report=xml:coverage.xml
+        run: uv run --no-build --locked pytest --cov=linkedin_post_studio --cov-report=xml:coverage.xml
 
       - name: Cache SonarQube packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -49,7 +49,7 @@ jobs:
         with:
           args: >
             -Dsonar.organization=adarko22-dev
-            -Dsonar.projectKey=ADarko22_linkedin-idea-to-post
+            -Dsonar.projectKey=ADarko22_linkedin-post-studio
             -Dsonar.sources=src
             -Dsonar.tests=tests
             -Dsonar.python.version=3.12
@@ -78,5 +78,5 @@ jobs:
           python -m venv /tmp/pip-smoke-venv
           /tmp/pip-smoke-venv/bin/pip install --upgrade pip
           /tmp/pip-smoke-venv/bin/pip install dist/*.whl
-          /tmp/pip-smoke-venv/bin/python -c "import linkedin_idea_to_post.ui.cli.app; print('cli import ok')"
-          /tmp/pip-smoke-venv/bin/python -c "import linkedin_idea_to_post.ui.gui.app; print('gui import ok')"
+          /tmp/pip-smoke-venv/bin/python -c "import linkedin_post_studio.ui.cli.app; print('cli import ok')"
+          /tmp/pip-smoke-venv/bin/python -c "import linkedin_post_studio.ui.gui.app; print('gui import ok')"

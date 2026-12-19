@@ -3,9 +3,9 @@ from uuid import UUID
 
 import pytest
 
-from linkedin_idea_to_post.domain.drafting import Draft
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus, count_words
-from linkedin_idea_to_post.domain.post_helpers import (
+from linkedin_post_studio.domain.drafting import Draft
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus, count_words
+from linkedin_post_studio.domain.post_helpers import (
     apply_post_body_edit,
     extract_hashtags,
     markdown_to_unicode,

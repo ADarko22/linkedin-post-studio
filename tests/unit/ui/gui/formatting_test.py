@@ -7,8 +7,8 @@ from uuid import UUID
 
 import pytest
 
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.ui.gui.formatting import (
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
+from linkedin_post_studio.ui.gui.formatting import (
     ORIGIN_LABELS,
     ORIGIN_SHORT_LABELS,
     STATUS_LABELS,
@@ -50,7 +50,7 @@ def test_formatting_module_does_not_import_nicegui() -> None:
     formatting_path = (
         Path(__file__).resolve().parents[4]
         / "src"
-        / "linkedin_idea_to_post"
+        / "linkedin_post_studio"
         / "ui"
         / "gui"
         / "formatting.py"
@@ -134,7 +134,7 @@ def test_render_formatted_body_html_escapes_html_and_links_urls() -> None:
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered
     assert (
         '<a href="https://example.com/a?x=1&amp;y=2" target="_blank" '
-        'rel="noopener noreferrer" class="li2p-link">'
+        'rel="noopener noreferrer" class="lips-link">'
         "https://example.com/a?x=1&amp;y=2</a>."
     ) in rendered
 

@@ -1,9 +1,9 @@
-from linkedin_idea_to_post.domain.insights import (
+from linkedin_post_studio.domain.insights import (
     ClusterMode,
     ClusterQuery,
     TopicCluster,
 )
-from linkedin_idea_to_post.domain.query import (
+from linkedin_post_studio.domain.query import (
     ClusterSortField,
     MatchMode,
     MultiValueFilter,
@@ -12,7 +12,7 @@ from linkedin_idea_to_post.domain.query import (
     normalize_hashtag,
     normalize_hashtags,
 )
-from linkedin_idea_to_post.domain.storage import PostGetQuery
+from linkedin_post_studio.domain.storage import PostGetQuery
 
 
 def test_normalize_hashtags_strips_hash_lowercases_and_deduplicates() -> None:

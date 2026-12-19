@@ -6,13 +6,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 from uuid import UUID
 
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.ui.gui import import_state
-from linkedin_idea_to_post.ui.gui.import_state import (
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
+from linkedin_post_studio.ui.gui import import_state
+from linkedin_post_studio.ui.gui.import_state import (
     LINKEDIN_DATA_EXPORT_URL,
     ImportState,
 )
-from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
+from linkedin_post_studio.use_case.linkedin_ingestion.model import (
     CsvImporterPrepareResult,
 )
 

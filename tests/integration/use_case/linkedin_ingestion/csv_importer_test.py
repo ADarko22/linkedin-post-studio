@@ -1,6 +1,6 @@
-from linkedin_idea_to_post.domain.storage import PostGetQuery
-from linkedin_idea_to_post.use_case.linkedin_ingestion.csv_importer import CsvImporter
-from linkedin_idea_to_post.use_case.linkedin_ingestion.csv_parser import CsvParser
+from linkedin_post_studio.domain.storage import PostGetQuery
+from linkedin_post_studio.use_case.linkedin_ingestion.csv_importer import CsvImporter
+from linkedin_post_studio.use_case.linkedin_ingestion.csv_parser import CsvParser
 
 
 def test_prepare_and_commit_persists_valid_posts(

@@ -7,19 +7,19 @@ from uuid import UUID
 
 import pytest
 
-from linkedin_idea_to_post.domain.embedding import TextEmbedding
-from linkedin_idea_to_post.domain.post import (
+from linkedin_post_studio.domain.embedding import TextEmbedding
+from linkedin_post_studio.domain.post import (
     Post,
     PostEmbedding,
     PostOrigin,
     PostStatus,
     ScoredPost,
 )
-from linkedin_idea_to_post.domain.retrieval import (
+from linkedin_post_studio.domain.retrieval import (
     FullTextPostSearchQuery,
     VectorPostSearchQuery,
 )
-from linkedin_idea_to_post.use_case.drafting.draft_context_service import (
+from linkedin_post_studio.use_case.drafting.draft_context_service import (
     DraftContextService,
 )
 

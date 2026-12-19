@@ -5,10 +5,10 @@ from typing import Any
 
 import pytest
 
-from linkedin_idea_to_post.adapters.web_research.ddg_search_tool import (
+from linkedin_post_studio.adapters.web_research.ddg_search_tool import (
     DuckDuckGoSearchTool,
 )
-from linkedin_idea_to_post.domain.trends import (
+from linkedin_post_studio.domain.trends import (
     TrendItem,
     TrendResearchRequest,
     TrendSource,

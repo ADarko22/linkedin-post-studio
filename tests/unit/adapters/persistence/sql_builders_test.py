@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from linkedin_idea_to_post.adapters.persistence.sql_builders import (
+from linkedin_post_studio.adapters.persistence.sql_builders import (
     build_embedding_search_sql,
     build_full_text_search_sql,
     build_get_all_posts_sql,
@@ -10,10 +10,10 @@ from linkedin_idea_to_post.adapters.persistence.sql_builders import (
     build_hashtags_sql,
     prepare_fts_expression,
 )
-from linkedin_idea_to_post.domain.embedding import TextEmbedding
-from linkedin_idea_to_post.domain.insights import ClusterMode, ClusterQuery
-from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
-from linkedin_idea_to_post.domain.query import (
+from linkedin_post_studio.domain.embedding import TextEmbedding
+from linkedin_post_studio.domain.insights import ClusterMode, ClusterQuery
+from linkedin_post_studio.domain.post import PostOrigin, PostStatus
+from linkedin_post_studio.domain.query import (
     ClusterSortField,
     HashtagQuery,
     MatchMode,
@@ -21,11 +21,11 @@ from linkedin_idea_to_post.domain.query import (
     PostSortField,
     SortDirection,
 )
-from linkedin_idea_to_post.domain.retrieval import (
+from linkedin_post_studio.domain.retrieval import (
     FullTextPostSearchQuery,
     VectorPostSearchQuery,
 )
-from linkedin_idea_to_post.domain.storage import PostGetQuery
+from linkedin_post_studio.domain.storage import PostGetQuery
 
 
 @pytest.mark.parametrize(

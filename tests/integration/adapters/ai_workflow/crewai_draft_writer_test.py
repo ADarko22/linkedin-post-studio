@@ -2,11 +2,11 @@ import re
 
 import pytest
 
-from linkedin_idea_to_post.adapters.ai_workflow.crewai_draft_writer import (
+from linkedin_post_studio.adapters.ai_workflow.crewai_draft_writer import (
     CrewaiDraftWriter,
 )
-from linkedin_idea_to_post.adapters.ai_workflow.llm_factory import PromptEchoLLM
-from linkedin_idea_to_post.domain.trends import TrendItem
+from linkedin_post_studio.adapters.ai_workflow.llm_factory import PromptEchoLLM
+from linkedin_post_studio.domain.trends import TrendItem
 
 
 def _extract_tag(text: str, tag: str) -> str:

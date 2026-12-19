@@ -4,17 +4,17 @@ from collections.abc import Sequence
 
 import pytest
 
-from linkedin_idea_to_post.config import TrendsSettings
-from linkedin_idea_to_post.domain.embedding import TextEmbedding
-from linkedin_idea_to_post.domain.post import Post, PostEmbedding
-from linkedin_idea_to_post.domain.trends import (
+from linkedin_post_studio.config import TrendsSettings
+from linkedin_post_studio.domain.embedding import TextEmbedding
+from linkedin_post_studio.domain.post import Post, PostEmbedding
+from linkedin_post_studio.domain.trends import (
     TrendItem,
     TrendResearchError,
     TrendResearchRequest,
     TrendResearchResult,
     TrendSource,
 )
-from linkedin_idea_to_post.use_case.trends.trend_research_service import (
+from linkedin_post_studio.use_case.trends.trend_research_service import (
     TrendResearchService,
 )
 

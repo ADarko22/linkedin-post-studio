@@ -4,7 +4,7 @@ from uuid import UUID
 import pydantic
 import pytest
 
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
 
 
 def test_post_survives_a_json_round_trip(sample_post: Post) -> None:

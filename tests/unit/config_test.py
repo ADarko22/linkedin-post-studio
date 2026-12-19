@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from linkedin_idea_to_post import config
-from linkedin_idea_to_post.config import (
+from linkedin_post_studio import config
+from linkedin_post_studio.config import (
     APP_DIR,
     AppConfig,
     EmbeddingSettings,
@@ -39,7 +39,7 @@ _CONFIG_ENV_VARS = frozenset(
         "EMBEDDING__MODEL_NAME",
         "EMBEDDING__LOCAL_MODEL_PATH",
         "EMBEDDING__DEVICE",
-        "LI2P_CONFIG",
+        "LIPS_CONFIG",
     }
 )
 
@@ -66,8 +66,8 @@ def test_resolve_config_path_priority(
     cwd_file.write_text("", encoding="utf-8")
     assert resolve_config_path() == cwd_file.resolve()
 
-    # LI2P_CONFIG takes priority over CWD and expands ~
-    monkeypatch.setenv("LI2P_CONFIG", "~/custom-env.toml")
+    # LIPS_CONFIG takes priority over CWD and expands ~
+    monkeypatch.setenv("LIPS_CONFIG", "~/custom-env.toml")
     assert resolve_config_path() == Path("~/custom-env.toml").expanduser()
 
     # Explicit path takes highest priority
@@ -144,7 +144,7 @@ def test_env_precedence_deep_merge_and_derived_embedding_path(
     )
     env_file = tmp_path / "env.toml"
     env_file.write_text("[drafting]\nvoice_examples_count = 99\n", encoding="utf-8")
-    monkeypatch.setenv("LI2P_CONFIG", str(env_file))
+    monkeypatch.setenv("LIPS_CONFIG", str(env_file))
 
     toml_text = (
         "[storage]\npost_get_all_page_size = 12\n\n"
@@ -189,8 +189,8 @@ def test_blank_env_vars_fall_back_with_parity_across_config_resolve_and_detect(
     )
     assert AppConfig().has_api_key is False
 
-    # Blank LI2P_CONFIG is ignored by both resolve_config_path and detect_env_overrides
-    monkeypatch.setenv("LI2P_CONFIG", "   ")
+    # Blank LIPS_CONFIG is ignored by both resolve_config_path and detect_env_overrides
+    monkeypatch.setenv("LIPS_CONFIG", "   ")
     assert config.detect_env_overrides() == {}
     assert resolve_config_path() == APP_DIR / "config.toml"
 
@@ -225,7 +225,7 @@ def test_detect_env_overrides_case_insensitivity_and_noise_filtering() -> None:
             "writer_llm__api_key": "sk-lower",
             "RESEARCHER_LLM__API_KEY": "sk-researcher",
             "TRENDS__MAX_RESULTS": "8",
-            "LI2P_CONFIG": "/tmp/custom.toml",
+            "LIPS_CONFIG": "/tmp/custom.toml",
             "UNRELATED_ENV": "ignored",
             "STORAGE__NON_EXISTENT_FIELD": "ignored",
             "DRAFTING__DRAFT_HISTORY_LIMIT": "   ",
@@ -239,7 +239,7 @@ def test_detect_env_overrides_case_insensitivity_and_noise_filtering() -> None:
         "writer_llm.api_key": "writer_llm__api_key",
         "researcher_llm.api_key": "RESEARCHER_LLM__API_KEY",
         "trends.max_results": "TRENDS__MAX_RESULTS",
-        "config_path": "LI2P_CONFIG",
+        "config_path": "LIPS_CONFIG",
     }
 
 
@@ -296,7 +296,7 @@ def test_repo_config_toml_matches_defaults() -> None:
 
 
 def test_resolve_llm_provider_handles_aliases_bare_prefixes_and_custom() -> None:
-    from linkedin_idea_to_post.config import resolve_llm_provider
+    from linkedin_post_studio.config import resolve_llm_provider
 
     assert (spec := resolve_llm_provider("google/gemini-4-neon")) is not None
     assert spec.id == "gemini"

@@ -5,8 +5,8 @@ from uuid import UUID
 
 import pytest
 
-from linkedin_idea_to_post.config import AppConfig, DraftingSettings
-from linkedin_idea_to_post.domain.drafting import (
+from linkedin_post_studio.config import AppConfig, DraftingSettings
+from linkedin_post_studio.domain.drafting import (
     Draft,
     DraftContext,
     KnowledgeSelection,
@@ -14,8 +14,8 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceSelection,
     VoiceTuning,
 )
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.ui.gui.draft_history_state import (
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
+from linkedin_post_studio.ui.gui.draft_history_state import (
     DEFAULT_MAX_HISTORY,
     DraftHistoryState,
 )

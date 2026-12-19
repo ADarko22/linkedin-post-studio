@@ -1,5 +1,5 @@
 [project]
-name = "linkedin-idea-to-post"
+name = "linkedin-post-studio"
 version = "0.1.0"
 description = "A multi-agent workflow that takes a raw user idea and transforms it into a high-impact LinkedIn post."
 readme = "README.md"
@@ -23,12 +23,12 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/ADarko22/linkedin-idea-to-post"
-Issues = "https://github.com/ADarko22/linkedin-idea-to-post/issues"
+Repository = "https://github.com/ADarko22/linkedin-post-studio"
+Issues = "https://github.com/ADarko22/linkedin-post-studio/issues"
 
 [project.scripts]
-li2p = "linkedin_idea_to_post.ui.cli.app:cli"
-li2p-gui = "linkedin_idea_to_post.ui.gui.app:main"
+lips = "linkedin_post_studio.ui.cli.app:cli"
+lips-gui = "linkedin_post_studio.ui.gui.app:main"
 
 
 [build-system]

@@ -10,8 +10,8 @@ import pytest
 from click.testing import CliRunner
 from pydantic import SecretStr
 
-from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.config import (
+from linkedin_post_studio.app_context import AppContext
+from linkedin_post_studio.config import (
     AppConfig,
     ConfigurationError,
     EmbeddingSettings,
@@ -19,21 +19,21 @@ from linkedin_idea_to_post.config import (
     ResearcherLlmSettings,
     TrendsSettings,
 )
-from linkedin_idea_to_post.domain.drafting import (
+from linkedin_post_studio.domain.drafting import (
     Draft,
     DraftContext,
     DraftGenerationError,
 )
-from linkedin_idea_to_post.domain.embedding import TextEmbedding
-from linkedin_idea_to_post.domain.insights import TopicCluster
-from linkedin_idea_to_post.domain.query import ClusterSortField, SortDirection
-from linkedin_idea_to_post.domain.trends import (
+from linkedin_post_studio.domain.embedding import TextEmbedding
+from linkedin_post_studio.domain.insights import TopicCluster
+from linkedin_post_studio.domain.query import ClusterSortField, SortDirection
+from linkedin_post_studio.domain.trends import (
     TrendItem,
     TrendResearchError,
     TrendResearchResult,
     TrendSource,
 )
-from linkedin_idea_to_post.ui.cli import app as cli_app
+from linkedin_post_studio.ui.cli import app as cli_app
 
 
 def test_cli_insights_passes_filters_sort_and_pagination(monkeypatch) -> None:

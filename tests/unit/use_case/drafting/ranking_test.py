@@ -2,7 +2,7 @@ from uuid import UUID
 
 import pytest
 
-from linkedin_idea_to_post.use_case.drafting.ranking import (
+from linkedin_post_studio.use_case.drafting.ranking import (
     reciprocal_rank_fusion,
     rerank_by_word_count_proximity,
 )

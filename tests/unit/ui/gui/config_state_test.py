@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.config import (
+from linkedin_post_studio.app_context import AppContext
+from linkedin_post_studio.config import (
     AppConfig,
     DraftingSettings,
     EmbeddingSettings,
@@ -16,8 +16,8 @@ from linkedin_idea_to_post.config import (
     ResearcherLlmSettings,
     default_local_model_path,
 )
-from linkedin_idea_to_post.ui.gui import config_state as config_state_mod
-from linkedin_idea_to_post.ui.gui.config_state import (
+from linkedin_post_studio.ui.gui import config_state as config_state_mod
+from linkedin_post_studio.ui.gui.config_state import (
     LLM_MODELS_BY_PROVIDER,
     ConfigState,
     apply_config_save,

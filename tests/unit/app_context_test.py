@@ -8,19 +8,19 @@ from uuid import uuid4
 
 import pytest
 
-from linkedin_idea_to_post.adapters.embedding.embedding_generator import (
+from linkedin_post_studio.adapters.embedding.embedding_generator import (
     is_embedding_model_cached,
 )
-from linkedin_idea_to_post.adapters.persistence.database import close_sqlite_connection
-from linkedin_idea_to_post.app_context import AppContext, ContextBusyError
-from linkedin_idea_to_post.config import (
+from linkedin_post_studio.adapters.persistence.database import close_sqlite_connection
+from linkedin_post_studio.app_context import AppContext, ContextBusyError
+from linkedin_post_studio.config import (
     AppConfig,
     DraftingSettings,
     EmbeddingSettings,
     LlmSettings,
     PersistenceSettings,
 )
-from linkedin_idea_to_post.domain.post import Post
+from linkedin_post_studio.domain.post import Post
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +29,7 @@ def _forbid_real_sentence_transformer(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("SentenceTransformer must not be loaded unexpectedly")
 
     monkeypatch.setattr(
-        "linkedin_idea_to_post.adapters.embedding.embedding_generator.SentenceTransformer",
+        "linkedin_post_studio.adapters.embedding.embedding_generator.SentenceTransformer",
         _fail,
     )
 
@@ -391,7 +391,7 @@ def test_embedding_model_is_cached_reflects_disk_memory_and_reload(
                 return [0.1, 0.2]
 
         monkeypatch.setattr(
-            "linkedin_idea_to_post.adapters.embedding.embedding_generator.SentenceTransformer",
+            "linkedin_post_studio.adapters.embedding.embedding_generator.SentenceTransformer",
             _InMemoryTransformer,
         )
         ctx.embedding_generator.embed_text("hello")
@@ -431,7 +431,7 @@ def test_csv_preview_and_delete_post_do_not_load_sentence_transformer(
             return [0.1, 0.2]
 
     monkeypatch.setattr(
-        "linkedin_idea_to_post.adapters.embedding.embedding_generator.SentenceTransformer",
+        "linkedin_post_studio.adapters.embedding.embedding_generator.SentenceTransformer",
         _FakeSentenceTransformer,
     )
 

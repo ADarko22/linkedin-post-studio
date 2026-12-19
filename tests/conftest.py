@@ -9,41 +9,41 @@ from uuid import UUID
 
 import pytest
 
-from linkedin_idea_to_post.adapters.embedding.embedding_generator import (
+from linkedin_post_studio.adapters.embedding.embedding_generator import (
     PyTorchEmbeddingGenerator,
 )
-from linkedin_idea_to_post.adapters.persistence.database import create_sqlite_connection
-from linkedin_idea_to_post.adapters.persistence.sqlite_post_embedding_storage import (
+from linkedin_post_studio.adapters.persistence.database import create_sqlite_connection
+from linkedin_post_studio.adapters.persistence.sqlite_post_embedding_storage import (
     SQLitePostEmbeddingStorage,
 )
-from linkedin_idea_to_post.adapters.persistence.sqlite_post_retrieval import (
+from linkedin_post_studio.adapters.persistence.sqlite_post_retrieval import (
     SqlitePostRetriever,
 )
-from linkedin_idea_to_post.adapters.persistence.sqlite_post_storage import (
+from linkedin_post_studio.adapters.persistence.sqlite_post_storage import (
     SqlitePostStorage,
 )
-from linkedin_idea_to_post.adapters.persistence.sqllite_unit_of_work import (
+from linkedin_post_studio.adapters.persistence.sqllite_unit_of_work import (
     SqliteUnitOfWork,
 )
-from linkedin_idea_to_post.config import EmbeddingSettings, PersistenceSettings
-from linkedin_idea_to_post.domain.drafting import (
+from linkedin_post_studio.config import EmbeddingSettings, PersistenceSettings
+from linkedin_post_studio.domain.drafting import (
     DraftContext,
     DraftRequest,
     KnowledgeSelection,
     VoiceSelection,
 )
-from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator, TextEmbedding
-from linkedin_idea_to_post.domain.post import (
+from linkedin_post_studio.domain.embedding import EmbeddingGenerator, TextEmbedding
+from linkedin_post_studio.domain.post import (
     Post,
     PostEmbedding,
     PostOrigin,
     PostStatus,
     count_words,
 )
-from linkedin_idea_to_post.domain.retrieval import PostRetriever
-from linkedin_idea_to_post.domain.storage import PostEmbeddingStorage, PostStorage
-from linkedin_idea_to_post.use_case.linkedin_ingestion.model import RawPost
-from linkedin_idea_to_post.use_case.post_management.post_post_management_service import (
+from linkedin_post_studio.domain.retrieval import PostRetriever
+from linkedin_post_studio.domain.storage import PostEmbeddingStorage, PostStorage
+from linkedin_post_studio.use_case.linkedin_ingestion.model import RawPost
+from linkedin_post_studio.use_case.post_management.post_post_management_service import (
     PostStoreManagementService,
     UnitOfWork,
 )

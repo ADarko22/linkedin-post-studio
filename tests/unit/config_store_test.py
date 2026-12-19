@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from linkedin_idea_to_post import config
-from linkedin_idea_to_post.config import (
+from linkedin_post_studio import config
+from linkedin_post_studio.config import (
     AppConfig,
     DraftingSettings,
     EmbeddingSettings,
@@ -18,7 +18,7 @@ from linkedin_idea_to_post.config import (
     ResearcherLlmSettings,
     resolve_secrets_path,
 )
-from linkedin_idea_to_post.config_store import save_config
+from linkedin_post_studio.config_store import save_config
 
 _CONFIG_ENV_VARS = frozenset(
     {
@@ -41,7 +41,7 @@ _CONFIG_ENV_VARS = frozenset(
         "EMBEDDING__MODEL_NAME",
         "EMBEDDING__LOCAL_MODEL_PATH",
         "EMBEDDING__DEVICE",
-        "LI2P_CONFIG",
+        "LIPS_CONFIG",
     }
 )
 
@@ -199,7 +199,7 @@ def test_app_config_merges_config_and_secrets_with_env_override(
     )
 
     monkeypatch.setattr(config, "APP_DIR", tmp_path)
-    monkeypatch.setenv("LI2P_CONFIG", str(config_path))
+    monkeypatch.setenv("LIPS_CONFIG", str(config_path))
 
     merged = AppConfig()
     assert merged.writer_llm.model == "openai/gpt-4o"

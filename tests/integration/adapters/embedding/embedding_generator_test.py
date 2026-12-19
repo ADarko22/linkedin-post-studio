@@ -1,6 +1,6 @@
 import pytest
 
-from linkedin_idea_to_post.adapters.helpers.math import cosine_similarity
+from linkedin_post_studio.adapters.helpers.math import cosine_similarity
 
 
 @pytest.mark.integration

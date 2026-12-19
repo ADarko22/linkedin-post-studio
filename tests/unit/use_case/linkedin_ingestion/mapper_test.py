@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from linkedin_idea_to_post.use_case.linkedin_ingestion.mapper import (
+from linkedin_post_studio.use_case.linkedin_ingestion.mapper import (
     ErrorCollector,
     extract_formatted_body,
     extract_post_uuid,
@@ -10,7 +10,7 @@ from linkedin_idea_to_post.use_case.linkedin_ingestion.mapper import (
     extract_utc_datetime,
     raw_post_to_post,
 )
-from linkedin_idea_to_post.use_case.linkedin_ingestion.model import (
+from linkedin_post_studio.use_case.linkedin_ingestion.model import (
     FieldError,
     MappingErrorCode,
     MappingFailure,

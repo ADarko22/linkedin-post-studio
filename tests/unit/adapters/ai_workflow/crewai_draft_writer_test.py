@@ -6,13 +6,13 @@ from typing import Any
 
 import pytest
 
-from linkedin_idea_to_post.adapters.ai_workflow import crewai_draft_writer as mod
-from linkedin_idea_to_post.adapters.ai_workflow.crewai_draft_writer import (
+from linkedin_post_studio.adapters.ai_workflow import crewai_draft_writer as mod
+from linkedin_post_studio.adapters.ai_workflow.crewai_draft_writer import (
     CrewaiDraftWriter,
 )
-from linkedin_idea_to_post.adapters.ai_workflow.llm_errors import format_llm_error
-from linkedin_idea_to_post.domain.drafting import DraftGenerationError, DraftRequest
-from linkedin_idea_to_post.domain.post_helpers import markdown_to_unicode
+from linkedin_post_studio.adapters.ai_workflow.llm_errors import format_llm_error
+from linkedin_post_studio.domain.drafting import DraftGenerationError, DraftRequest
+from linkedin_post_studio.domain.post_helpers import markdown_to_unicode
 
 
 def test_format_llm_error_openai_401_redacts_key_fragment_and_json() -> None:

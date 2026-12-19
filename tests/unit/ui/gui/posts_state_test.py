@@ -3,11 +3,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
-from linkedin_idea_to_post.config import AppConfig, PersistenceSettings
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.domain.query import MatchMode, PostSortField, SortDirection
-from linkedin_idea_to_post.ui.gui.helpers import PageCursor, PostFilterValues
-from linkedin_idea_to_post.ui.gui.posts_state import DEFAULT_PAGE_SIZE, PostsState
+from linkedin_post_studio.config import AppConfig, PersistenceSettings
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
+from linkedin_post_studio.domain.query import MatchMode, PostSortField, SortDirection
+from linkedin_post_studio.ui.gui.helpers import PageCursor, PostFilterValues
+from linkedin_post_studio.ui.gui.posts_state import DEFAULT_PAGE_SIZE, PostsState
 
 
 def _make_post(

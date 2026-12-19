@@ -4,14 +4,14 @@ from uuid import UUID
 
 import pytest
 
-from linkedin_idea_to_post.adapters.persistence.database import create_sqlite_connection
-from linkedin_idea_to_post.adapters.persistence.sqlite_post_storage import (
+from linkedin_post_studio.adapters.persistence.database import create_sqlite_connection
+from linkedin_post_studio.adapters.persistence.sqlite_post_storage import (
     SqlitePostStorage,
 )
-from linkedin_idea_to_post.config import PersistenceSettings
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.domain.query import HashtagQuery, MatchMode, MultiValueFilter
-from linkedin_idea_to_post.domain.storage import PostGetQuery
+from linkedin_post_studio.config import PersistenceSettings
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
+from linkedin_post_studio.domain.query import HashtagQuery, MatchMode, MultiValueFilter
+from linkedin_post_studio.domain.storage import PostGetQuery
 
 
 def test_get_unknown_post_id_returns_none(in_memory_post_storage, sample_post) -> None:
@@ -227,8 +227,8 @@ def test_word_count_is_persisted_and_backfilled_for_legacy_rows(
 
 
 def test_post_hashtags_index_triggers_and_cluster_queries(post_factory, tmp_path: Path):
-    from linkedin_idea_to_post.domain.insights import ClusterQuery
-    from linkedin_idea_to_post.domain.query import (
+    from linkedin_post_studio.domain.insights import ClusterQuery
+    from linkedin_post_studio.domain.query import (
         ClusterSortField,
         PostSortField,
         SortDirection,

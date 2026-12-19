@@ -4,21 +4,21 @@ from pathlib import Path
 from pydantic import SecretStr
 from rich.console import Console
 
-from linkedin_idea_to_post.config import (
+from linkedin_post_studio.config import (
     AppConfig,
     LlmSettings,
     PersistenceSettings,
     ResearcherLlmSettings,
     TrendsSettings,
 )
-from linkedin_idea_to_post.domain.insights import TopicCluster
-from linkedin_idea_to_post.domain.trends import (
+from linkedin_post_studio.domain.insights import TopicCluster
+from linkedin_post_studio.domain.trends import (
     TrendEvidence,
     TrendItem,
     TrendResearchResult,
     TrendSource,
 )
-from linkedin_idea_to_post.ui.cli.formatting import (
+from linkedin_post_studio.ui.cli.formatting import (
     format_body_for_rich,
     render_config,
     render_dry_run_draft,

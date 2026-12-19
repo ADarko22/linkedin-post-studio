@@ -6,15 +6,15 @@ from typing import Any
 
 import pytest
 
-from linkedin_idea_to_post.adapters.ai_workflow import crewai_trend_researcher as mod
-from linkedin_idea_to_post.adapters.ai_workflow.crewai_trend_researcher import (
+from linkedin_post_studio.adapters.ai_workflow import crewai_trend_researcher as mod
+from linkedin_post_studio.adapters.ai_workflow.crewai_trend_researcher import (
     CrewaiTrendResearcher,
 )
-from linkedin_idea_to_post.adapters.ai_workflow.researcher_crew import (
+from linkedin_post_studio.adapters.ai_workflow.researcher_crew import (
     CrewaiSearchTool,
     TrendResearchOutput,
 )
-from linkedin_idea_to_post.domain.trends import (
+from linkedin_post_studio.domain.trends import (
     TrendEvidence,
     TrendItem,
     TrendResearchError,

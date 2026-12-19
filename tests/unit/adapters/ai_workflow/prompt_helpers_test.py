@@ -1,13 +1,13 @@
 import re
 
-from linkedin_idea_to_post.adapters.ai_workflow.prompt_helpers import (
+from linkedin_post_studio.adapters.ai_workflow.prompt_helpers import (
     format_knowledge_examples,
     format_trend_context,
     format_voice_examples,
     knowledge_stance_instruction,
     voice_tuning_instruction,
 )
-from linkedin_idea_to_post.domain.drafting import (
+from linkedin_post_studio.domain.drafting import (
     DraftContext,
     DraftRequest,
     KnowledgeSelection,
@@ -15,7 +15,7 @@ from linkedin_idea_to_post.domain.drafting import (
     VoiceSelection,
     VoiceTuning,
 )
-from linkedin_idea_to_post.domain.trends import TrendEvidence, TrendItem
+from linkedin_post_studio.domain.trends import TrendEvidence, TrendItem
 
 
 def test_format_voice_examples_with_no_examples() -> None:
@@ -115,7 +115,7 @@ def test_tasks_yaml_specifies_linkedin_native_unicode_formatting() -> None:
     tasks_path = (
         Path(__file__).resolve().parents[4]
         / "src"
-        / "linkedin_idea_to_post"
+        / "linkedin_post_studio"
         / "adapters"
         / "ai_workflow"
         / "config"

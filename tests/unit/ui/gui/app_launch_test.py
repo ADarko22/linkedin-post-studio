@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import socket
 
-from linkedin_idea_to_post.ui.gui.app import (
+from linkedin_post_studio.ui.gui.app import (
     _can_dev_reload,
     resolve_gui_port,
     should_open_browser,
@@ -21,16 +21,16 @@ def test_resolve_gui_port_env_override_validation_and_busy_fallback() -> None:
     # Preferred port is returned when available
     assert resolve_gui_port(free_port, environ={}) == free_port
 
-    # Valid LI2P_PORT overrides preferred_port
+    # Valid LIPS_PORT overrides preferred_port
     assert (
-        resolve_gui_port(preferred_port=9999, environ={"LI2P_PORT": str(free_port)})
+        resolve_gui_port(preferred_port=9999, environ={"LIPS_PORT": str(free_port)})
         == free_port
     )
 
-    # Blank or invalid LI2P_PORT falls back cleanly to preferred_port
+    # Blank or invalid LIPS_PORT falls back cleanly to preferred_port
     for raw in ("", "   ", "not-a-port", "0", "70000"):
         assert (
-            resolve_gui_port(preferred_port=free_port, environ={"LI2P_PORT": raw})
+            resolve_gui_port(preferred_port=free_port, environ={"LIPS_PORT": raw})
             == free_port
         )
 
@@ -49,11 +49,11 @@ def test_resolve_gui_port_env_override_validation_and_busy_fallback() -> None:
 
 def test_should_open_browser_defaults_true_and_respects_opt_out() -> None:
     assert should_open_browser(environ={}) is True
-    assert should_open_browser(environ={"LI2P_NO_BROWSER": "0"}) is True
-    assert should_open_browser(environ={"LI2P_NO_BROWSER": "1"}) is False
+    assert should_open_browser(environ={"LIPS_NO_BROWSER": "0"}) is True
+    assert should_open_browser(environ={"LIPS_NO_BROWSER": "1"}) is False
 
 
 def test_can_dev_reload_allows_main_modules_only() -> None:
     assert _can_dev_reload("__main__") is True
     assert _can_dev_reload("__mp_main__") is True
-    assert _can_dev_reload("linkedin_idea_to_post.ui.gui.app") is False
+    assert _can_dev_reload("linkedin_post_studio.ui.gui.app") is False

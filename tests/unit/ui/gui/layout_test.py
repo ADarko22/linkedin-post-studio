@@ -6,14 +6,14 @@ from typing import Any, get_args
 
 import pytest
 
-from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.config import (
+from linkedin_post_studio.app_context import AppContext
+from linkedin_post_studio.config import (
     AppConfig,
     EmbeddingSettings,
     PersistenceSettings,
 )
-from linkedin_idea_to_post.ui.gui import layout
-from linkedin_idea_to_post.ui.gui.styles import LayoutClass
+from linkedin_post_studio.ui.gui import layout
+from linkedin_post_studio.ui.gui.styles import LayoutClass
 
 
 class _FakeNotification:

@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from linkedin_idea_to_post.use_case.linkedin_ingestion.csv_importer import CsvImporter
-from linkedin_idea_to_post.use_case.linkedin_ingestion.csv_parser import CsvParser
+from linkedin_post_studio.use_case.linkedin_ingestion.csv_importer import CsvImporter
+from linkedin_post_studio.use_case.linkedin_ingestion.csv_parser import CsvParser
 
 
 def test_prepare_text_matches_prepare_file_and_handles_utf8_bom_and_errors(

@@ -2,19 +2,19 @@ from collections.abc import Callable
 
 import pytest
 
-from linkedin_idea_to_post.config import DraftingSettings
-from linkedin_idea_to_post.domain.drafting import (
+from linkedin_post_studio.config import DraftingSettings
+from linkedin_post_studio.domain.drafting import (
     DraftContext,
     KnowledgeSelection,
     VoiceSelection,
 )
-from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.domain.retrieval import PostRetriever
-from linkedin_idea_to_post.use_case.drafting.draft_context_service import (
+from linkedin_post_studio.domain.embedding import EmbeddingGenerator
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
+from linkedin_post_studio.domain.retrieval import PostRetriever
+from linkedin_post_studio.use_case.drafting.draft_context_service import (
     DraftContextService,
 )
-from linkedin_idea_to_post.use_case.post_management.post_post_management_service import (
+from linkedin_post_studio.use_case.post_management.post_post_management_service import (
     PostStoreManagementService,
 )
 

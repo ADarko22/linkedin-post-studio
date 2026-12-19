@@ -1,7 +1,7 @@
 import pytest
 
-from linkedin_idea_to_post.domain.drafting import DraftRequest
-from linkedin_idea_to_post.use_case.drafting.draft_service import DraftService
+from linkedin_post_studio.domain.drafting import DraftRequest
+from linkedin_post_studio.use_case.drafting.draft_service import DraftService
 from tests.fake_draft_writer import FakeDraftWriter
 
 

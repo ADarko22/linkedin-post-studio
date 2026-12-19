@@ -1,4 +1,4 @@
-# linkedin-idea-to-post
+# linkedin-post-studio
 
 An AI-assisted drafting tool powered by **CrewAI** (supporting **Google Gemini**, **OpenAI / ChatGPT**, and
 **Anthropic / Claude**) that retrieves relevant past posts (combining full-text search, semantic embeddings, rank
@@ -7,8 +7,8 @@ style and stance.
 
 ## Interfaces
 
-- **CLI (`li2p`)**: See [CLI Documentation](src/linkedin_idea_to_post/ui/cli/README.md)
-- **GUI (`li2p-gui`)**: See [GUI Documentation](src/linkedin_idea_to_post/ui/gui/README.md)
+- **CLI (`lips`)**: See [CLI Documentation](src/linkedin_post_studio/ui/cli/README.md)
+- **GUI (`lips-gui`)**: See [GUI Documentation](src/linkedin_post_studio/ui/gui/README.md)
 
 ## How It Works
 
@@ -16,13 +16,13 @@ style and stance.
    posts, fuses rankings, and selects voice examples (human-authored posts tuned by style/length) and knowledge
    references (contextual posts with explicit stances).
 2. **Draft Generation (`DraftService` + CrewAI)**: Injects the core idea, tuned voice examples, stance-annotated
-   knowledge posts, and optional researched trends (`<trend_context>` via `li2p draft --trends` or the GUI Draft
+   knowledge posts, and optional researched trends (`<trend_context>` via `lips draft --trends` or the GUI Draft
    Context Studio) into `WriterCrew` to produce a LinkedIn-ready draft.
 3. **Trends Research (`TrendResearchService` + CrewAI)**: Searches configured web domains (`web_domain` via DuckDuckGo)
-   for recent developments on a topic via `li2p research`, attaches grounded trend items directly to `DraftContext`
-   via `li2p draft --trends`, or curates them interactively in the GUI Draft Context Studio (**Trends Research** pane)
+   for recent developments on a topic via `lips research`, attaches grounded trend items directly to `DraftContext`
+   via `lips draft --trends`, or curates them interactively in the GUI Draft Context Studio (**Trends Research** pane)
    with sources and researcher LLM settings editable in the GUI **Config** tab. See
-   [Trends Research Documentation](src/linkedin_idea_to_post/use_case/trends/README.md).
+   [Trends Research Documentation](src/linkedin_post_studio/use_case/trends/README.md).
 4. **Persistence & Import**: Stores and queries posts locally in SQLite and supports importing historical posts from
    CSV (`Shares.csv`).
 
@@ -35,14 +35,14 @@ Install as a tool from GitHub:
 
 - With `uv`:
    ```bash
-   uv tool install git+https://github.com/ADarko22/linkedin-idea-to-post.git
+   uv tool install git+https://github.com/ADarko22/linkedin-post-studio.git
    ```
 
 - With `pip` (inside a virtual environment):
    ```bash
    python -m venv .venv
    source .venv/bin/activate
-   pip install git+https://github.com/ADarko22/linkedin-idea-to-post.git
+   pip install git+https://github.com/ADarko22/linkedin-post-studio.git
    ```
 
 - Or run locally from a clone:
@@ -52,20 +52,20 @@ Install as a tool from GitHub:
 
 ### Configuration
 
-Configuration is loaded by `AppConfig` ([config.py](src/linkedin_idea_to_post/config.py)) and persisted atomically by
-[config_store.py](src/linkedin_idea_to_post/config_store.py).
+Configuration is loaded by `AppConfig` ([config.py](src/linkedin_post_studio/config.py)) and persisted atomically by
+[config_store.py](src/linkedin_post_studio/config_store.py).
 
 #### 1. Config & Secrets File Resolution
 
 The active `config.toml` path is resolved in order (first match wins):
 
-1. **`LI2P_CONFIG` environment variable** (when set and non-blank).
+1. **`LIPS_CONFIG` environment variable** (when set and non-blank).
 2. **`./config.toml`** in the current working directory (if the file exists).
 3. **OS user app directory (`APP_DIR / "config.toml"`)**, resolved via
-   `platformdirs.user_data_path("linkedin-idea-to-post", appauthor=False)`:
-    - macOS: `~/Library/Application Support/linkedin-idea-to-post/config.toml`
-    - Linux: `~/.local/share/linkedin-idea-to-post/config.toml`
-    - Windows: `%LOCALAPPDATA%\linkedin-idea-to-post\config.toml`
+   `platformdirs.user_data_path("linkedin-post-studio", appauthor=False)`:
+    - macOS: `~/Library/Application Support/linkedin-post-studio/config.toml`
+    - Linux: `~/.local/share/linkedin-post-studio/config.toml`
+    - Windows: `%LOCALAPPDATA%\linkedin-post-studio\config.toml`
 
 API keys are **never** written into `config.toml`. Secrets (both `[writer_llm].api_key` and `[researcher_llm].api_key`)
 are stored separately in `APP_DIR / "secrets.toml"` with `0o600` permissions so credentials are never accidentally
@@ -78,12 +78,12 @@ committed to a repository. `[researcher_llm]` uses its own API key with **no fal
       `archive.db`, and `models/<model-slug>/`).
     - On first launch without an API key, the GUI shows a banner in the **Draft** tab that opens **Config** directly in
       Edit mode.
-- **Local Development Mode** (e.g. `uv run li2p-gui` from the repo root):
+- **Local Development Mode** (e.g. `uv run lips-gui` from the repo root):
     - `./config.toml` in the repository root is auto-discovered.
     - Saving in the GUI writes non-secret settings to `./config.toml` (while secrets still go to
       `APP_DIR / "secrets.toml"`).
-    - To avoid modifying the git-tracked `./config.toml` while developing, point `LI2P_CONFIG` to a separate file (e.g.
-      `LI2P_CONFIG=/tmp/li2p-dev.toml uv run li2p-gui`).
+    - To avoid modifying the git-tracked `./config.toml` while developing, point `LIPS_CONFIG` to a separate file (e.g.
+      `LIPS_CONFIG=/tmp/lips-dev.toml uv run lips-gui`).
 
 #### 3. Precedence & Environment Variables
 
@@ -101,10 +101,10 @@ Any setting overridden by an environment variable is locked in the GUI **Config*
 
 | Environment Variable      | Scope     | Default      | Description                                                                                        |
 |---------------------------|-----------|--------------|----------------------------------------------------------------------------------------------------|
-| `LI2P_CONFIG`             | CLI & GUI | *(auto)*     | Explicit path to `config.toml`, bypassing `./config.toml` and `APP_DIR / "config.toml"`.           |
-| `LI2P_PORT`               | GUI       | `8080`       | Preferred `127.0.0.1` port (`1–65535`). Falls back automatically to a free localhost port if busy. |
-| `LI2P_NO_BROWSER`         | GUI       | `0`          | Set to `1` to disable automatically opening the browser on `li2p-gui` startup.                     |
-| `LI2P_DEV_RELOAD`         | GUI (dev) | `0`          | Set to `1` to enable NiceGUI/Uvicorn live reload watching `src/` during development.               |
+| `LIPS_CONFIG`             | CLI & GUI | *(auto)*     | Explicit path to `config.toml`, bypassing `./config.toml` and `APP_DIR / "config.toml"`.           |
+| `LIPS_PORT`               | GUI       | `8080`       | Preferred `127.0.0.1` port (`1–65535`). Falls back automatically to a free localhost port if busy. |
+| `LIPS_NO_BROWSER`         | GUI       | `0`          | Set to `1` to disable automatically opening the browser on `lips-gui` startup.                     |
+| `LIPS_DEV_RELOAD`         | GUI (dev) | `0`          | Set to `1` to enable NiceGUI/Uvicorn live reload watching `src/` during development.               |
 | `WRITER_LLM__API_KEY`     | CLI & GUI | *(unset)*    | Writer LLM provider API key (overrides `secrets.toml`).                                            |
 | `WRITER_LLM__<FIELD>`     | CLI & GUI | *(see file)* | Override writer `API_KEY`, `MODEL`, `TEMPERATURE`, or `MAX_TOKENS`.                                |
 | `RESEARCHER_LLM__API_KEY` | CLI & GUI | *(unset)*    | Researcher LLM provider API key (overrides `secrets.toml`; never falls back to `WRITER_LLM`).      |

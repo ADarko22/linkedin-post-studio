@@ -2,11 +2,11 @@ import pytest
 from crewai import BaseLLM
 from pydantic import SecretStr
 
-from linkedin_idea_to_post.adapters.ai_workflow.llm_factory import (
+from linkedin_post_studio.adapters.ai_workflow.llm_factory import (
     PromptEchoLLM,
     build_llm,
 )
-from linkedin_idea_to_post.config import ConfigurationError, LlmSettings
+from linkedin_post_studio.config import ConfigurationError, LlmSettings
 
 
 @pytest.fixture
@@ -102,7 +102,7 @@ def test_build_llm_translates_provider_init_errors(
         raise exc
 
     monkeypatch.setattr(
-        "linkedin_idea_to_post.adapters.ai_workflow.llm_factory.LLM",
+        "linkedin_post_studio.adapters.ai_workflow.llm_factory.LLM",
         _raise_error,
     )
     settings = LlmSettings(

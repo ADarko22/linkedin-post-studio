@@ -1,8 +1,8 @@
 import pytest
 
-from linkedin_idea_to_post.domain.embedding import EmbeddingGenerator, TextEmbedding
-from linkedin_idea_to_post.domain.post import Post
-from linkedin_idea_to_post.domain.retrieval import (
+from linkedin_post_studio.domain.embedding import EmbeddingGenerator, TextEmbedding
+from linkedin_post_studio.domain.post import Post
+from linkedin_post_studio.domain.retrieval import (
     FullTextPostSearchQuery,
     VectorPostSearchQuery,
 )

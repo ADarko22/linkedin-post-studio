@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from linkedin_idea_to_post.config import AppConfig, PersistenceSettings
-from linkedin_idea_to_post.domain.insights import ClusterMode, TopicCluster
-from linkedin_idea_to_post.domain.post import PostOrigin, PostStatus
-from linkedin_idea_to_post.domain.query import MatchMode, SortDirection
-from linkedin_idea_to_post.ui.gui.helpers import PostFilterValues
-from linkedin_idea_to_post.ui.gui.insights_state import InsightsState
+from linkedin_post_studio.config import AppConfig, PersistenceSettings
+from linkedin_post_studio.domain.insights import ClusterMode, TopicCluster
+from linkedin_post_studio.domain.post import PostOrigin, PostStatus
+from linkedin_post_studio.domain.query import MatchMode, SortDirection
+from linkedin_post_studio.ui.gui.helpers import PostFilterValues
+from linkedin_post_studio.ui.gui.insights_state import InsightsState
 
 
 def test_insights_state_defaults_and_queries() -> None:

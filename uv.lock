@@ -1539,7 +1539,7 @@ wheels = [
 ]
 
 [[package]]
-name = "linkedin-idea-to-post"
+name = "linkedin-post-studio"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

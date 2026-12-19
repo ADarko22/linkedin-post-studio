@@ -4,8 +4,8 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from linkedin_idea_to_post.domain.query import HashtagQuery
-from linkedin_idea_to_post.ui.gui.hashtag_picker_state import (
+from linkedin_post_studio.domain.query import HashtagQuery
+from linkedin_post_studio.ui.gui.hashtag_picker_state import (
     FetchApplyResult,
     HashtagFetchRequest,
     HashtagPickerState,

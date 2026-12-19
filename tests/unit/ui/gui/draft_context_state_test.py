@@ -9,18 +9,18 @@ from uuid import UUID
 
 import pytest
 
-from linkedin_idea_to_post.config import AppConfig, DraftingSettings
-from linkedin_idea_to_post.domain.drafting import (
+from linkedin_post_studio.config import AppConfig, DraftingSettings
+from linkedin_post_studio.domain.drafting import (
     DraftContext,
     KnowledgeSelection,
     KnowledgeStance,
     VoiceSelection,
     VoiceTuning,
 )
-from linkedin_idea_to_post.domain.post import Post, PostOrigin, PostStatus
-from linkedin_idea_to_post.domain.trends import TrendItem, TrendSource
-from linkedin_idea_to_post.ui.gui import draft_context_state
-from linkedin_idea_to_post.ui.gui.draft_context_state import (
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
+from linkedin_post_studio.domain.trends import TrendItem, TrendSource
+from linkedin_post_studio.ui.gui import draft_context_state
+from linkedin_post_studio.ui.gui.draft_context_state import (
     DEFAULT_CONTEXT_SECTIONS,
     KNOWLEDGE_STANCE_OPTIONS,
     VOICE_TUNING_OPTIONS,
@@ -600,7 +600,7 @@ def test_draft_context_state_module_has_no_ui_or_adapter_imports() -> None:
     assert draft_context_state.__file__ is not None
     module_path = Path(draft_context_state.__file__)
     tree = ast.parse(module_path.read_text(encoding="utf-8"))
-    forbidden_prefixes = ("nicegui", "linkedin_idea_to_post.adapters")
+    forbidden_prefixes = ("nicegui", "linkedin_post_studio.adapters")
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:

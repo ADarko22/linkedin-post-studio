@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from linkedin_idea_to_post.adapters.helpers.math import (
+from linkedin_post_studio.adapters.helpers.math import (
     cosine_similarity,
     matrix_vector_cosine_similarity,
     top_k_indices,

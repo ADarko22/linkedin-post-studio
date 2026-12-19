@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from linkedin_idea_to_post.adapters.embedding import embedding_generator
-from linkedin_idea_to_post.config import EmbeddingSettings
+from linkedin_post_studio.adapters.embedding import embedding_generator
+from linkedin_post_studio.config import EmbeddingSettings
 
 
 def _make_fake_torch(

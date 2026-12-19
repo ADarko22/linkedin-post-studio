@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from linkedin_idea_to_post.app_context import AppContext
-from linkedin_idea_to_post.config import (
+from linkedin_post_studio.app_context import AppContext
+from linkedin_post_studio.config import (
     AppConfig,
     EmbeddingSettings,
     PersistenceSettings,
 )
-from linkedin_idea_to_post.domain.query import PostSortField, SortDirection
-from linkedin_idea_to_post.ui.gui.helpers import (
+from linkedin_post_studio.domain.query import PostSortField, SortDirection
+from linkedin_post_studio.ui.gui.helpers import (
     TaskTracker,
     apply_unicode_style_to_selection,
     find_textarea_js,
@@ -30,7 +30,7 @@ def test_helpers_module_does_not_import_nicegui() -> None:
     helpers_path = (
         Path(__file__).resolve().parents[4]
         / "src"
-        / "linkedin_idea_to_post"
+        / "linkedin_post_studio"
         / "ui"
         / "gui"
         / "helpers.py"

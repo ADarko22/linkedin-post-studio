@@ -21,7 +21,7 @@
 - Use `layout.on_client_delete(...)` (`client.on_delete`), not `on_disconnect`, for observer/task cleanup.
 - Call `ui.notify(...)` before `.clear()`ing a container that holds the clicked control, and check `.is_deleted` after `await` before mutating widgets or notifying.
 - Pass `list[str]` (not `dict`) to `ui.select(..., with_input=True, new_value_mode="add-unique")`, and pass `ctx=ctx` to every `run_blocking(...)` call so active jobs guard `AppContext.reload_config()`.
-- For local live-reload, run `LI2P_DEV_RELOAD=1 uv run python -m linkedin_idea_to_post.ui.gui.app` (not `uv run li2p-gui`).
+- For local live-reload, run `LIPS_DEV_RELOAD=1 uv run python -m linkedin_post_studio.ui.gui.app` (not `uv run lips-gui`).
 
 ## Workflow Rules
 
