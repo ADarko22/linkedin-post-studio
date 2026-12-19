@@ -30,7 +30,8 @@ from linkedin_post_studio.domain.trends import TrendSource
 
 APP_NAME = "linkedin-post-studio"
 APP_DIR = user_data_path(APP_NAME, appauthor=False)
-DEFAULT_EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
+# Balanced default: ~3x smaller first-run download than bge-large with close retrieval quality.
+DEFAULT_EMBEDDING_MODEL = "BAAI/bge-base-en-v1.5"
 EmbeddingDevice = Literal["auto", "cpu", "cuda", "mps"]
 
 _TOML_OVERRIDE: ContextVar[dict[str, Any] | None] = ContextVar(
@@ -128,15 +129,15 @@ class EmbeddingModelPreset:
 EMBEDDING_MODEL_PRESETS: tuple[EmbeddingModelPreset, ...] = (
     EmbeddingModelPreset(
         model_name=DEFAULT_EMBEDDING_MODEL,
+        label="BGE Base EN v1.5 (Balanced · Default)",
+        description="Strong retrieval accuracy with lower memory usage and faster local embedding.",
+        size_hint="~440 MB",
+    ),
+    EmbeddingModelPreset(
+        model_name="BAAI/bge-large-en-v1.5",
         label="BGE Large EN v1.5 (Highest quality)",
         description="Best semantic retrieval quality for English posts; larger download and memory footprint.",
         size_hint="~1.3 GB",
-    ),
-    EmbeddingModelPreset(
-        model_name="BAAI/bge-base-en-v1.5",
-        label="BGE Base EN v1.5 (Balanced)",
-        description="Strong retrieval accuracy with lower memory usage and faster local embedding.",
-        size_hint="~440 MB",
     ),
     EmbeddingModelPreset(
         model_name="BAAI/bge-small-en-v1.5",

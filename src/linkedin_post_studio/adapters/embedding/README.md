@@ -16,8 +16,12 @@ applies pooling to collapse variable-length text into a single fixed-size dense 
 ##### Embedding Models
 
 - **Default:** Configured in [config.py](../../config.py)
-  using [BAAI/bge-large-en-v1.5](https://huggingface.co/BAAI/bge-large-en-v1.5), which produces **1024-dimensional**
-  vectors.
+  using [BAAI/bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5) (~440 MB), which produces
+  **768-dimensional** vectors. [BAAI/bge-large-en-v1.5](https://huggingface.co/BAAI/bge-large-en-v1.5) (~1.3 GB,
+  1024-dimensional) remains available as the highest-quality preset in the GUI **Config** tab.
+- **Switching models:** Semantic retrieval only matches embeddings stored with the active `model_name` and vector size,
+  so after changing models re-import posts (or keep the previous `model_name`) to keep semantic matching for an existing
+  `archive.db`; full-text search keeps working either way.
 - **Testing:** Configured in [conftest.py](../../../../tests/conftest.py)
   using [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), which
   produces **384-dimensional** vectors for fast, lightweight testing.
