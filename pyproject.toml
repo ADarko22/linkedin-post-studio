@@ -1,11 +1,23 @@
 [project]
 name = "linkedin-post-studio"
 version = "0.1.0"
-description = "A multi-agent workflow that takes a raw user idea and transforms it into a high-impact LinkedIn post."
+description = "A local-first AI studio that turns raw ideas into LinkedIn posts in your own voice."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
-    { name = "ADarko22", email = "anelo.buono992@gmail.com" }
+    { name = "Angelo Buono", email = "angelo.buono992@gmail.com" }
+]
+keywords = ["linkedin", "ai", "writing", "crewai", "llm", "nicegui"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Text Processing",
 ]
 dependencies = [
     "click>=8.5.1",

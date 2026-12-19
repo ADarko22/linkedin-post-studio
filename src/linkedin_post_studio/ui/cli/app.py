@@ -12,7 +12,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from linkedin_post_studio.app_context import AppContext, build_app_context
-from linkedin_post_studio.config import ConfigurationError
+from linkedin_post_studio.config import APP_NAME, ConfigurationError
 from linkedin_post_studio.domain.drafting import DraftGenerationError, DraftRequest
 from linkedin_post_studio.domain.insights import ClusterQuery
 from linkedin_post_studio.domain.post_helpers import post_from_draft
@@ -75,6 +75,7 @@ def _resolve_trend_query(raw_text: str, app: AppContext) -> str:
 
 
 @click.group()
+@click.version_option(package_name=APP_NAME, prog_name="lips")
 @click.pass_context
 def cli(ctx: click.Context) -> None:
     """Import LinkedIn shares and turn ideas into new posts."""

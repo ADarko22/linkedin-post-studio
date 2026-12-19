@@ -9,6 +9,7 @@ collapsed Advanced Settings drawer; Edit mode binds controls to an isolated
 from __future__ import annotations
 
 from collections.abc import Callable
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from nicegui import ui
 
 from linkedin_post_studio.app_context import AppContext
 from linkedin_post_studio.config import (
+    APP_NAME,
     EMBEDDING_MODEL_PRESETS,
     AppConfig,
     detect_env_overrides,
@@ -442,6 +444,8 @@ def _render_header(
             with primitives.row(full_width=False, gap="sm", wrap=True):
                 primitives.heading("Configuration", level=1)
                 primitives.pill(status_text, tone=status_tone)
+                # Shown so testers can paste their exact version into bug reports.
+                primitives.text(f"v{version(APP_NAME)}", tone="mono")
             with primitives.row(full_width=False, gap="xs", wrap=True):
                 primitives.text(str(state.resolved_path), tone="mono", break_all=True)
                 render_env_badge(state, "config_path")
