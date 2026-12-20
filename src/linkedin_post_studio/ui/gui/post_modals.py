@@ -6,9 +6,10 @@ from nicegui import ui
 
 from linkedin_post_studio.app_context import AppContext
 from linkedin_post_studio.domain.post import Post, PostStatus
-from linkedin_post_studio.domain.post_helpers import apply_post_body_edit
+from linkedin_post_studio.domain.post_helpers import apply_post_body_edit, create_post
 from linkedin_post_studio.ui.gui import editor_toolbar, layout, primitives
 from linkedin_post_studio.ui.gui.formatting import (
+    STATUS_LABELS,
     format_created_at,
     format_hashtags,
     format_post_badge,
@@ -263,3 +264,75 @@ class ManagedPostModal:
         self._active_post = None
         self._confirm_dialog.close()
         self.modal.close()
+
+
+class AddPostModal:
+    """Paste an existing post by hand so new users can try Voice matching without a CSV export."""
+
+    def __init__(self, ctx: AppContext) -> None:
+        self._ctx = ctx
+        with layout.modal_dialog(size="lg") as (dialog, _):
+            self.dialog = dialog
+            layout.modal_header("Add Post", on_close=dialog.close)
+            self._body = primitives.textarea(
+                "Post text",
+                placeholder="Paste one of your LinkedIn posts, #hashtags included...",
+                height="md",
+            )
+            self._url = primitives.text_input(
+                "LinkedIn post URL (optional)",
+                placeholder="https://www.linkedin.com/...",
+            )
+            with primitives.row(justify="between", wrap=True):
+                with primitives.row(full_width=False, gap="sm", shrink=True):
+                    editor_toolbar.formatting_toolbar(self._body, include_copy=False)
+                    self._status = primitives.toggle_group(
+                        {
+                            PostStatus.PUBLISHED.value: STATUS_LABELS[
+                                PostStatus.PUBLISHED
+                            ],
+                            PostStatus.DRAFT.value: STATUS_LABELS[PostStatus.DRAFT],
+                        },
+                        value=PostStatus.PUBLISHED.value,
+                    )
+                with primitives.row(full_width=False, gap="sm", shrink=True):
+                    cancel_btn = primitives.button(
+                        "Cancel", variant="flat", on_click=dialog.close
+                    )
+                    save_btn = primitives.button(
+                        "Add Post", icon="add", variant="primary"
+                    )
+        save_btn.on_click(
+            lambda: layout.run_with_disabled([save_btn, cancel_btn], self._save)
+        )
+
+    def open(self) -> None:
+        self._body.set_value("")
+        self._url.set_value("")
+        self._status.set_value(PostStatus.PUBLISHED.value)
+        self.dialog.open()
+
+    async def _save(self) -> None:
+        body = (self._body.value or "").strip()
+        if not body:
+            ui.notify("Post text cannot be empty.", type="warning")
+            return
+        post = create_post(
+            body,
+            status=PostStatus(self._status.value),
+            url=(self._url.value or "").strip() or None,
+        )
+        try:
+            await layout.run_with_embedding_feedback(
+                self._ctx, lambda: self._ctx.post_store_manager.save_post(post)
+            )
+        except Exception as exc:
+            if not self.dialog.is_deleted:
+                ui.notify(f"Failed to add post: {exc}", type="negative")
+            return
+        # Notify other tabs even if this client disconnected mid-save.
+        self._ctx.notify_posts_changed()
+        if self.dialog.is_deleted:
+            return
+        ui.notify("Post added.", type="positive")
+        self.dialog.close()

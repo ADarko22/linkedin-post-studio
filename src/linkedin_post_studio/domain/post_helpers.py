@@ -177,13 +177,14 @@ def create_post(
     *,
     origin: PostOrigin = PostOrigin.HUMAN,
     status: PostStatus = PostStatus.DRAFT,
+    url: str | None = None,
     timestamp_provider: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Post:
     """Construct a new Post entity from text with derived word count and hashtags."""
     now = timestamp_provider().astimezone(UTC)
     return Post(
         id=uuid.uuid4(),
-        url=None,
+        url=url,
         body=body,
         word_count=count_words(body),
         hashtags=extract_hashtags(body),

@@ -60,6 +60,7 @@ def build_posts_tab(ctx: AppContext) -> None:
 
     post_modal = post_modals.ManagedPostModal(ctx)
     import_modal = ImportPostsModal(ctx)
+    add_post_modal = post_modals.AddPostModal(ctx)
 
     async def on_filter_or_search() -> None:
         state.reset_page()
@@ -116,6 +117,14 @@ def build_posts_tab(ctx: AppContext) -> None:
                 page_size=ctx.config.storage.post_get_all_page_size,
             )
 
+            primitives.button(
+                "Add Post",
+                icon="add",
+                variant="outline",
+                hover_label=True,
+                tooltip="Paste a post manually",
+                on_click=add_post_modal.open,
+            )
             primitives.button(
                 "Import",
                 icon="upload_file",
