@@ -27,7 +27,13 @@ fi
 
 OS_NAME="$(uname -s)"
 if [ "$OS_NAME" = "Darwin" ]; then
-  APP_DIR="$HOME/Applications/LinkedIn Post Studio.app"
+  if [ -w "/Applications" ]; then
+    APP_ROOT="/Applications"
+    rm -rf "$HOME/Applications/LinkedIn Post Studio.app"
+  else
+    APP_ROOT="$HOME/Applications"
+  fi
+  APP_DIR="$APP_ROOT/LinkedIn Post Studio.app"
   mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
   cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -60,7 +66,7 @@ EOF
   fi
   touch "$APP_DIR"
   echo ""
-  echo "Done! Launch LinkedIn Post Studio from ~/Applications (or Spotlight), or run: lips-gui"
+  echo "Done! Launch LinkedIn Post Studio from $APP_ROOT (or Spotlight), or run: lips-gui"
 elif [ "$OS_NAME" = "Linux" ]; then
   DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
   mkdir -p "$DESKTOP_DIR"
