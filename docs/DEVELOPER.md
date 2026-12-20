@@ -89,6 +89,15 @@ Configured independently for `[writer_llm]` and `[researcher_llm]` in `<provider
 - **Anthropic (Claude)**: e.g. `anthropic/claude-sonnet-5-5`, `anthropic/claude-opus-5-5`, `anthropic/claude-haiku-5-5`, `anthropic/claude-fable-5-2`, `anthropic/claude-sonnet-4-6`, `anthropic/claude-opus-4-6` (`temperature` `0.0–1.0`)
 - **Ollama (Local)**: e.g. `ollama/llama3.2`, `ollama/qwen2.5:7b`, `ollama/gemma3:4b`, `ollama/mistral` (no API key required; defaults to `base_url = "http://localhost:11434"`, `temperature` `0.0–2.0`)
 
+### 4. Logs & Troubleshooting
+
+When launched from a desktop app/shortcut (no attached terminal), the GUI writes rotating logs (`2 MB × 3` backups by default) to:
+- **macOS**: `~/Library/Application Support/linkedin-post-studio/logs/lips-gui.log`
+- **Linux**: `~/.local/share/linkedin-post-studio/logs/lips-gui.log`
+- **Windows**: `%LOCALAPPDATA%\linkedin-post-studio\logs\lips-gui.log`
+
+Inspect or tune the log path, rotation size, and backup count under **Config → Advanced Settings → Logging** (or via `LOGGING__<FIELD>` env vars), or run `lips-gui` from a terminal for live console output.
+
 ---
 
 ## Local Development, Quality Gates & Releases
