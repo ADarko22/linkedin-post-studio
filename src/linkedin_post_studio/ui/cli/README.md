@@ -8,7 +8,8 @@ browsing stored posts, and generating LinkedIn post drafts.
 Requires Python `>=3.12,<3.14` and `uv` (or an installed `lips` entry point).
 
 ```bash
-# Installed via uv tool / pipx
+# Installed via installer / uv tool / pipx / pip
+lips --version
 lips --help
 
 # Or from a local repo checkout

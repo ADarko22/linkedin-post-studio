@@ -68,7 +68,8 @@ modules so view and component modules avoid inline styling and stay unit-testabl
       keyboard-accessible descriptive popover menu for `VoiceTuning` and `KnowledgeStance` with in-place updates).
     * `post_cards.py` — `post_pill`, `post_summary_card`, `context_post_card`, `set_card_muted`, `expandable_post_card`,
       `search_result_card`, `topic_cluster_card`, and `render_post_list`.
-    * `post_modals.py` — `PostReaderModal` and `ManagedPostModal` (using `layout.modal_header` and `editor_toolbar`).
+    * `post_modals.py` — `PostReaderModal`, `ManagedPostModal`, and `AddPostModal` (using `layout.modal_header` and
+      `editor_toolbar`).
     * `import_modal.py` — `ImportPostsModal` (LinkedIn data export guidance + two-step `Shares.csv` upload, preview,
       and commit modal launched from the **Posts** tab).
     * `post_filters.py` & `hashtag_dropdown.py` — `PostFilterMenuButton`, `PostTableHeader`, and
@@ -119,19 +120,21 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   researcher/trends settings, and API key status reactively update when settings are saved without clearing unsaved
   drafts.
 * **Posts**: Reactive search, right-aligned `HashtagDropdownFilter` (debounced prefix DB search, paginated loading,
-  `OR`/`AND` match toggle, and in-menu deselect-all icon), toolbar **Import** button launching `ImportPostsModal`
-  (with a direct link to LinkedIn's data export page for `Shares.csv`, two-step preview/selection, and automatic list
-  refresh on commit), column sorting (`Words`, `Created Date`) and filtering (`Origin`, `Status`, `Created Date`) via
-  `PostTableHeader`, concise single-line post rows with word count metadata inside a fixed-height scrollable panel,
-  bottom icon pagination, post inspection/editing/deleting/copying (with clickable links and Unicode Bold/Italic
-  toolbar) via `ManagedPostModal`, and reactive reload when storage settings (DB path or page size) change.
+  `OR`/`AND` match toggle, and in-menu deselect-all icon), toolbar **Add Post** button launching `AddPostModal` (paste a
+  post manually with optional URL and `Published`/`Draft` status so new users can test Voice matching right away),
+  toolbar **Import** button launching `ImportPostsModal` (with a direct link to LinkedIn's data export page for
+  `Shares.csv`, two-step preview/selection, and automatic list refresh on commit), column sorting (`Words`,
+  `Created Date`) and filtering (`Origin`, `Status`, `Created Date`) via `PostTableHeader`, concise single-line post
+  rows with word count metadata inside a fixed-height scrollable panel, bottom icon pagination, post
+  inspection/editing/deleting/copying (with clickable links and Unicode Bold/Italic toolbar) via `ManagedPostModal`, and
+  reactive reload when posts change or storage settings (DB path or page size) change.
 * **Insights**: Full-viewport, icon-driven topic cluster space with a cluster mode selector (currently **Hashtags**,
   with **Semantic** planned), popup `PostFilterMenuButton` (`Origin`, `Status`, `Date From/To`) that dynamically updates
   cluster counts and post lists, and sort direction toggle. Displays paginated circular `topic_cluster_card` bubbles;
   clicking a cluster opens its paginated posts modal where each post opens `ManagedPostModal`. Reactively reloads
   clusters and open cluster modals when storage settings (DB path or page size) change.
-* **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` header status pill and View-mode
-  secret masking toggle, independent **AI Writer** and **AI Researcher** cards (each with its own API key input, LLM
+* **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` header status pill, installed
+  `v{version}` label, and View-mode secret masking toggle, independent **AI Writer** and **AI Researcher** cards (each with its own API key input, LLM
   model presets for Google Gemini, OpenAI (ChatGPT), and Anthropic (Claude) plus custom `<provider>/<model>` entry,
   temperature, and max tokens), a **Drafting** card, a **Trends** card (`max_results`, **Freshness** preset selector
   including `Any time`, and area-colored / editable `[[trends.sources]]` rows with curated macro-area or custom

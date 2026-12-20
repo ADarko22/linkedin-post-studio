@@ -1,9 +1,55 @@
-# linkedin-post-studio
+# LinkedIn Post Studio (`lips` / `lips-gui`)
 
-An AI-assisted drafting tool powered by **CrewAI** (supporting **Google Gemini**, **OpenAI / ChatGPT**, and
+A local-first AI studio powered by **CrewAI** (supporting **Google Gemini**, **OpenAI / ChatGPT**, and
 **Anthropic / Claude**) that retrieves relevant past posts (combining full-text search, semantic embeddings, rank
-fusion, and word-count proximity), builds a voice and knowledge context, and generates LinkedIn posts tailored to your
-style and stance.
+fusion, and word-count proximity), researches fresh web trends, and drafts LinkedIn posts in your own voice.
+
+## Quick Start (5 Minutes)
+
+### 1. Install
+
+Pick whichever method fits your machine:
+
+- **One-line installer (recommended — no Python or `uv` required)**
+  - **macOS / Linux**:
+    ```bash
+    curl -fsSL https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.sh | sh
+    ```
+  - **Windows (PowerShell)**:
+    ```powershell
+    irm https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.ps1 | iex
+    ```
+- **With `pipx`** *(Python `3.12` or `3.13`)*:
+  ```bash
+  pipx install linkedin-post-studio
+  ```
+- **With `uv`**:
+  ```bash
+  uv tool install --python 3.12 linkedin-post-studio
+  ```
+- **With `pip`** *(Python `3.12` or `3.13`, inside a virtual environment)*:
+  ```bash
+  python -m venv .venv
+  source .venv/bin/activate   # Windows: .venv\Scripts\activate
+  pip install linkedin-post-studio
+  ```
+
+### 2. Launch & Draft
+
+1. Start the local web studio:
+   ```bash
+   lips-gui
+   ```
+2. Open **Config → Edit** and add your **AI Writer** API key (and optionally an **AI Researcher** API key for Trends Research).
+3. Open **Posts** and paste 2–3 past LinkedIn posts via **+ Add Post** (or import your LinkedIn `Shares.csv` export via **Import**) so Voice & Knowledge matching can learn your style. *(First embedding use downloads the default `BAAI/bge-base-en-v1.5` model, ~440 MB.)*
+4. Open **Draft**, enter an idea, open **Draft Context** to review Voice, Knowledge, and Trends Research, and click **Generate**.
+
+## Local-First & Privacy
+
+- **100% local archive**: Your posts, embeddings, and config live locally on your machine in SQLite (`APP_DIR / "archive.db"`).
+- **Isolated secrets**: API keys are stored only in `APP_DIR / "secrets.toml"` (`0o600` permissions) and never written to `config.toml`.
+- **Human-in-the-loop only**: LinkedIn Post Studio **never** posts to LinkedIn automatically—every draft stays local for you to review, copy, and publish yourself.
+- **Localhost only**: `lips-gui` binds strictly to `127.0.0.1`.
 
 ## Interfaces
 
@@ -26,29 +72,17 @@ style and stance.
 4. **Persistence & Import**: Stores and queries posts locally in SQLite and supports importing historical posts from
    CSV (`Shares.csv`).
 
-## Requirements & Setup
+## Requirements & Local Development
 
 - **Python**: `>=3.12,<3.14`
 - **Package manager**: [`uv`](https://docs.astral.sh/uv/) (`brew install uv`)
 
-Install as a tool from GitHub:
+Run from a local clone:
 
-- With `uv`:
-   ```bash
-   uv tool install git+https://github.com/ADarko22/linkedin-post-studio.git
-   ```
-
-- With `pip` (inside a virtual environment):
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate
-   pip install git+https://github.com/ADarko22/linkedin-post-studio.git
-   ```
-
-- Or run locally from a clone:
-    ```bash
-   uv sync
-   ```
+```bash
+uv sync
+uv run lips-gui
+```
 
 ### Configuration
 
@@ -156,3 +190,9 @@ uv run pre-commit install
 | [Pydantic](https://github.com/pydantic/pydantic) & [Pydantic Settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/) | Domain models, validation, and TOML/env settings | `domain/`, `config.py`  |
 | [tomli-w](https://github.com/hukkin/tomli-w)                                                                                         | Atomic TOML writing for config and secrets       | `config_store.py`       |
 | [platformdirs](https://github.com/platformdirs/platformdirs)                                                                         | OS-standard user config and data directories     | `config.py`             |
+
+## Feedback & Bug Reports
+
+Found a bug or have ideas to improve the workflow? Please open an issue using the templates in
+[GitHub Issues](https://github.com/ADarko22/linkedin-post-studio/issues/new/choose) and include your `lips --version`
+output (also shown in the GUI **Config** header).
