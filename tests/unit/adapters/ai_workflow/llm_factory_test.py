@@ -3,6 +3,7 @@ from crewai import BaseLLM
 from pydantic import SecretStr
 
 from linkedin_post_studio.adapters.ai_workflow.llm_factory import (
+    DEFAULT_LLM_TIMEOUT_SEC,
     PromptEchoLLM,
     build_llm,
 )
@@ -84,8 +85,12 @@ def test_build_llm_online_constructs_supported_providers(
     assert llm.temperature == 0.7
     if expected_provider == "gemini":
         assert getattr(llm, "max_output_tokens", None) == 1024
+        assert getattr(llm, "client_params", None) == {
+            "http_options": {"timeout": DEFAULT_LLM_TIMEOUT_SEC * 1000}
+        }
     else:
         assert getattr(llm, "max_tokens", None) == 1024
+        assert getattr(llm, "timeout", None) == DEFAULT_LLM_TIMEOUT_SEC
 
 
 @pytest.mark.parametrize(

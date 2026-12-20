@@ -12,6 +12,8 @@ from linkedin_post_studio.config import (
     resolve_llm_provider,
 )
 
+DEFAULT_LLM_TIMEOUT_SEC = 60
+
 
 def build_llm(
     llm_settings: LlmSettings | None,
@@ -36,11 +38,20 @@ def build_llm(
         )
 
     provider = resolve_llm_provider(llm_settings.model)
-    # CrewAI's native Gemini provider uses `max_output_tokens` instead of `max_tokens`.
-    token_kwargs: dict[str, Any] = (
-        {"max_output_tokens": llm_settings.max_tokens}
+    # CrewAI's native Gemini provider uses `max_output_tokens` and ignores `timeout`,
+    # requiring `client_params.http_options.timeout` (milliseconds) to avoid infinite hangs.
+    provider_kwargs: dict[str, Any] = (
+        {
+            "max_output_tokens": llm_settings.max_tokens,
+            "client_params": {
+                "http_options": {"timeout": DEFAULT_LLM_TIMEOUT_SEC * 1000}
+            },
+        }
         if provider is not None and provider.id == "gemini"
-        else {"max_tokens": llm_settings.max_tokens}
+        else {
+            "max_tokens": llm_settings.max_tokens,
+            "timeout": DEFAULT_LLM_TIMEOUT_SEC,
+        }
     )
     try:
         # CrewAI raises ImportError on missing extras and ValueError on unknown routes.
@@ -48,7 +59,7 @@ def build_llm(
             model=llm_settings.model,
             api_key=api_key,
             temperature=llm_settings.temperature,
-            **token_kwargs,
+            **provider_kwargs,
         )
     except (ImportError, ValueError) as exc:
         raise ConfigurationError(
