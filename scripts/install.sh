@@ -5,7 +5,8 @@
 #   curl -fsSL https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.sh | sh
 set -eu
 
-# Override to test a local wheel or Git URL before publishing, e.g. LIPS_INSTALL_SPEC=./dist/<wheel>.whl
+# Override to test a local checkout, wheel, or Git URL before publishing,
+# e.g. LIPS_INSTALL_SPEC=. scripts/install.sh or LIPS_INSTALL_SPEC=./dist/<wheel>.whl scripts/install.sh
 SPEC="${LIPS_INSTALL_SPEC:-linkedin-post-studio}"
 
 if ! command -v uv >/dev/null 2>&1; then
@@ -16,9 +17,12 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 echo "Installing LinkedIn Post Studio ($SPEC)..."
-uv tool install --upgrade --python 3.12 "$SPEC"
+# --reinstall-package forces re-installing our package even for a same-version local wheel
+# without reinstalling heavy transitive dependencies (torch, sentence-transformers, crewai).
+uv tool install --upgrade --reinstall-package linkedin-post-studio --python 3.12 "$SPEC"
 
-TOOL_BIN="$HOME/.local/bin/lips-gui"
+TOOL_BIN_DIR="$(uv tool dir --bin 2>/dev/null || printf '%s' "$HOME/.local/bin")"
+TOOL_BIN="$TOOL_BIN_DIR/lips-gui"
 TOOL_PYTHON="$(uv tool dir)/linkedin-post-studio/bin/python"
 ASSETS_DIR=""
 if [ -x "$TOOL_PYTHON" ]; then
@@ -35,7 +39,12 @@ if [ "$OS_NAME" = "Darwin" ]; then
   fi
   APP_DIR="$APP_ROOT/LinkedIn Post Studio.app"
   mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
-  cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
+  APP_VERSION=""
+  if [ -x "$TOOL_PYTHON" ]; then
+    APP_VERSION=$("$TOOL_PYTHON" -c "import importlib.metadata as m; print(m.version('linkedin-post-studio'))" 2>/dev/null || true)
+  fi
+  APP_VERSION="${APP_VERSION:-0.0.0}"
+  cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -46,6 +55,10 @@ if [ "$OS_NAME" = "Darwin" ]; then
   <string>LinkedIn Post Studio</string>
   <key>CFBundleIdentifier</key>
   <string>io.github.adarko22.linkedin-post-studio</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$APP_VERSION</string>
+  <key>CFBundleVersion</key>
+  <string>$APP_VERSION</string>
   <key>CFBundleExecutable</key>
   <string>launch</string>
   <key>CFBundleIconFile</key>
@@ -57,7 +70,7 @@ if [ "$OS_NAME" = "Darwin" ]; then
 PLIST
   cat > "$APP_DIR/Contents/MacOS/launch" <<EOF
 #!/bin/sh
-export PATH="\$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH"
+export PATH="$TOOL_BIN_DIR:\$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH"
 exec "$TOOL_BIN"
 EOF
   chmod +x "$APP_DIR/Contents/MacOS/launch"
@@ -65,6 +78,10 @@ EOF
     cp "$ASSETS_DIR/app.icns" "$APP_DIR/Contents/Resources/app.icns"
   fi
   touch "$APP_DIR"
+  LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+  if [ -x "$LSREGISTER" ]; then
+    "$LSREGISTER" -f "$APP_DIR" >/dev/null 2>&1 || true
+  fi
   echo ""
   echo "Done! Launch LinkedIn Post Studio from $APP_ROOT (or Spotlight), or run: lips-gui"
 elif [ "$OS_NAME" = "Linux" ]; then
@@ -84,6 +101,9 @@ $ICON_LINE
 Terminal=false
 Categories=Office;Utility;
 EOF
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$DESKTOP_DIR" >/dev/null 2>&1 || true
+  fi
   echo ""
   echo "Done! Launch LinkedIn Post Studio from your application menu, or run: lips-gui"
 else
