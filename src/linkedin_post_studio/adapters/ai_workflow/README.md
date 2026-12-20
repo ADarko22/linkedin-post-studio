@@ -95,17 +95,26 @@ package.
 
 The `build_llm` factory method builds a `BaseLLM` based on the `LlmSettings` from [config.py](../../config.py), taking an
 optional `env_var_hint` (default `"WRITER_LLM__API_KEY"`, passed as `"RESEARCHER_LLM__API_KEY"` for the researcher) so
-missing-key `ConfigurationError` hints point to the right variable. A custom `PromptEchoLLM` class, which extends
-`BaseLLM`, is provided as an 'offline' option, useful for development and debugging what prompts would be sent to an
-'online' LLM.
+missing-key `ConfigurationError` hints point to the right variable. Local providers with `requires_api_key=False` (such
+as `ollama/<model>`) omit the API key and pass `resolved_base_url` (defaulting to `http://localhost:11434`). A custom
+`PromptEchoLLM` class, which extends `BaseLLM`, is provided as an 'offline' option, useful for development and debugging
+what prompts would be sent to an 'online' LLM.
 
 #### The [llm_errors.py](llm_errors.py)
 
 `format_llm_error(exc, *, model="", operation="Draft generation")` translates raw provider SDK exceptions (walking
 `__cause__` / `__context__` chains and HTTP status codes `401`, `403`, `404`, `429`, `500`, `502`, `503`, `529`) into
-concise, actionable user-facing messages. For unrecognized errors, it strips raw JSON/dict payloads and redacts API key
-fragments (`Bearer`, `x-api-key`, `sk-...`, `AIza...`, query-string keys) before returning a bounded message so secrets
-and raw SDK dumps never reach CLI or GUI output.
+concise, actionable user-facing messages. Connectivity and DNS failures (when no HTTP status code is present) are
+separated from provider-side `5xx`/timeout outages and tailor guidance for local providers (e.g. Ollama) vs cloud
+providers. For unrecognized errors, it strips raw JSON/dict payloads and redacts API key fragments (`Bearer`,
+`x-api-key`, `sk-...`, `AIza...`, query-string keys) before returning a bounded message so secrets and raw SDK dumps
+never reach CLI or GUI output.
+
+#### The [ephemeral_crew.py](ephemeral_crew.py)
+
+`EphemeralCrew` subclasses CrewAI's `Crew` with a no-op `_task_output_handler` so CrewAI never writes its internal
+`latest_kickoff_task_outputs.db` SQLite cache into `APP_DIR` on crew initialization or kickoff. Both `WriterCrew` and
+`ResearcherCrew` instantiate `EphemeralCrew`.
 
 ### The [CrewaiTrendResearcher](crewai_trend_researcher.py)
 

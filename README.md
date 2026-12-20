@@ -51,8 +51,9 @@ click (no terminal needed after install):
 1. **Launch the app** from your desktop shortcut (or run `lips-gui`). LinkedIn Post Studio opens in its own native
    desktop window *(closing the window shuts down the app cleanly; set `LIPS_BROWSER=1` if you prefer opening in your
    web browser)*.
-2. **Add an AI API key**: Click the setup banner (or open **Config → Edit**) and enter your **AI Writer** key (Google
-   Gemini, OpenAI, or Anthropic). Add an **AI Researcher** key too if you want Trends Research.
+2. **Configure an AI provider**: Click the setup banner (or open **Config → Edit**) and enter your **AI Writer** API key
+   (Google Gemini, OpenAI, or Anthropic)—or choose **Ollama (Local)** to run models locally with no API key. Configure
+   **AI Researcher** too if you want Trends Research.
 3. **Seed your voice**: Open **Posts** and click **+ Add Post** to paste 2–3 of your past LinkedIn posts—or click
    **Import** to upload LinkedIn's `Shares.csv` export. *(First embedding use downloads the default
    `BAAI/bge-base-en-v1.5` model, ~440 MB.)*
@@ -60,6 +61,18 @@ click (no terminal needed after install):
    references, and Trends Research briefs, then click **Generate**.
 5. **Review & save**: Polish with the Unicode Bold/Italic toolbar, click **Save** (choose **Draft** or **Published** and
    **AI Draft / AI Edit / Human**), and copy when ready to post on LinkedIn.
+
+### Using Local Models (Ollama)
+
+You can run LinkedIn Post Studio completely locally with [Ollama](https://ollama.com/download) (no API key required):
+
+1. Install and start Ollama (`ollama serve`), then pull a model—for example:
+   ```sh
+   ollama pull llama3.2
+   ```
+2. In **Config → Edit**, set **Provider** to **Ollama (Local)** and pick or type your pulled model name (e.g. `llama3.2`,
+   `qwen2.5:7b`, `gemma3:4b`, `mistral`).
+3. Leave **Base URL** blank to use `http://localhost:11434`, or enter a custom Ollama host URL.
 
 *Prefer the command line? See the [CLI Reference (`lips`)](src/linkedin_post_studio/ui/cli/README.md).*
 
@@ -79,6 +92,16 @@ click (no terminal needed after install):
 Found a bug or have an idea? Open an issue in
 [GitHub Issues](https://github.com/ADarko22/linkedin-post-studio/issues/new/choose) and include your version (shown in
 the GUI **Config** header or via `lips --version`).
+
+### Logs & Troubleshooting
+
+When launched from your desktop app/shortcut, LinkedIn Post Studio writes rotating logs to:
+- **macOS**: `~/Library/Application Support/linkedin-post-studio/logs/lips-gui.log`
+- **Linux**: `~/.local/share/linkedin-post-studio/logs/lips-gui.log`
+- **Windows**: `%LOCALAPPDATA%\linkedin-post-studio\logs\lips-gui.log`
+
+You can inspect or customize the log path, rotation size (default `2 MB`), and backup count under **Config → Advanced
+Settings → Logging** (or run `lips-gui` from a terminal for live console output).
 
 ## For Developers & Contributors
 

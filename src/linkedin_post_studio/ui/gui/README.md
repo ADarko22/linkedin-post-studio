@@ -136,12 +136,15 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   clicking a cluster opens its paginated posts modal where each post opens `ManagedPostModal`. Reactively reloads
   clusters and open cluster modals when storage settings (DB path or page size) change.
 * **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` header status pill, installed
-  `v{version}` label, and View-mode secret masking toggle, independent **AI Writer** and **AI Researcher** cards (each with its own API key input, LLM
-  model presets for Google Gemini, OpenAI (ChatGPT), and Anthropic (Claude) plus custom `<provider>/<model>` entry,
-  temperature, and max tokens), a **Drafting** card, a **Trends** card (`max_results`, **Freshness** preset selector
-  including `Any time`, and area-colored / editable `[[trends.sources]]` rows with curated macro-area or custom
-  category labels), collapsible **Advanced Settings** (*Embedding*, *Storage*), curated embedding presets with
-  dimension-change warning, locked `Set via <ENV_VAR>` badges for environment overrides, atomic persistence
-  (`config.toml` + `0o600` `secrets.toml`), busy-task guard preventing reloads mid-job, and selective live `AppContext`
-  reload.
-* **Light / Dark Theme**: Toggle between low-contrast pastel light and dark palettes from the header theme button.
+  `v{version}` label, **Local Models (Ollama)** and **API Keys** info popovers, and View-mode secret masking toggle;
+  independent **AI Writer** and **AI Researcher** cards (presets for Google Gemini, OpenAI (ChatGPT), Anthropic
+  (Claude), and **Ollama (Local)** with optional `Base URL`, plus custom `<provider>/<model>` entry, temperature, and
+  max tokens), a **Drafting** card, a **Trends** card (`max_results`, **Freshness** preset selector including
+  `Any time`, and area-colored / editable `[[trends.sources]]` rows with curated macro-area or custom category labels),
+  collapsible **Advanced Settings** (*Embedding*, *Storage*, *Logging* — rotating log file path, max size MB, backup
+  count), curated embedding presets with dimension-change warning, locked `Set via <ENV_VAR>` badges for environment
+  overrides, atomic persistence (`config.toml` + `0o600` `secrets.toml`), busy-task guard preventing reloads mid-job,
+  and selective live `AppContext` reload.
+* **Dark / Light Theme & Notifications**: Opens in the low-contrast blue-grey dark palette by default (toggleable to
+  light from the header button). Notifications stack non-invasively in the top-left corner below the header via
+  `primitives.notify(...)` with a compact `×` dismiss button.

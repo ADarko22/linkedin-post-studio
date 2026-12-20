@@ -72,13 +72,14 @@ Precedence (highest to lowest): **Environment variables** → **`APP_DIR/secrets
 | `LIPS_NO_BROWSER`         | GUI       | `0`          | Set to `1` to run headless on localhost without opening a native window or browser.                |
 | `LIPS_DEV_RELOAD`         | GUI (dev) | `0`          | Set to `1` to enable NiceGUI/Uvicorn live reload watching `src/`.                                  |
 | `WRITER_LLM__API_KEY`     | CLI & GUI | *(unset)*    | Writer LLM provider API key (overrides `secrets.toml`).                                            |
-| `WRITER_LLM__<FIELD>`     | CLI & GUI | *(see file)* | Override writer `API_KEY`, `MODEL`, `TEMPERATURE`, or `MAX_TOKENS`.                                |
+| `WRITER_LLM__<FIELD>`     | CLI & GUI | *(see file)* | Override writer `API_KEY`, `MODEL`, `BASE_URL`, `TEMPERATURE`, or `MAX_TOKENS`.                    |
 | `RESEARCHER_LLM__API_KEY` | CLI & GUI | *(unset)*    | Researcher LLM provider API key (never falls back to `WRITER_LLM`).                                |
-| `RESEARCHER_LLM__<FIELD>` | CLI & GUI | *(see file)* | Override researcher `API_KEY`, `MODEL`, `TEMPERATURE` (default `0.2`), or `MAX_TOKENS`.            |
+| `RESEARCHER_LLM__<FIELD>` | CLI & GUI | *(see file)* | Override researcher `API_KEY`, `MODEL`, `BASE_URL`, `TEMPERATURE` (default `0.2`), or `MAX_TOKENS`. |
 | `TRENDS__<FIELD>`         | CLI & GUI | *(see file)* | Override `MAX_RESULTS` (`1–10`), `RECENCY_DAYS` (`0–365`; `0` = any time), or `SOURCES` (JSON).    |
 | `DRAFTING__<FIELD>`       | CLI & GUI | *(see file)* | Override `VOICE_EXAMPLES_COUNT`, `KNOWLEDGE_EXAMPLES_COUNT`, or `DRAFT_HISTORY_LIMIT`.             |
 | `EMBEDDING__<FIELD>`      | CLI & GUI | *(see file)* | Override `MODEL_NAME`, `LOCAL_MODEL_PATH`, or `DEVICE` (`auto`, `cpu`, `cuda`, `mps`).             |
 | `STORAGE__<FIELD>`        | CLI & GUI | *(see file)* | Override `DB_PATH` or `POST_GET_ALL_PAGE_SIZE`.                                                    |
+| `LOGGING__<FIELD>`        | GUI       | *(see file)* | Override `FILE_PATH` (default `APP_DIR/logs/lips-gui.log`), `MAX_SIZE_MB` (`1–50`), or `BACKUP_COUNT` (`1–10`). |
 
 ### 3. Supported LLM Providers
 
@@ -86,6 +87,7 @@ Configured independently for `[writer_llm]` and `[researcher_llm]` in `<provider
 - **Google Gemini**: e.g. `gemini/gemini-3.5-flash-lite` (default), `gemini/gemini-3.8-flash`, `gemini/gemini-4-hydrogen`, `gemini/gemini-4-neon`, `gemini/gemini-4-carbon` (`temperature` `0.0–2.0`)
 - **OpenAI (ChatGPT)**: e.g. `openai/gpt-6.2-sol`, `openai/gpt-6.2-astra`, `openai/gpt-6.1-terra`, `openai/gpt-6-luna`, `openai/gpt-5.4`, `openai/gpt-5.4-mini` (`temperature` `0.0–2.0`)
 - **Anthropic (Claude)**: e.g. `anthropic/claude-sonnet-5-5`, `anthropic/claude-opus-5-5`, `anthropic/claude-haiku-5-5`, `anthropic/claude-fable-5-2`, `anthropic/claude-sonnet-4-6`, `anthropic/claude-opus-4-6` (`temperature` `0.0–1.0`)
+- **Ollama (Local)**: e.g. `ollama/llama3.2`, `ollama/qwen2.5:7b`, `ollama/gemma3:4b`, `ollama/mistral` (no API key required; defaults to `base_url = "http://localhost:11434"`, `temperature` `0.0–2.0`)
 
 ---
 
@@ -97,6 +99,9 @@ uv run pre-commit install
 
 # Local GUI with live reload (point LIPS_CONFIG to /tmp so tracked ./config.toml stays clean)
 LIPS_DEV_RELOAD=1 LIPS_CONFIG=/tmp/lips-dev.toml uv run python -m linkedin_post_studio.ui.gui.app
+
+# Test the desktop installer locally from your working tree (or a built wheel in dist/)
+LIPS_INSTALL_SPEC=. scripts/install.sh
 
 # Quality gates
 uv run ruff check . && uv run ruff format --check .
