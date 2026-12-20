@@ -184,7 +184,6 @@ class LayoutClass:
     BREAK_ALL = "break-all"
     BTN_SOFT = "lips-btn-soft"
     BTN_SOFT_POSITIVE = "lips-btn-soft-positive"
-    BTN_HOVER = "lips-hover-btn"
     MODAL_HEADER_LEFT = "items-center gap-2 min-w-0"
     TOGGLE_SOFT = "lips-btn-soft"
     FILTER_MENU_CARD = "lips-surface w-80 max-w-[92vw] p-3.5 gap-3"

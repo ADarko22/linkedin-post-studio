@@ -164,7 +164,7 @@ def build_insights_tab(ctx: AppContext) -> None:
 
         # todo handle other clusters and remove this if
         if selected_mode != ClusterMode.HASHTAG:
-            ui.notify("This clustering mode is coming soon.", type="info")
+            primitives.notify("This clustering mode is coming soon.", type="info")
             _sync_mode_select(state.mode.value)
             return None
 

@@ -219,7 +219,7 @@ class ImportPostsModal:
             self._upload_widget.reset()
             self._state.clear_upload()
             self._path_input.set_value("")
-            ui.notify("Uploaded file is not valid UTF-8 text.", type="negative")
+            primitives.notify("Uploaded file is not valid UTF-8 text.", type="negative")
             return
         filename = e.file.name.strip()
         self._state.set_uploaded(filename, raw_csv)
@@ -238,7 +238,9 @@ class ImportPostsModal:
             return
         raw_path = (self._path_input.value or "").strip()
         if not raw_path:
-            ui.notify("Upload a CSV file or enter a path first.", type="warning")
+            primitives.notify(
+                "Upload a CSV file or enter a path first.", type="warning"
+            )
             return
 
         if (
@@ -252,7 +254,7 @@ class ImportPostsModal:
         else:
             csv_path = Path(raw_path).expanduser()
             if not csv_path.is_file():
-                ui.notify(f"File not found: {csv_path}", type="negative")
+                primitives.notify(f"File not found: {csv_path}", type="negative")
                 return
 
             def _run_parse() -> CsvImporterPrepareResult:
@@ -265,7 +267,7 @@ class ImportPostsModal:
             except (csv.Error, UnicodeDecodeError, OSError) as exc:
                 if self._dialog.is_deleted:
                     return
-                ui.notify(f"Failed to read CSV: {exc}", type="negative")
+                primitives.notify(f"Failed to read CSV: {exc}", type="negative")
                 return
             finally:
                 self._set_busy(False)
@@ -281,7 +283,7 @@ class ImportPostsModal:
             return
         selected = self._state.selected_posts()
         if not selected:
-            ui.notify("Select at least one post to import.", type="warning")
+            primitives.notify("Select at least one post to import.", type="warning")
             return
 
         async def _import() -> None:
@@ -295,12 +297,12 @@ class ImportPostsModal:
                 committed_count = result.committed_count
             except Exception as exc:
                 if not self._dialog.is_deleted:
-                    ui.notify(f"Failed to import posts: {exc}", type="negative")
+                    primitives.notify(f"Failed to import posts: {exc}", type="negative")
                 return
             finally:
                 if committed_count is not None and not self._dialog.is_deleted:
                     # Notify before clearing containers and closing the modal.
-                    ui.notify(
+                    primitives.notify(
                         f"Imported {committed_count} post(s) into your archive.",
                         type="positive",
                     )

@@ -306,7 +306,7 @@ class _ArchiveRolePane:
                 or seq != self._search_seq
             ):
                 return
-            ui.notify(f"Archive search failed: {exc}", type="negative")
+            primitives.notify(f"Archive search failed: {exc}", type="negative")
             return
         if (
             self._search_box.is_deleted
@@ -536,7 +536,7 @@ class DraftContextDialog:
         self, item: ContextItem, checked: bool, cb: ui.checkbox
     ) -> None:
         if not self._state.toggle_selection(item, checked):
-            ui.notify(
+            primitives.notify(
                 f"Limit: max {self._state.limit_for(item.role)} {item.role}.",
                 type="warning",
             )
@@ -554,7 +554,7 @@ class DraftContextDialog:
     def _add_manual(self, post: Post, role: Role) -> None:
         selected = self._state.add_manual(post, role)
         # Notify before clearing search/card containers that may hold the clicked control.
-        ui.notify(
+        primitives.notify(
             f"Added to {section_for_id(role).label}"
             + ("" if selected else " (unchecked: limit reached)"),
             type="positive" if selected else "warning",

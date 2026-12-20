@@ -301,7 +301,7 @@ class TrendsPane:
         if self.container.is_deleted:
             return
         self._api_key_banner.set_visibility(
-            not self._ctx.config.has_researcher_api_key and not self._ctx.offline
+            not self._ctx.config.researcher_llm.is_configured and not self._ctx.offline
         )
         enabled = [s.name for s in self._ctx.config.trends.sources if s.enabled]
         if enabled:
@@ -343,7 +343,7 @@ class TrendsPane:
         # Bind to the long-lived pane slot so post-await notifications never fail if
         # a transient child control (like the empty-state Research button) was cleared.
         with self.container:
-            ui.notify(message, **kwargs)
+            primitives.notify(message, **kwargs)
 
     def render_keywords(self) -> None:
         if self._chips_row.is_deleted:
@@ -708,11 +708,11 @@ class TrendsPane:
                     result_warnings = list(result.warnings)
             except ConfigurationError as exc:
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
-                self._notify(message, type="warning", close_button=True, timeout=8000)
+                self._notify(message, type="warning", timeout=8000)
                 return
             except TrendResearchError as exc:
                 message = str(exc) or "Trend research failed. Please try again."
-                self._notify(message, type="negative", close_button=True, timeout=8000)
+                self._notify(message, type="negative", timeout=8000)
                 return
             except Exception:
                 logger.exception("Unexpected trend research failure")
@@ -732,7 +732,7 @@ class TrendsPane:
 
             self._state.merge_trend_results(result_items)
             for warning in result_warnings:
-                self._notify(warning, type="warning", close_button=True, timeout=8000)
+                self._notify(warning, type="warning", timeout=8000)
             if stopped_early:
                 msg = (
                     f"Research stopped — showing {len(result_items)} item(s) found so far."

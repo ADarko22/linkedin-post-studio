@@ -429,7 +429,6 @@ class DraftContextState:
         for role, selections in role_selections:
             manual = [x for x in self.items_for(role) if x.source == "manual"]
             manual_ids = {x.post.id for x in manual}
-            slots = max(0, self.limit_for(role) - sum(1 for x in manual if x.selected))
             auto: list[ContextItem] = []
             for sel in selections:
                 if sel.post_id in manual_ids:
@@ -447,12 +446,13 @@ class DraftContextState:
                     if isinstance(sel, KnowledgeSelection)
                     else KnowledgeStance.NEUTRAL
                 )
+                # Leave auto-suggested items unchecked so users explicitly opt in to context.
                 auto.append(
                     ContextItem(
                         post=post,
                         role=role,
                         source="auto",
-                        selected=len(auto) < slots,
+                        selected=False,
                         tuning=tuning,
                         stance=stance,
                     )

@@ -38,7 +38,7 @@ def formatting_toolbar(
             current, start, end, style
         )
         if new_start == new_end:
-            ui.notify("Select text to format.", type="info")
+            primitives.notify("Select text to format.", type="info")
             return
         editor.set_value(new_text)
         s16 = utf16_offset(new_text, new_start)
@@ -53,10 +53,10 @@ def formatting_toolbar(
     def _copy_editor() -> None:
         text = str(editor.value or "")
         if not text.strip():
-            ui.notify("Nothing to copy.", type="warning")
+            primitives.notify("Nothing to copy.", type="warning")
             return
         ui.clipboard.write(text)
-        ui.notify("Copied to clipboard.", type="positive")
+        primitives.notify("Copied to clipboard.", type="positive")
 
     with primitives.row(full_width=False, gap="xs", shrink=True) as toolbar:
         primitives.icon_button(

@@ -349,25 +349,6 @@ body {
 .lips-btn-soft-positive:hover {
   background: var(--lips-btn-soft-pos-hover) !important;
 }
-.lips-hover-btn .block {
-  max-width: 0;
-  opacity: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  margin-left: 0;
-  transition: max-width 0.18s ease, opacity 0.15s ease, margin-left 0.18s ease;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lips-hover-btn .block {
-    transition: none;
-  }
-}
-.lips-hover-btn:hover .block,
-.lips-hover-btn:focus-visible .block {
-  max-width: 120px;
-  opacity: 1;
-  margin-left: 6px;
-}
 .lips-kv-row {
   border-bottom: 1px solid var(--lips-border);
 }
@@ -726,4 +707,39 @@ body {
 .lips-ctx-trigger-active {
   background: var(--lips-btn-soft-bg);
   border-color: var(--q-primary);
+}
+
+/* Non-invasive top-left notification stack (positioned below the 48px header) */
+.q-notifications__list--top.items-start {
+  top: 56px !important;
+  left: 12px !important;
+  gap: 6px;
+}
+.q-notification.lips-toast {
+  margin: 0 !important;
+  padding: 5px 8px 5px 12px;
+  min-height: 32px;
+  max-width: 340px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+.q-notification.lips-toast .q-notification__message {
+  padding: 2px 0;
+}
+.q-notification.lips-toast .q-notification__actions {
+  margin-left: 6px;
+  padding: 0;
+}
+.q-notification.lips-toast .q-notification__actions .q-btn {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0 4px;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.8;
+}
+.q-notification.lips-toast .q-notification__actions .q-btn:hover {
+  opacity: 1;
 }

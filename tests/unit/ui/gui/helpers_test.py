@@ -19,6 +19,7 @@ from linkedin_post_studio.domain.query import PostSortField, SortDirection
 from linkedin_post_studio.ui.gui.helpers import (
     TaskTracker,
     apply_unicode_style_to_selection,
+    build_notify_options,
     find_textarea_js,
     run_blocking,
     toggle_post_sort,
@@ -213,3 +214,33 @@ def test_task_tracker_schedules_logs_failures_and_cancels(
     assert "Background UI task failed" in error_records[0].getMessage()
     assert error_records[0].exc_info is not None
     assert isinstance(error_records[0].exc_info[1], RuntimeError)
+
+
+def test_build_notify_options_defaults_and_overrides() -> None:
+    assert build_notify_options(type="positive") == {
+        "position": "top-left",
+        "close_button": "×",
+        "timeout": 3500,
+        "classes": "lips-toast",
+        "type": "positive",
+    }
+    assert build_notify_options(type="negative")["timeout"] == 6000
+    assert build_notify_options(type="warning")["timeout"] == 6000
+    assert build_notify_options(type="ongoing")["timeout"] == 0
+    assert "type" not in build_notify_options()
+
+    custom = build_notify_options(
+        type="warning",
+        timeout=8000,
+        close_button=False,
+        classes="extra-cls",
+        group=False,
+    )
+    assert custom == {
+        "position": "top-left",
+        "close_button": False,
+        "timeout": 8000,
+        "classes": "lips-toast extra-cls",
+        "type": "warning",
+        "group": False,
+    }

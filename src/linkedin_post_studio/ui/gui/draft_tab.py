@@ -69,7 +69,9 @@ def build_draft_tab(
                     size="sm",
                     on_click=on_open_settings,
                 ).classes(LayoutClass.SHRINK_0)
-        api_key_banner.set_visibility(not ctx.config.has_api_key and not ctx.offline)
+        api_key_banner.set_visibility(
+            not ctx.config.writer_llm.is_configured and not ctx.offline
+        )
 
         with layout.split_workspace(ratio="2:3"):
             with layout.panel_card(size="fill"):
@@ -133,7 +135,6 @@ def build_draft_tab(
                             "Context",
                             icon="auto_awesome",
                             variant="outline",
-                            hover_label=True,
                             tooltip="Build context from archive",
                         )
                         gen_btn = primitives.button(
@@ -162,7 +163,6 @@ def build_draft_tab(
                             "Use as Idea",
                             icon="north_west",
                             variant="flat",
-                            hover_label=True,
                             tooltip="Copy draft to Idea",
                         )
                         use_idea_btn.set_enabled(False)
@@ -257,7 +257,7 @@ def build_draft_tab(
     async def on_build() -> None:
         idea = (idea_area.value or "").strip()
         if not idea:
-            ui.notify("Write an idea first.", type="warning")
+            primitives.notify("Write an idea first.", type="warning")
             return
         target_word_count = int(words_input.value or DEFAULT_TARGET_WORDS)
 
@@ -284,7 +284,7 @@ def build_draft_tab(
             except Exception as exc:
                 if build_btn.is_deleted:
                     return
-                ui.notify(f"Failed to build context: {exc}", type="negative")
+                primitives.notify(f"Failed to build context: {exc}", type="negative")
                 return
             if build_btn.is_deleted:
                 return
@@ -299,7 +299,7 @@ def build_draft_tab(
     async def on_generate() -> None:
         idea = (idea_area.value or "").strip()
         if not idea:
-            ui.notify("Write an idea first.", type="warning")
+            primitives.notify("Write an idea first.", type="warning")
             return
         hist_state.sync_active_text(editor.value or "")
 
@@ -321,38 +321,38 @@ def build_draft_tab(
                 sync_editor_actions()
                 render_history()
                 sync_status()
-                ui.notify("Draft generated.", type="positive")
+                primitives.notify("Draft generated.", type="positive")
             except ConfigurationError as exc:
                 if editor.is_deleted:
                     return
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
                 sync_status()
-                ui.notify(message, type="warning", close_button=True, timeout=8000)
+                primitives.notify(message, type="warning", timeout=8000)
             except DraftGenerationError as exc:
                 if editor.is_deleted:
                     return
                 message = str(exc) or "Draft generation failed. Please try again."
                 sync_status()
-                ui.notify(message, type="negative", close_button=True, timeout=8000)
+                primitives.notify(message, type="negative", timeout=8000)
             except Exception as exc:
                 if editor.is_deleted:
                     return
                 sync_status()
-                ui.notify(f"Unexpected error: {exc}", type="negative")
+                primitives.notify(f"Unexpected error: {exc}", type="negative")
 
         await layout.run_with_disabled([gen_btn, build_btn], _generate)
 
     def on_use_idea() -> None:
         txt = (editor.value or "").strip()
         if not txt:
-            ui.notify("No draft text.", type="warning")
+            primitives.notify("No draft text.", type="warning")
             return
         idea_area.set_value(txt)
-        ui.notify("Copied draft to Idea.", type="info")
+        primitives.notify("Copied draft to Idea.", type="info")
 
     def open_save_dialog() -> None:
         if not (editor.value or "").strip():
-            ui.notify("Draft cannot be empty.", type="warning")
+            primitives.notify("Draft cannot be empty.", type="warning")
             return
         save_status_toggle.set_value(PostStatus.DRAFT.value)
         save_origin_toggle.set_value(
@@ -368,7 +368,7 @@ def build_draft_tab(
                 editor.value or "", status, origin=origin
             )
         except ValueError as exc:
-            ui.notify(str(exc), type="warning")
+            primitives.notify(str(exc), type="warning")
             return
         target_entry = hist_state.current()
 
@@ -380,14 +380,14 @@ def build_draft_tab(
             except Exception as exc:
                 if editor.is_deleted:
                     return
-                ui.notify(f"Failed to save post: {exc}", type="negative")
+                primitives.notify(f"Failed to save post: {exc}", type="negative")
                 return
             if target_entry is not None:
                 hist_state.mark_entry_saved(target_entry, saved_label)
             ctx.notify_posts_changed()
             if editor.is_deleted:
                 return
-            ui.notify(f"Saved ({saved_label}).", type="positive")
+            primitives.notify(f"Saved ({saved_label}).", type="positive")
             save_dialog.close()
             render_history()
             sync_status()
@@ -399,7 +399,9 @@ def build_draft_tab(
         if any(w.is_deleted for w in (api_key_banner, ctx_chip)):
             return
         if "writer_llm" in changed:
-            api_key_banner.set_visibility(not new_cfg.has_api_key and not ctx.offline)
+            api_key_banner.set_visibility(
+                not new_cfg.writer_llm.is_configured and not ctx.offline
+            )
         if "drafting" in changed:
             ctx_state.sync_config(new_cfg)
             hist_state.sync_config(new_cfg)

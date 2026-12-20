@@ -181,3 +181,37 @@ def toggle_post_sort(
         )
         return target_by, next_dir
     return target_by, SortDirection.DESC
+
+
+NotifyTone = Literal["positive", "negative", "warning", "info", "ongoing"]
+
+_DEFAULT_NOTIFY_TIMEOUT_MS: dict[NotifyTone | None, int] = {
+    "positive": 3500,
+    "info": 3500,
+    "warning": 6000,
+    "negative": 6000,
+    "ongoing": 0,
+    None: 3500,
+}
+
+
+def build_notify_options(
+    *,
+    type: NotifyTone | None = None,
+    timeout: int | None = None,
+    close_button: bool | str = "×",
+    classes: str | None = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    """Build Quasar Notify options for non-invasive, dismissible top-left toasts."""
+    merged_classes = f"lips-toast {classes}".strip() if classes else "lips-toast"
+    options: dict[str, Any] = {
+        "position": "top-left",
+        "close_button": close_button,
+        "timeout": _DEFAULT_NOTIFY_TIMEOUT_MS[type] if timeout is None else timeout,
+        "classes": merged_classes,
+    }
+    if type is not None:
+        options["type"] = type
+    options.update(kwargs)
+    return options

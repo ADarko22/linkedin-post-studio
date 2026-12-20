@@ -37,10 +37,10 @@ class PostReaderModal:
 
         def _copy_post() -> None:
             if self._current_post is None or not self._current_post.body.strip():
-                ui.notify("Nothing to copy.", type="warning")
+                primitives.notify("Nothing to copy.", type="warning")
                 return
             ui.clipboard.write(self._current_post.body)
-            ui.notify("Copied to clipboard.", type="positive")
+            primitives.notify("Copied to clipboard.", type="positive")
 
         with layout.modal_dialog(size, blur=blur) as (dialog, _):
             self.dialog = dialog
@@ -168,7 +168,7 @@ class ManagedPostModal:
             try:
                 updated = apply_post_body_edit(self._active_post, raw_body)
             except ValueError as exc:
-                ui.notify(str(exc), type="warning")
+                primitives.notify(str(exc), type="warning")
                 return
             try:
                 await layout.run_with_embedding_feedback(
@@ -177,13 +177,13 @@ class ManagedPostModal:
                 )
             except Exception as exc:
                 if not self.modal.dialog.is_deleted:
-                    ui.notify(f"Failed to update post: {exc}", type="negative")
+                    primitives.notify(f"Failed to update post: {exc}", type="negative")
                 return
             if self.modal.dialog.is_deleted:
                 return
             self._active_post = updated
             self.modal.close()
-            ui.notify("Post updated.", type="positive")
+            primitives.notify("Post updated.", type="positive")
             self._ctx.notify_posts_changed()
             if self._on_mutated is not None:
                 await self._on_mutated()
@@ -219,14 +219,14 @@ class ManagedPostModal:
                 )
             except Exception as exc:
                 if not self.modal.dialog.is_deleted:
-                    ui.notify(f"Failed to delete post: {exc}", type="negative")
+                    primitives.notify(f"Failed to delete post: {exc}", type="negative")
                 return
             if self.modal.dialog.is_deleted:
                 return
             self._active_post = None
             confirm_dialog.close()
             self.modal.close()
-            ui.notify("Post deleted.", type="positive")
+            primitives.notify("Post deleted.", type="positive")
             self._ctx.notify_posts_changed()
             if self._on_mutated is not None:
                 await self._on_mutated()
@@ -315,7 +315,7 @@ class AddPostModal:
     async def _save(self) -> None:
         body = (self._body.value or "").strip()
         if not body:
-            ui.notify("Post text cannot be empty.", type="warning")
+            primitives.notify("Post text cannot be empty.", type="warning")
             return
         post = create_post(
             body,
@@ -328,11 +328,11 @@ class AddPostModal:
             )
         except Exception as exc:
             if not self.dialog.is_deleted:
-                ui.notify(f"Failed to add post: {exc}", type="negative")
+                primitives.notify(f"Failed to add post: {exc}", type="negative")
             return
         # Notify other tabs even if this client disconnected mid-save.
         self._ctx.notify_posts_changed()
         if self.dialog.is_deleted:
             return
-        ui.notify("Post added.", type="positive")
+        primitives.notify("Post added.", type="positive")
         self.dialog.close()

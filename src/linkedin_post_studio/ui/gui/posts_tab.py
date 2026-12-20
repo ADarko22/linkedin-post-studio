@@ -121,7 +121,6 @@ def build_posts_tab(ctx: AppContext) -> None:
                 "Add Post",
                 icon="add",
                 variant="outline",
-                hover_label=True,
                 tooltip="Paste a post manually",
                 on_click=add_post_modal.open,
             )
@@ -129,7 +128,6 @@ def build_posts_tab(ctx: AppContext) -> None:
                 "Import",
                 icon="upload_file",
                 variant="outline",
-                hover_label=True,
                 tooltip="Import posts from LinkedIn Shares.csv",
                 on_click=import_modal.open,
             )

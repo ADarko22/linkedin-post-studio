@@ -279,7 +279,7 @@ class ConfigState:
 
     @staticmethod
     def status_pill(config: AppConfig) -> tuple[str, Literal["ready", "warning"]]:
-        if config.has_api_key:
+        if config.writer_llm.is_configured:
             return ("Ready", "ready")
         return ("API Key Required", "warning")
 
@@ -379,15 +379,21 @@ class ConfigState:
                 llm_models_for_provider(cur_provider, cur_model or None),
                 cur_model or None,
             )
-        active_provider, active_model = split_llm_model(
-            llm_settings(active_config, section).model
-        )
+        active_llm = llm_settings(active_config, section)
+        active_provider, active_model = split_llm_model(active_llm.model)
         preserved = (
             active_model if new_provider == active_provider and active_model else None
         )
         options = llm_models_for_provider(new_provider, preserved)
         selected_model = preserved or (options[0] if options else "")
         self.set_field(model_field, join_llm_model(new_provider, selected_model))
+        # Clear stale local/custom base_url when switching to a hosted provider so it cannot
+        # silently persist once the Base URL input is hidden.
+        base_url_field = f"{section}.base_url"
+        if new_provider == active_provider:
+            self.set_field(base_url_field, active_llm.base_url)
+        elif new_provider not in ("ollama", "custom"):
+            self.set_field(base_url_field, "")
         return (options, selected_model or None)
 
     def select_model(
@@ -412,6 +418,11 @@ class ConfigState:
         self.set_field(model_field, full_model)
         if "/" in selected_model and full_model:
             resolved_provider, resolved_model = split_llm_model(full_model)
+            if resolved_provider != current_provider and resolved_provider not in (
+                "ollama",
+                "custom",
+            ):
+                self.set_field(f"{section}.base_url", "")
             options = llm_models_for_provider(resolved_provider, resolved_model or None)
             return (resolved_provider, options, resolved_model or None)
         options = llm_models_for_provider(current_provider, selected_model or None)
@@ -455,6 +466,9 @@ class ConfigState:
             return False
         current = self.form_values.get(model_field)
         if current is None or not str(current).strip():
+            return False
+        current_spec = resolve_llm_provider(str(current))
+        if current_spec is not None and not current_spec.requires_api_key:
             return False
         return provider_prefix(str(current)) != provider_prefix(active_llm.model)
 

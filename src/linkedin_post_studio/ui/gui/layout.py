@@ -97,7 +97,7 @@ def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavig
         warning=styles.COLOR_WARNING,
         negative=styles.COLOR_NEGATIVE,
     )
-    dark = ui.dark_mode(value=False)
+    dark = ui.dark_mode(value=True)
 
     with ui.column().classes(LayoutClass.APP_SHELL_COL):
         with (
@@ -124,7 +124,7 @@ def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavig
                         tab_widgets.append(tab_w)
 
                 theme_btn = primitives.icon_button(
-                    "dark_mode", tooltip="Toggle dark / light theme"
+                    "light_mode", tooltip="Toggle dark / light theme"
                 )
 
                 def _toggle_theme() -> None:

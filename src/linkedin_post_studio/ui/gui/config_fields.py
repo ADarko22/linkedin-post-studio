@@ -52,12 +52,24 @@ def render_number_field(
 
 
 def render_text_field(
-    state: ConfigState, field_key: str, label: str, *, fallback: str = ""
-) -> None:
+    state: ConfigState,
+    field_key: str,
+    label: str,
+    *,
+    fallback: str = "",
+    placeholder: str = "",
+) -> ui.input:
     val = str(state.form_values.get(field_key, fallback))
     with field_block(state, field_key) as locked:
-        inp = primitives.text_input(label, value=val, clearable=False, disabled=locked)
+        inp = primitives.text_input(
+            label,
+            value=val,
+            placeholder=placeholder,
+            clearable=False,
+            disabled=locked,
+        )
         inp.on_value_change(lambda e, k=field_key: state.set_field(k, e.value or ""))
+    return inp
 
 
 def render_select_field(

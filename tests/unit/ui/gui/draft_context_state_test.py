@@ -86,7 +86,9 @@ def test_draft_context_state_manual_add_and_limits() -> None:
     assert state.toggle_selection(state.voice[0], True) is True
 
 
-def test_draft_context_state_merge_auto_preserves_manual_and_fills_slots() -> None:
+def test_draft_context_state_merge_auto_preserves_manual_and_leaves_auto_unselected() -> (
+    None
+):
     state = DraftContextState(voice_limit=2, knowledge_limit=1)
     manual_post = _make_post(1, body="Manual")
     auto_1 = _make_post(2, body="Auto 1")
@@ -111,14 +113,16 @@ def test_draft_context_state_merge_auto_preserves_manual_and_fills_slots() -> No
 
     state.merge_auto(ctx)
     assert [x.post.id for x in state.voice] == [manual_post.id, auto_1.id, auto_2.id]
-    assert [x.selected for x in state.voice] == [True, True, False]
+    assert [x.selected for x in state.voice] == [True, False, False]
     assert state.voice[1].tuning == VoiceTuning.MORE_CONCISE
     assert len(state.knowledge) == 1
+    assert state.knowledge[0].selected is False
     assert state.knowledge[0].stance == KnowledgeStance.SUPPORTIVE
 
     built = state.build_draft_context(target_word_count=250)
     assert built.target_word_count == 250
-    assert [s.post_id for s in built.voice_selections] == [manual_post.id, auto_1.id]
+    assert [s.post_id for s in built.voice_selections] == [manual_post.id]
+    assert built.knowledge_selections == []
 
 
 def test_draft_context_state_restore_context() -> None:

@@ -19,6 +19,7 @@ from linkedin_post_studio.app_context import AppContext
 from linkedin_post_studio.config import (
     APP_NAME,
     EMBEDDING_MODEL_PRESETS,
+    LLM_PROVIDER_SPECS,
     AppConfig,
     detect_env_overrides,
     resolve_config_path,
@@ -52,19 +53,34 @@ from linkedin_post_studio.ui.gui.config_trends_card import (
 from linkedin_post_studio.ui.gui.styles import LayoutClass, Props, ThemeColor
 
 _EMBEDDING_PRESETS = {p.model_name: p for p in EMBEDDING_MODEL_PRESETS}
+_PROVIDER_SPECS_BY_ID = {spec.id: spec for spec in LLM_PROVIDER_SPECS}
+_PROVIDER_KEY_URLS: dict[str, tuple[str, str]] = {
+    spec.id: (spec.label, spec.api_key_url)
+    for spec in LLM_PROVIDER_SPECS
+    if spec.requires_api_key and spec.api_key_url
+}
+_OLLAMA_SPEC = _PROVIDER_SPECS_BY_ID["ollama"]
+_OLLAMA_HINT = (
+    "Runs locally via Ollama — no API key needed. "
+    "Start Ollama and pull your model first (e.g. ollama pull llama3.2)."
+)
 _API_KEY_LABEL = "API Key"
 _MAX_TOKENS_LABEL = "Max Tokens"
 _EMBEDDING_MODEL_KEY = "embedding.model_name"
 _EMBEDDING_DEVICE_KEY = "embedding.device"
 _STORAGE_DB_PATH_KEY = "storage.db_path"
+_LOGGING_FILE_PATH_KEY = "logging.file_path"
 
-_ADVANCED_PREFIXES = ("embedding.", "storage.")
+_ADVANCED_PREFIXES = ("embedding.", "storage.", "logging.")
 _MONO_FIELDS = frozenset(
     {
         "writer_llm.api_key",
+        "writer_llm.base_url",
         "researcher_llm.api_key",
+        "researcher_llm.base_url",
         "embedding.local_model_path",
         _STORAGE_DB_PATH_KEY,
+        _LOGGING_FILE_PATH_KEY,
     }
 )
 _EMBEDDING_CHANGE_WARNING = (
@@ -109,6 +125,11 @@ _ADVANCED_VIEW_SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
         ("Database Path", _STORAGE_DB_PATH_KEY),
         ("Posts Page Size", "storage.post_get_all_page_size"),
     ),
+    "Logging": (
+        ("Log File Path", _LOGGING_FILE_PATH_KEY),
+        ("Max Log Size (MB)", "logging.max_size_mb"),
+        ("Backup Files", "logging.backup_count"),
+    ),
 }
 _LLM_EDIT_CARDS: tuple[tuple[str, LlmSection], ...] = (
     ("AI Writer", "writer_llm"),
@@ -144,7 +165,12 @@ def _display_value(cfg: AppConfig, state: ConfigState, field_key: str) -> str:
             return f"{LLM_PROVIDERS[provider]} — {model_name}"
         return str(raw) or "—"
     if section_name in LLM_SECTIONS and field_name == "api_key":
+        section_cfg = getattr(cfg, section_name)
+        if not section_cfg.requires_api_key:
+            return "Not required (local)"
         return format_config_value("api_key", raw, reveal_secrets=state.reveal_secrets)
+    if section_name in LLM_SECTIONS and field_name == "base_url":
+        return getattr(cfg, section_name).resolved_base_url or "—"
     if field_key == _EMBEDDING_MODEL_KEY:
         preset = _EMBEDDING_PRESETS.get(str(raw).strip())
         return f"{preset.label} — {preset.model_name}" if preset else (str(raw) or "—")
@@ -173,7 +199,14 @@ def _render_view_mode(ctx: AppContext, state: ConfigState) -> None:
     for title, rows in _PRIMARY_VIEW_SECTIONS.items():
         with layout.panel_card(size="md"):
             ui.label(title).classes(LayoutClass.KV_TITLE)
-            _render_kv_rows(ctx.config, state, rows)
+            display_rows = list(rows)
+            section_name = rows[0][1].split(".", 1)[0]
+            if (
+                section_name in LLM_SECTIONS
+                and getattr(ctx.config, section_name).resolved_base_url
+            ):
+                display_rows.insert(2, ("Base URL", f"{section_name}.base_url"))
+            _render_kv_rows(ctx.config, state, tuple(display_rows))
 
     render_view_trends(ctx, state)
 
@@ -281,22 +314,68 @@ def _render_edit_llm_section(
         primitives.text(_LLM_MODEL_HINT, tone="muted")
 
     provider_banner, provider_banner_lbl = layout.warning_banner("")
+    last_link_provider: str | None = None
 
     def _sync_provider_ui() -> None:
+        nonlocal last_link_provider
         current_model = str(state.form_values.get(model_field) or "")
         current_provider, _ = split_llm_model(current_model)
+        spec = _PROVIDER_SPECS_BY_ID.get(current_provider)
+        requires_key = spec.requires_api_key if spec is not None else True
         provider_label = LLM_PROVIDERS.get(current_provider, "another provider")
         provider_banner_lbl.set_text(
             f"You switched to {provider_label}. "
             "Make sure your API key matches this provider."
         )
         provider_banner.set_visibility(state.provider_changed(ctx.config, section))
+        api_key_wrap.set_visibility(requires_key)
+        base_url_field = f"{section}.base_url"
+        base_url_val = str(state.form_values.get(base_url_field) or "")
+        if base_url_input.value != base_url_val:
+            base_url_input.value = base_url_val
+        base_url_placeholder = (
+            _OLLAMA_SPEC.default_base_url
+            if current_provider == "ollama"
+            else "https://..."
+        )
+        base_url_input.props(f'placeholder="{base_url_placeholder}"')
+        base_url_wrap.set_visibility(
+            current_provider in ("ollama", "custom")
+            or bool(base_url_val.strip())
+            or state.is_env_locked(base_url_field)
+        )
+        ollama_hint.set_visibility(current_provider == "ollama")
         placeholder = _api_key_placeholder(ctx, state, section, current_provider)
         api_input.props(f'placeholder="{placeholder}"')
+        if current_provider != last_link_provider:
+            last_link_provider = current_provider
+            api_key_link_row.clear()
+            if key_info := _PROVIDER_KEY_URLS.get(current_provider):
+                label, url = key_info
+                with api_key_link_row:
+                    primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
+                    ui.link(f"Get a {label} API key", url, new_tab=True).classes(
+                        "text-xs text-primary"
+                    )
+                api_key_link_row.set_visibility(True)
+            else:
+                api_key_link_row.set_visibility(False)
 
-    api_input = _render_edit_api_key(
-        ctx, state, section, on_key_change=_sync_provider_ui
-    )
+    with primitives.column(gap="xs") as api_key_wrap:
+        api_input = _render_edit_api_key(
+            ctx, state, section, on_key_change=_sync_provider_ui
+        )
+        api_key_link_row = primitives.row(full_width=False, gap="xs")
+
+    with primitives.column(gap="xs") as base_url_wrap:
+        base_url_input = render_text_field(
+            state,
+            f"{section}.base_url",
+            "Base URL (optional)",
+            placeholder=_OLLAMA_SPEC.default_base_url,
+        )
+        ollama_hint = primitives.text(_OLLAMA_HINT, tone="muted")
+
     _sync_provider_ui()
 
     syncing = False
@@ -402,6 +481,22 @@ def _render_edit_storage(ctx: AppContext, state: ConfigState) -> None:
         )
 
 
+def _render_edit_logging(ctx: AppContext, state: ConfigState) -> None:
+    with primitives.column(gap="sm"):
+        ui.label("Logging").classes(LayoutClass.KV_TITLE)
+        render_text_field(
+            state,
+            _LOGGING_FILE_PATH_KEY,
+            "Log File Path",
+            fallback=str(ctx.config.logging.file_path),
+        )
+        with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
+            render_number_field(
+                state, "logging.max_size_mb", "Max Log Size (MB)", 1, 50, 1
+            )
+            render_number_field(state, "logging.backup_count", "Backup Files", 1, 10, 1)
+
+
 def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
     if general_error := state.field_errors.get("__all__"):
         layout.warning_banner(
@@ -433,6 +528,45 @@ def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
         _render_edit_embedding(ctx, state)
         primitives.separator()
         _render_edit_storage(ctx, state)
+        primitives.separator()
+        _render_edit_logging(ctx, state)
+
+
+def _render_api_key_help_popover() -> None:
+    btn = primitives.icon_button(
+        "info_outline", tooltip="Where to generate LLM API keys"
+    )
+    with btn, ui.menu().classes("p-3"):
+        with primitives.column(gap="xs", full_width=False).classes("min-w-[230px]"):
+            primitives.heading("Get an LLM API Key", level=2)
+            for spec in LLM_PROVIDER_SPECS:
+                if not spec.requires_api_key or not spec.api_key_url:
+                    continue
+                with primitives.row(full_width=False, gap="xs"):
+                    primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
+                    ui.link(spec.label, spec.api_key_url, new_tab=True).classes(
+                        "text-xs text-primary"
+                    )
+            primitives.text("Keys are stored locally in secrets.toml.", tone="muted")
+
+
+def _render_local_model_help_popover() -> None:
+    btn = primitives.icon_button("memory", tooltip="How to use local models (Ollama)")
+    with btn, ui.menu().classes("p-3"):
+        with primitives.column(gap="xs", full_width=False).classes("max-w-[280px]"):
+            primitives.heading("Local Models (Ollama)", level=2)
+            primitives.text("Run models locally without an API key:", tone="muted")
+            with primitives.row(full_width=False, gap="xs"):
+                primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
+                ui.link(
+                    "1. Install Ollama", _OLLAMA_SPEC.api_key_url, new_tab=True
+                ).classes("text-xs text-primary")
+            primitives.text("2. Pull a model: ollama pull llama3.2", tone="mono")
+            primitives.text(
+                "3. Click Edit, choose Ollama (Local), and pick or type your model "
+                f"(default URL: {_OLLAMA_SPEC.default_base_url}).",
+                tone="muted",
+            )
 
 
 def _render_header(
@@ -457,12 +591,13 @@ def _render_header(
                 render_env_badge(state, "config_path")
 
         with primitives.row(full_width=False, gap="xs", shrink=True):
+            _render_local_model_help_popover()
+            _render_api_key_help_popover()
             if state.mode == "view":
                 primitives.button(
                     "Hide Secrets" if state.reveal_secrets else "Show Secrets",
                     icon="visibility_off" if state.reveal_secrets else "visibility",
                     variant="flat",
-                    hover_label=True,
                     tooltip="Toggle secrets visibility",
                     on_click=on_toggle_secrets,
                 )
@@ -543,7 +678,7 @@ def build_config_tab(
         result = apply_config_save(ctx, state)
         # Notify before render(): header_card.clear() deletes the Save button's
         # parent row, which invalidates ui.context.slot for subsequent ui.notify().
-        ui.notify(result.message, type=result.tone)
+        primitives.notify(result.message, type=result.tone)
         render()
 
     def on_config_changed(_cfg: AppConfig, _changed: frozenset[str]) -> None:

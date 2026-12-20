@@ -324,7 +324,8 @@ def test_split_join_and_provider_model_catalog() -> None:
     assert split_llm_model("google/gemini-4-neon") == ("gemini", "gemini-4-neon")
     assert split_llm_model("gpt-4o-mini") == ("openai", "gpt-4o-mini")
     assert split_llm_model("claude-3-5-sonnet") == ("anthropic", "claude-3-5-sonnet")
-    assert split_llm_model("ollama/llama3") == ("custom", "ollama/llama3")
+    assert split_llm_model("ollama/llama3") == ("ollama", "llama3")
+    assert split_llm_model("vllm/llama3") == ("custom", "vllm/llama3")
     assert split_llm_model("bare-model") == ("custom", "bare-model")
     assert split_llm_model("   ") == ("custom", "")
     assert split_llm_model(None) == ("custom", "")
@@ -443,6 +444,19 @@ def test_model_options_custom_llm_model_and_status_pill(tmp_path: Path) -> None:
 
     assert state.status_pill(cfg_ready) == ("Ready", "ready")
     assert state.status_pill(cfg_missing_key) == ("API Key Required", "warning")
+
+    cfg_ollama = _make_config(tmp_path, api_key="", model="ollama/llama3.2")
+    assert state.status_pill(cfg_ollama) == ("Ready", "ready")
+
+    switch_state = ConfigState(resolved_path=tmp_path / "config.toml")
+    switch_state.enter_edit(cfg_ready)
+    switch_state.set_field("writer_llm.model", "ollama/llama3.2")
+    assert switch_state.provider_changed(cfg_ready) is False
+
+    # Switching from Ollama with a custom base_url to a hosted provider clears stale base_url.
+    switch_state.set_field("writer_llm.base_url", "http://127.0.0.1:11435")
+    switch_state.select_provider("openai", cfg_ready)
+    assert switch_state.form_values["writer_llm.base_url"] == ""
 
 
 def test_apply_config_save_happy_path_persists_and_reloads(
@@ -619,12 +633,12 @@ def test_select_model_canonicalizes_aliases_and_cross_provider_entries(
     assert state.form_values["writer_llm.model"] == "anthropic/claude-sonnet-5-5"
 
     custom_provider, custom_options, custom_model = state.select_model(
-        "anthropic", "ollama/llama3"
+        "anthropic", "vllm/llama3"
     )
     assert custom_provider == "custom"
-    assert custom_options == ["ollama/llama3"]
-    assert custom_model == "ollama/llama3"
-    assert state.form_values["writer_llm.model"] == "ollama/llama3"
+    assert custom_options == ["vllm/llama3"]
+    assert custom_model == "vllm/llama3"
+    assert state.form_values["writer_llm.model"] == "vllm/llama3"
 
 
 def test_apply_config_save_reload_failure_reports_disk_saved(

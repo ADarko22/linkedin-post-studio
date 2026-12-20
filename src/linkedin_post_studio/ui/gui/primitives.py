@@ -6,6 +6,7 @@ from typing import Any, Literal
 from nicegui import ui
 
 from linkedin_post_studio.ui.gui.formatting import render_formatted_body_html
+from linkedin_post_studio.ui.gui.helpers import NotifyTone, build_notify_options
 from linkedin_post_studio.ui.gui.styles import LayoutClass, Props, ThemeColor
 
 Justify = Literal["start", "between", "end"]
@@ -212,7 +213,6 @@ def button(
     size: str | None = "sm",
     dense: bool = True,
     unelevated: bool = True,
-    hover_label: bool = False,
     on_click: Callable[..., Any] | None = None,
     tooltip: str | None = None,
 ) -> ui.button:
@@ -230,8 +230,6 @@ def button(
     classes: list[str] = []
     if color is None and variant in _SOFT_BUTTON_CLASS_MAP:
         classes.append(_SOFT_BUTTON_CLASS_MAP[variant])
-    if hover_label:
-        classes.append(LayoutClass.BTN_HOVER)
     if classes:
         btn.classes(" ".join(classes))
     if tooltip:
@@ -554,3 +552,21 @@ def cluster_circle(
 
 def cluster_label(value: str) -> ui.label:
     return ui.label(value).classes(LayoutClass.CLUSTER_LABEL)
+
+
+def notify(
+    message: str,
+    *,
+    type: NotifyTone | None = None,
+    timeout: int | None = None,
+    close_button: bool | str = "×",
+    **kwargs: Any,
+) -> None:
+    """Display a non-invasive, dismissible top-left notification."""
+    options = build_notify_options(
+        type=type,
+        timeout=timeout,
+        close_button=close_button,
+        **kwargs,
+    )
+    ui.notify(message, **options)
