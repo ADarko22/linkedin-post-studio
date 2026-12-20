@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Generator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -10,7 +11,13 @@ from nicegui import ui
 
 from linkedin_post_studio.config import EMBEDDING_MODEL_PRESETS
 from linkedin_post_studio.ui.gui import primitives, styles
-from linkedin_post_studio.ui.gui.helpers import run_blocking
+from linkedin_post_studio.ui.gui.helpers import (
+    GITHUB_REPO_URL,
+    TaskTracker,
+    fetch_github_star_count,
+    format_star_count,
+    run_blocking,
+)
 from linkedin_post_studio.ui.gui.styles import LayoutClass, Props, ThemeColor
 
 if TYPE_CHECKING:
@@ -134,6 +141,28 @@ def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavig
                     )
 
                 theme_btn.on_click(_toggle_theme)
+
+                with (
+                    ui.link("", GITHUB_REPO_URL, new_tab=True)
+                    .classes("lips-star-btn")
+                    .tooltip("Star LinkedIn Post Studio on GitHub")
+                ):
+                    primitives.icon("star_outline", size="xs", color=ThemeColor.WARNING)
+                    ui.label("Star").classes("text-xs font-medium")
+                    star_count_lbl = ui.label("").classes("lips-star-count")
+                    star_count_lbl.set_visibility(False)
+
+                star_tasks = TaskTracker()
+                on_client_delete(star_tasks.cancel_all)
+
+                async def _load_star_count() -> None:
+                    count = await asyncio.to_thread(fetch_github_star_count)
+                    if count is None or star_count_lbl.is_deleted:
+                        return
+                    star_count_lbl.set_text(format_star_count(count))
+                    star_count_lbl.set_visibility(True)
+
+                star_tasks.schedule(_load_star_count())
 
         with ui.tab_panels(tab_bar, value=tab_widgets[0]).classes(
             LayoutClass.APP_TAB_PANELS

@@ -20,7 +20,9 @@ from linkedin_post_studio.ui.gui.helpers import (
     TaskTracker,
     apply_unicode_style_to_selection,
     build_notify_options,
+    fetch_github_star_count,
     find_textarea_js,
+    format_star_count,
     run_blocking,
     toggle_post_sort,
     utf16_offset,
@@ -244,3 +246,47 @@ def test_build_notify_options_defaults_and_overrides() -> None:
         "type": "warning",
         "group": False,
     }
+
+
+def test_format_star_count() -> None:
+    assert format_star_count(0) == "0"
+    assert format_star_count(42) == "42"
+    assert format_star_count(999) == "999"
+    assert format_star_count(1000) == "1k"
+    assert format_star_count(1250) == "1.2k"
+    assert format_star_count(12_300) == "12.3k"
+
+
+def test_fetch_github_star_count_caches_and_fails_silently(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from io import BytesIO
+
+    from linkedin_post_studio.ui.gui import helpers as helpers_mod
+
+    helpers_mod._STAR_COUNT_CACHE.clear()
+    calls = 0
+
+    class _FakeResp(BytesIO):
+        def __enter__(self) -> _FakeResp:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            self.close()
+
+    def _fake_urlopen(_req: object, timeout: float = 3.0) -> _FakeResp:
+        nonlocal calls
+        calls += 1
+        return _FakeResp(b'{"stargazers_count": 37}')
+
+    monkeypatch.setattr(helpers_mod.urllib.request, "urlopen", _fake_urlopen)
+    assert fetch_github_star_count("owner/repo-ok") == 37
+    # Second call within TTL must hit the in-memory cache without another HTTP call.
+    assert fetch_github_star_count("owner/repo-ok") == 37
+    assert calls == 1
+
+    def _fail_urlopen(_req: object, timeout: float = 3.0) -> _FakeResp:
+        raise OSError("offline")
+
+    monkeypatch.setattr(helpers_mod.urllib.request, "urlopen", _fail_urlopen)
+    assert fetch_github_star_count("owner/repo-offline") is None

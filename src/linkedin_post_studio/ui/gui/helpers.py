@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import time
+import urllib.request
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -215,3 +218,47 @@ def build_notify_options(
         options["type"] = type
     options.update(kwargs)
     return options
+
+
+GITHUB_REPO_SLUG = "ADarko22/linkedin-post-studio"
+GITHUB_REPO_URL = f"https://github.com/{GITHUB_REPO_SLUG}"
+_STAR_CACHE_TTL_SEC = 600.0
+_STAR_COUNT_CACHE: dict[str, tuple[float, int]] = {}
+
+
+def format_star_count(count: int) -> str:
+    """Format GitHub star counts compactly for the header badge (e.g. 1250 -> '1.2k')."""
+    if count >= 1000:
+        compact = f"{count / 1000:.1f}".removesuffix(".0")
+        return f"{compact}k"
+    return str(count)
+
+
+def fetch_github_star_count(
+    repo: str = GITHUB_REPO_SLUG, *, timeout: float = 3.0
+) -> int | None:
+    """Fetch public GitHub stargazer count with a 10-minute in-memory TTL cache.
+
+    Caching avoids hitting GitHub's unauthenticated rate limit (60 req/hr/IP) on
+    page refreshes, and failures return ``None`` silently so offline or firewalled
+    sessions still render the Star button cleanly without blocking startup.
+    """
+    now = time.monotonic()
+    cached = _STAR_COUNT_CACHE.get(repo)
+    if cached is not None and (now - cached[0]) < _STAR_CACHE_TTL_SEC:
+        return cached[1]
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{repo}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "linkedin-post-studio",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        count = int(payload["stargazers_count"])
+    except Exception:
+        return None
+    _STAR_COUNT_CACHE[repo] = (now, count)
+    return count

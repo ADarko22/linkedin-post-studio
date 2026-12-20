@@ -743,3 +743,30 @@ body {
 .q-notification.lips-toast .q-notification__actions .q-btn:hover {
   opacity: 1;
 }
+
+/* Header GitHub Star pill button */
+.lips-star-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--lips-border-strong);
+  background: var(--lips-surface-subtle);
+  color: var(--lips-text) !important;
+  text-decoration: none !important;
+  line-height: 1.2;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.lips-star-btn:hover {
+  background: var(--lips-btn-soft-bg);
+  border-color: var(--lips-border-hover);
+}
+.lips-star-count {
+  font-family: var(--lips-font-mono), monospace;
+  font-size: 11px;
+  color: var(--lips-text-secondary);
+  padding-left: 5px;
+  border-left: 1px solid var(--lips-border);
+}
