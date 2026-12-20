@@ -5,6 +5,7 @@ from typing import Protocol
 
 from linkedin_post_studio.domain.embedding import EmbeddingGenerator
 from linkedin_post_studio.domain.trends import (
+    TrendItem,
     TrendResearcher,
     TrendResearchError,
     TrendResearchRequest,
@@ -95,6 +96,21 @@ class TrendResearchService:
             recency_days if recency_days is not None else self._settings.recency_days
         )
         # Validate every group up front so a misconfigured area never wastes earlier calls.
+        requests = self._build_group_requests(groups, resolved_max, resolved_days)
+        items, warnings = self._collect_group_results(requests)
+
+        if self._embedding_generator is not None and len(items) > 1:
+            items = rank_trends_by_relevance(
+                items, cleaned_full, self._embedding_generator
+            )
+        return TrendResearchResult(query=cleaned_full, items=items, warnings=warnings)
+
+    def _build_group_requests(
+        self,
+        groups: Sequence[tuple[str, str]],
+        max_results: int,
+        recency_days: int,
+    ) -> list[TrendResearchRequest]:
         requests: list[TrendResearchRequest] = []
         for category, group_query in groups:
             cleaned_group = group_query.strip()
@@ -107,12 +123,16 @@ class TrendResearchService:
                 TrendResearchRequest(
                     query=cleaned_group,
                     sources=sources,
-                    max_results=resolved_max,
-                    recency_days=resolved_days,
+                    max_results=max_results,
+                    recency_days=recency_days,
                 )
             )
+        return requests
 
-        items = []
+    def _collect_group_results(
+        self, requests: Sequence[TrendResearchRequest]
+    ) -> tuple[list[TrendItem], list[str]]:
+        items: list[TrendItem] = []
         warnings: list[str] = []
         seen_urls: set[str] = set()
         for req in requests:
@@ -122,15 +142,8 @@ class TrendResearchService:
                 if key not in seen_urls:
                     seen_urls.add(key)
                     items.append(item)
-            for warning in res.warnings:
-                if warning not in warnings:
-                    warnings.append(warning)
-
-        if self._embedding_generator is not None and len(items) > 1:
-            items = rank_trends_by_relevance(
-                items, cleaned_full, self._embedding_generator
-            )
-        return TrendResearchResult(query=cleaned_full, items=items, warnings=warnings)
+            warnings.extend(w for w in res.warnings if w not in warnings)
+        return items, warnings
 
     def _select_sources(
         self,

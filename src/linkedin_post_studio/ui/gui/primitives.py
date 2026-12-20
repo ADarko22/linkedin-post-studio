@@ -165,6 +165,44 @@ def set_formatted_text(element: ui.html, value: str) -> None:
     element.set_content(render_formatted_body_html(value))
 
 
+_BUTTON_COLOR_MAP: dict[ButtonVariant, str | None] = {
+    "primary": None,
+    "secondary": ThemeColor.SECONDARY,
+    "positive": None,
+    "outline": None,
+    "flat": None,
+    "danger": ThemeColor.NEGATIVE,
+}
+_SOFT_BUTTON_CLASS_MAP: dict[ButtonVariant, str] = {
+    "primary": LayoutClass.BTN_SOFT,
+    "positive": LayoutClass.BTN_SOFT_POSITIVE,
+}
+
+
+def _build_button_props(
+    variant: ButtonVariant,
+    *,
+    has_custom_color: bool,
+    dense: bool,
+    unelevated: bool,
+    size: str | None,
+) -> str:
+    props: list[str] = [Props.NO_CAPS]
+    if dense:
+        props.append(Props.DENSE)
+    if variant == "outline":
+        props.append(Props.OUTLINE)
+    elif variant == "flat" or (
+        variant in _SOFT_BUTTON_CLASS_MAP and not has_custom_color
+    ):
+        props.append(Props.FLAT)
+    if unelevated and variant not in ("flat", "outline"):
+        props.append(Props.UNELEVATED)
+    if size:
+        props.append(f"size={size}")
+    return " ".join(props)
+
+
 def button(
     label: str = "",
     *,
@@ -178,36 +216,20 @@ def button(
     on_click: Callable[..., Any] | None = None,
     tooltip: str | None = None,
 ) -> ui.button:
-    color_map: dict[ButtonVariant, str | None] = {
-        "primary": None,
-        "secondary": ThemeColor.SECONDARY,
-        "positive": None,
-        "outline": None,
-        "flat": None,
-        "danger": ThemeColor.NEGATIVE,
-    }
-    resolved_color = color if color is not None else color_map[variant]
-    props: list[str] = [Props.NO_CAPS]
-    if dense:
-        props.append(Props.DENSE)
-    if variant == "flat":
-        props.append(Props.FLAT)
-    elif variant == "outline":
-        props.append(Props.OUTLINE)
-    elif variant in ("primary", "positive") and color is None:
-        props.append(Props.FLAT)
-    if unelevated and variant not in ("flat", "outline"):
-        props.append(Props.UNELEVATED)
-    if size:
-        props.append(f"size={size}")
-
+    resolved_color = color if color is not None else _BUTTON_COLOR_MAP[variant]
     btn = ui.button(label, icon=icon, color=resolved_color, on_click=on_click)
-    btn.props(" ".join(props))
+    btn.props(
+        _build_button_props(
+            variant,
+            has_custom_color=color is not None,
+            dense=dense,
+            unelevated=unelevated,
+            size=size,
+        )
+    )
     classes: list[str] = []
-    if variant == "primary" and color is None:
-        classes.append(LayoutClass.BTN_SOFT)
-    elif variant == "positive" and color is None:
-        classes.append(LayoutClass.BTN_SOFT_POSITIVE)
+    if color is None and variant in _SOFT_BUTTON_CLASS_MAP:
+        classes.append(_SOFT_BUTTON_CLASS_MAP[variant])
     if hover_label:
         classes.append(LayoutClass.BTN_HOVER)
     if classes:

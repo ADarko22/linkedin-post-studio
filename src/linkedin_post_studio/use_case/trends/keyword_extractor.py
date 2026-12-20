@@ -161,6 +161,19 @@ _STOPWORDS = frozenset(
 )
 
 
+def _clause_phrases(clause: str) -> list[str]:
+    tokens = _TOKEN_RE.findall(clause)
+    valid = [len(token) >= 2 and token not in _STOPWORDS for token in tokens]
+    phrases: list[str] = []
+    for index, token in enumerate(tokens):
+        if not valid[index]:
+            continue
+        phrases.append(token)
+        if index + 1 < len(tokens) and valid[index + 1]:
+            phrases.append(f"{token} {tokens[index + 1]}")
+    return phrases
+
+
 def _extract_candidates(cleaned: str) -> list[str]:
     lowered = cleaned.lower()
     seen: set[str] = set()
@@ -178,14 +191,8 @@ def _extract_candidates(cleaned: str) -> list[str]:
             add(tag)
 
     for clause in _CLAUSE_SPLIT_RE.split(lowered):
-        tokens = _TOKEN_RE.findall(clause)
-        valid = [len(token) >= 2 and token not in _STOPWORDS for token in tokens]
-        for index, token in enumerate(tokens):
-            if not valid[index]:
-                continue
-            add(token)
-            if index + 1 < len(tokens) and valid[index + 1]:
-                add(f"{token} {tokens[index + 1]}")
+        for phrase in _clause_phrases(clause):
+            add(phrase)
 
     return candidates
 

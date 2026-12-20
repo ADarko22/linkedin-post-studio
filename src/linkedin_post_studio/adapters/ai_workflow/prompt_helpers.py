@@ -6,6 +6,7 @@ from linkedin_post_studio.domain.drafting import (
     KnowledgeStance,
     VoiceTuning,
 )
+from linkedin_post_studio.domain.trends import TrendItem
 
 VOICE_TUNING_INSTRUCTIONS: Mapping[VoiceTuning, str] = MappingProxyType(
     {
@@ -84,50 +85,53 @@ def format_knowledge_examples(request: DraftRequest) -> str:
     return "\n\n".join(blocks)
 
 
+def _format_extra_sources(item: TrendItem) -> list[str]:
+    primary_url = item.url.strip()
+    extra = [
+        ev for ev in item.evidence if ev.url.strip() and ev.url.strip() != primary_url
+    ]
+    if not extra:
+        return []
+    lines = ["Additional Sources:"]
+    for ev in extra:
+        meta_parts = [
+            p for p in (ev.source_name.strip(), (ev.published_at or "").strip()) if p
+        ]
+        meta = f" ({', '.join(meta_parts)})" if meta_parts else ""
+        lines.append(f"- {ev.title.strip()}{meta}: {ev.url.strip()}")
+    return lines
+
+
+def _format_trend_item(idx: int, item: TrendItem) -> str:
+    published = (item.published_at or "").strip()
+    source_line = f"Source: {item.source_name.strip()}"
+    if published:
+        source_line = f"{source_line} | Published: {published}"
+
+    lines = [f'<trend index="{idx}">', f"Title: {item.title.strip()}"]
+    if area := item.category.strip():
+        lines.append(f"Area: {area}")
+    lines.extend([source_line, f"URL: {item.url.strip()}"])
+    if summary := item.summary.strip():
+        lines.append(f"Summary: {summary}")
+    if details := item.details.strip():
+        lines.append(f"Details: {details}")
+    takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
+    if takeaways:
+        lines.append("Key Takeaways:")
+        lines.extend(f"- {pt}" for pt in takeaways)
+    if angle := item.linkedin_angle.strip():
+        lines.append(f"LinkedIn Angle: {angle}")
+    lines.extend(_format_extra_sources(item))
+    lines.append("</trend>")
+    return "\n".join(lines)
+
+
 def format_trend_context(request: DraftRequest) -> str:
     """Format selected external trend briefs into prompt trend blocks."""
     if not request.context.trend_items:
         return "No external trends provided."
-
-    blocks: list[str] = []
-    for idx, item in enumerate(request.context.trend_items, start=1):
-        published = (item.published_at or "").strip()
-        source_line = f"Source: {item.source_name.strip()}"
-        if published:
-            source_line = f"{source_line} | Published: {published}"
-
-        lines = [
-            f'<trend index="{idx}">',
-            f"Title: {item.title.strip()}",
-        ]
-        if area := item.category.strip():
-            lines.append(f"Area: {area}")
-        lines.extend([source_line, f"URL: {item.url.strip()}"])
-        if summary := item.summary.strip():
-            lines.append(f"Summary: {summary}")
-        if details := item.details.strip():
-            lines.append(f"Details: {details}")
-        takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
-        if takeaways:
-            lines.append("Key Takeaways:")
-            lines.extend(f"- {pt}" for pt in takeaways)
-        if angle := item.linkedin_angle.strip():
-            lines.append(f"LinkedIn Angle: {angle}")
-        extra_sources = [
-            ev
-            for ev in item.evidence
-            if ev.url.strip() and ev.url.strip() != item.url.strip()
-        ]
-        if extra_sources:
-            lines.append("Additional Sources:")
-            for ev in extra_sources:
-                meta_parts = [
-                    p
-                    for p in (ev.source_name.strip(), (ev.published_at or "").strip())
-                    if p
-                ]
-                meta = f" ({', '.join(meta_parts)})" if meta_parts else ""
-                lines.append(f"- {ev.title.strip()}{meta}: {ev.url.strip()}")
-        lines.append("</trend>")
-        blocks.append("\n".join(lines))
-    return "\n\n".join(blocks)
+    return "\n\n".join(
+        _format_trend_item(idx, item)
+        for idx, item in enumerate(request.context.trend_items, start=1)
+    )

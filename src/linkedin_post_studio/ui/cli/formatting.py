@@ -13,7 +13,11 @@ from linkedin_post_studio.config import AppConfig
 from linkedin_post_studio.domain.insights import TopicCluster
 from linkedin_post_studio.domain.post import Post
 from linkedin_post_studio.domain.post_helpers import split_body_urls
-from linkedin_post_studio.domain.trends import TrendResearchResult, TrendSource
+from linkedin_post_studio.domain.trends import (
+    TrendItem,
+    TrendResearchResult,
+    TrendSource,
+)
 
 
 def format_body_for_rich(body: str, *, base_style: str = "") -> Text:
@@ -170,6 +174,55 @@ def render_trend_warnings(console: Console, warnings: Sequence[str]) -> None:
         console.print(warning_line)
 
 
+def _build_trend_sources_section(item: TrendItem) -> Text | None:
+    if item.evidence:
+        sources_block = Text("Sources:", style="bold dim")
+        for ev in item.evidence:
+            sources_block.append(f"\n- {ev.title} ({ev.source_name}): ")
+            sources_block.append_text(format_body_for_rich(ev.url))
+        return sources_block
+    if item.url:
+        return format_body_for_rich(item.url)
+    return None
+
+
+def _build_trend_panel(idx: int, total: int, item: TrendItem) -> Panel:
+    meta_parts = [p for p in (item.category.strip(), item.source_name.strip()) if p]
+    if item.published_at:
+        meta_parts.append(item.published_at)
+
+    header = Text()
+    header.append(f"{item.title}\n", style="bold")
+    header.append(" | ".join(meta_parts), style="dim")
+    sections: list[Text] = [header]
+
+    for field_text in (item.summary.strip(), item.details.strip()):
+        if field_text:
+            sections.append(format_body_for_rich(field_text))
+
+    takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
+    if takeaways:
+        takeaway_block = Text("Key Takeaways:", style="bold")
+        for pt in takeaways:
+            takeaway_block.append("\n• ")
+            takeaway_block.append_text(format_body_for_rich(pt))
+        sections.append(takeaway_block)
+
+    if angle := item.linkedin_angle.strip():
+        angle_block = Text("LinkedIn Angle: ", style="bold")
+        angle_block.append_text(format_body_for_rich(angle))
+        sections.append(angle_block)
+
+    if sources_section := _build_trend_sources_section(item):
+        sections.append(sources_section)
+
+    return Panel(
+        Text("\n\n").join(sections),
+        title=f"Trend {idx} of {total}",
+        border_style="cyan",
+    )
+
+
 def render_trend_result(console: Console, result: TrendResearchResult) -> None:
     render_trend_keywords(console, result.query)
     render_trend_warnings(console, result.warnings)
@@ -178,47 +231,6 @@ def render_trend_result(console: Console, result: TrendResearchResult) -> None:
         console.print("[yellow]No trends found.[/yellow]")
         return
 
+    total = len(result.items)
     for idx, item in enumerate(result.items, 1):
-        meta_parts = [p for p in (item.category.strip(), item.source_name.strip()) if p]
-        if item.published_at:
-            meta_parts.append(item.published_at)
-
-        header = Text()
-        header.append(f"{item.title}\n", style="bold")
-        header.append(" | ".join(meta_parts), style="dim")
-        sections: list[Text] = [header]
-
-        if summary := item.summary.strip():
-            sections.append(format_body_for_rich(summary))
-        if details := item.details.strip():
-            sections.append(format_body_for_rich(details))
-
-        takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
-        if takeaways:
-            takeaway_block = Text("Key Takeaways:", style="bold")
-            for pt in takeaways:
-                takeaway_block.append("\n• ")
-                takeaway_block.append_text(format_body_for_rich(pt))
-            sections.append(takeaway_block)
-
-        if angle := item.linkedin_angle.strip():
-            angle_block = Text("LinkedIn Angle: ", style="bold")
-            angle_block.append_text(format_body_for_rich(angle))
-            sections.append(angle_block)
-
-        if item.evidence:
-            sources_block = Text("Sources:", style="bold dim")
-            for ev in item.evidence:
-                sources_block.append(f"\n- {ev.title} ({ev.source_name}): ")
-                sources_block.append_text(format_body_for_rich(ev.url))
-            sections.append(sources_block)
-        elif item.url:
-            sections.append(format_body_for_rich(item.url))
-
-        console.print(
-            Panel(
-                Text("\n\n").join(sections),
-                title=f"Trend {idx} of {len(result.items)}",
-                border_style="cyan",
-            )
-        )
+        console.print(_build_trend_panel(idx, total, item))
