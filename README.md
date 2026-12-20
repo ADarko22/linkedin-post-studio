@@ -23,12 +23,12 @@
 
 Installs everything cleanly and creates a click-to-launch **LinkedIn Post Studio** desktop app/shortcut:
 
-- **macOS / Linux**:
+- **macOS (Apple Silicon M1+) / Linux (`x86_64`, `arm64`)**:
   ```bash
   curl -fsSL https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.sh | sh
   ```
-  Launch from **Applications** / Spotlight (macOS) or your application menu (Linux).
-- **Windows (PowerShell)**:
+  Launch from **Applications** / Spotlight (macOS) or your application menu (Linux). *(Intel Macs are not currently supported due to upstream binary wheel availability.)*
+- **Windows (64-bit, PowerShell)**:
   ```powershell
   irm https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.ps1 | iex
   ```

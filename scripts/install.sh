@@ -9,6 +9,21 @@ set -eu
 # e.g. LIPS_INSTALL_SPEC=. scripts/install.sh or LIPS_INSTALL_SPEC=./dist/<wheel>.whl scripts/install.sh
 SPEC="${LIPS_INSTALL_SPEC:-linkedin-post-studio}"
 
+OS_NAME="$(uname -s)"
+ARCH_NAME="$(uname -m)"
+if [ "$OS_NAME" = "Darwin" ] && [ "$ARCH_NAME" = "x86_64" ]; then
+  # Upstream dependencies (crewai/lancedb, cryptography>=49) no longer publish x86_64 macOS wheels.
+  if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = "1" ]; then
+    echo "Detected Apple Silicon Mac running under Rosetta (x86_64)." >&2
+    echo "Re-run natively with:" >&2
+    echo "  arch -arm64 sh -c 'curl -fsSL https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.sh | sh'" >&2
+    exit 1
+  fi
+  echo "Error: Intel Macs (x86_64) are not supported because upstream dependencies (crewai/lancedb) do not publish prebuilt Intel macOS wheels." >&2
+  echo "Supported platforms: macOS (Apple Silicon M1+), Linux (x86_64/arm64), and Windows (64-bit)." >&2
+  exit 1
+fi
+
 if ! command -v uv >/dev/null 2>&1; then
   echo "Installing uv (Python package manager)..."
   curl -LsSf https://astral.sh/uv/install.sh | sh
@@ -29,7 +44,6 @@ if [ -x "$TOOL_PYTHON" ]; then
   ASSETS_DIR=$("$TOOL_PYTHON" -c "import pathlib, linkedin_post_studio.ui.gui as g; print(pathlib.Path(g.__file__).parent / 'assets')" 2>/dev/null || true)
 fi
 
-OS_NAME="$(uname -s)"
 if [ "$OS_NAME" = "Darwin" ]; then
   if [ -w "/Applications" ]; then
     APP_ROOT="/Applications"

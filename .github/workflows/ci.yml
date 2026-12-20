@@ -76,6 +76,15 @@ jobs:
           uv build
           python3 -c "import glob, gzip; p = glob.glob('dist/*.tar.gz')[0]; hdr = gzip.open(p, 'rb').read(512); assert hdr[257:265] == b'ustar\x0000' and hdr[156:157] in (b'x', b'g'), f'Expected PAX sdist header, got magic={hdr[257:265]!r} type={hdr[156:157]!r}'; print('sdist pax format ok')"
 
+      - name: Verify prebuilt wheels resolve across supported platforms
+        run: |
+          WHEEL=$(ls dist/*.whl)
+          # proxy-tools (pulled in by pywebview) is pure-Python sdist-only; all other deps must have prebuilt wheels.
+          for plat in aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+            uv pip compile --python-platform "$plat" --python-version 3.12 --only-binary :all: --no-binary proxy-tools --quiet - <<< "$WHEEL" > /dev/null
+            echo "prebuilt wheels ok: $plat"
+          done
+
       - name: Verify pip installation, bundled assets, and CLI entry points
         run: |
           python -m venv /tmp/pip-smoke-venv
