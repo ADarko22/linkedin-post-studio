@@ -491,7 +491,7 @@ class ConfigState:
         for section_name, section_data in payload.items():
             if not isinstance(section_data, dict):
                 continue
-            for field_name in list(section_data):
+            for field_name in section_data:
                 field_key = f"{section_name}.{field_name}"
                 # Skip non-form and env-locked fields so active/env values pass through intact.
                 if field_key in _NON_FORM_FIELDS or self.is_env_locked(field_key):

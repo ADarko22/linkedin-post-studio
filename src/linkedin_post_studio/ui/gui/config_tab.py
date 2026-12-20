@@ -52,13 +52,19 @@ from linkedin_post_studio.ui.gui.config_trends_card import (
 from linkedin_post_studio.ui.gui.styles import LayoutClass, Props, ThemeColor
 
 _EMBEDDING_PRESETS = {p.model_name: p for p in EMBEDDING_MODEL_PRESETS}
+_API_KEY_LABEL = "API Key"
+_MAX_TOKENS_LABEL = "Max Tokens"
+_EMBEDDING_MODEL_KEY = "embedding.model_name"
+_EMBEDDING_DEVICE_KEY = "embedding.device"
+_STORAGE_DB_PATH_KEY = "storage.db_path"
+
 _ADVANCED_PREFIXES = ("embedding.", "storage.")
 _MONO_FIELDS = frozenset(
     {
         "writer_llm.api_key",
         "researcher_llm.api_key",
         "embedding.local_model_path",
-        "storage.db_path",
+        _STORAGE_DB_PATH_KEY,
     }
 )
 _EMBEDDING_CHANGE_WARNING = (
@@ -77,15 +83,15 @@ _PROVIDER_OPTIONS: dict[str, str] = {**LLM_PROVIDERS, "custom": "Custom / Other"
 _PRIMARY_VIEW_SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "AI Writer": (
         ("Model", "writer_llm.model"),
-        ("API Key", "writer_llm.api_key"),
+        (_API_KEY_LABEL, "writer_llm.api_key"),
         ("Temperature", "writer_llm.temperature"),
-        ("Max Tokens", "writer_llm.max_tokens"),
+        (_MAX_TOKENS_LABEL, "writer_llm.max_tokens"),
     ),
     "AI Researcher": (
         ("Model", "researcher_llm.model"),
-        ("API Key", "researcher_llm.api_key"),
+        (_API_KEY_LABEL, "researcher_llm.api_key"),
         ("Temperature", "researcher_llm.temperature"),
-        ("Max Tokens", "researcher_llm.max_tokens"),
+        (_MAX_TOKENS_LABEL, "researcher_llm.max_tokens"),
     ),
     "Drafting": (
         ("Voice Examples", "drafting.voice_examples_count"),
@@ -95,12 +101,12 @@ _PRIMARY_VIEW_SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
 }
 _ADVANCED_VIEW_SECTIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "Embedding": (
-        ("Model", "embedding.model_name"),
+        ("Model", _EMBEDDING_MODEL_KEY),
         ("Local Cache Path", "embedding.local_model_path"),
-        ("Device", "embedding.device"),
+        ("Device", _EMBEDDING_DEVICE_KEY),
     ),
     "Storage": (
-        ("Database Path", "storage.db_path"),
+        ("Database Path", _STORAGE_DB_PATH_KEY),
         ("Posts Page Size", "storage.post_get_all_page_size"),
     ),
 }
@@ -111,7 +117,7 @@ _LLM_EDIT_CARDS: tuple[tuple[str, LlmSection], ...] = (
 # Numeric field specs: (field_name_or_key, label, min, max, step); bounds mirror config.py.
 _LLM_NUM_FIELDS = (
     ("temperature", "Temperature", 0.0, 2.0, 0.1),
-    ("max_tokens", "Max Tokens", 128, 65536, 256),
+    ("max_tokens", _MAX_TOKENS_LABEL, 128, 65536, 256),
 )
 _DRAFTING_NUM_FIELDS = (
     ("drafting.voice_examples_count", "Voice Examples", 0, 10, 1),
@@ -139,10 +145,10 @@ def _display_value(cfg: AppConfig, state: ConfigState, field_key: str) -> str:
         return str(raw) or "—"
     if section_name in LLM_SECTIONS and field_name == "api_key":
         return format_config_value("api_key", raw, reveal_secrets=state.reveal_secrets)
-    if field_key == "embedding.model_name":
+    if field_key == _EMBEDDING_MODEL_KEY:
         preset = _EMBEDDING_PRESETS.get(str(raw).strip())
         return f"{preset.label} — {preset.model_name}" if preset else (str(raw) or "—")
-    if field_key == "embedding.device":
+    if field_key == _EMBEDDING_DEVICE_KEY:
         return DEVICE_OPTIONS.get(str(raw), str(raw))
     return str(raw)
 
@@ -208,7 +214,7 @@ def _render_edit_api_key(
     # "keep", while typing a key and toggling "Clear saved API key" stay mutually exclusive.
     with field_block(state, f"{section}.api_key") as locked:
         api_input = primitives.text_input(
-            "API Key",
+            _API_KEY_LABEL,
             value=state.api_key_inputs[section],
             clearable=not locked,
             password=True,
@@ -347,7 +353,7 @@ def _render_edit_llm_section(
 def _render_edit_embedding(ctx: AppContext, state: ConfigState) -> None:
     with primitives.column(gap="sm"):
         ui.label("Embedding").classes(LayoutClass.KV_TITLE)
-        emb_key = "embedding.model_name"
+        emb_key = _EMBEDDING_MODEL_KEY
         emb_str = str(
             state.form_values.get(emb_key, ctx.config.embedding.model_name) or ""
         )
@@ -375,7 +381,7 @@ def _render_edit_embedding(ctx: AppContext, state: ConfigState) -> None:
         emb_sel.on_value_change(_on_emb_change)
         render_select_field(
             state,
-            "embedding.device",
+            _EMBEDDING_DEVICE_KEY,
             "Device",
             DEVICE_OPTIONS,
             fallback=ctx.config.embedding.device,
@@ -387,7 +393,7 @@ def _render_edit_storage(ctx: AppContext, state: ConfigState) -> None:
         ui.label("Storage").classes(LayoutClass.KV_TITLE)
         render_text_field(
             state,
-            "storage.db_path",
+            _STORAGE_DB_PATH_KEY,
             "Database Path",
             fallback=str(ctx.config.storage.db_path),
         )

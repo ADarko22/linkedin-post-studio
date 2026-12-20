@@ -141,10 +141,12 @@ def build_draft_tab(
                         )
 
             with layout.panel_card(size="fill"):
-                with primitives.row(justify="between", shrink=True):
-                    with primitives.row(full_width=False, gap="sm", shrink=True):
-                        primitives.heading("Draft", level=1)
-                        status_lbl = primitives.text("", tone="mono")
+                with (
+                    primitives.row(justify="between", shrink=True),
+                    primitives.row(full_width=False, gap="sm", shrink=True),
+                ):
+                    primitives.heading("Draft", level=1)
+                    status_lbl = primitives.text("", tone="mono")
 
                 history_row = primitives.row(wrap=True, gap="xs", shrink=True)
                 history_row.set_visibility(False)

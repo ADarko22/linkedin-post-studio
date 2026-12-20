@@ -37,7 +37,7 @@ class TaskTracker:
         return task
 
     def cancel_all(self) -> None:
-        for task in list(self._tasks):
+        for task in self._tasks:
             task.cancel()
 
     def _on_done(self, task: asyncio.Task[Any]) -> None:

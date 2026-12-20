@@ -73,12 +73,15 @@ def _append_status_origin_clauses(
         params.append(created_to.isoformat())
 
 
+_POSTS_ID_COL = "posts.id"
+
+
 def _append_hashtag_clauses(
     clauses: list[str],
     params: list[Any],
     *,
     hashtags: MultiValueFilter[str],
-    id_expr: str = "posts.id",
+    id_expr: str = _POSTS_ID_COL,
 ) -> None:
     tags = normalize_hashtags(hashtags.values)
     if not tags:
@@ -131,7 +134,7 @@ def build_full_text_search_sql(
         clauses, params, statuses=query.statuses, origins=query.origins
     )
     _append_hashtag_clauses(
-        clauses, params, hashtags=query.hashtags, id_expr="posts.id"
+        clauses, params, hashtags=query.hashtags, id_expr=_POSTS_ID_COL
     )
 
     sql = f"""
@@ -159,7 +162,7 @@ def build_embedding_search_sql(
         clauses, params, statuses=query.statuses, origins=query.origins
     )
     _append_hashtag_clauses(
-        clauses, params, hashtags=query.hashtags, id_expr="posts.id"
+        clauses, params, hashtags=query.hashtags, id_expr=_POSTS_ID_COL
     )
 
     sql = f"""

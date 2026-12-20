@@ -28,6 +28,9 @@ from linkedin_post_studio.ui.gui.styles import (
     area_color_class,
 )
 
+_TRENDS_RECENCY_KEY = "trends.recency_days"
+_TRENDS_SOURCES_KEY = "trends.sources"
+
 
 def render_view_trends(ctx: AppContext, state: ConfigState) -> None:
     with layout.panel_card(size="md"):
@@ -36,7 +39,7 @@ def render_view_trends(ctx: AppContext, state: ConfigState) -> None:
             ("Max Results", "trends.max_results", str(ctx.config.trends.max_results)),
             (
                 "Freshness",
-                "trends.recency_days",
+                _TRENDS_RECENCY_KEY,
                 freshness_label(ctx.config.trends.recency_days),
             ),
         ):
@@ -49,7 +52,7 @@ def render_view_trends(ctx: AppContext, state: ConfigState) -> None:
         with primitives.column(gap="sm"):
             with primitives.row(full_width=False, gap="xs", wrap=True):
                 ui.label("Sources").classes(LayoutClass.KV_KEY)
-                render_env_badge(state, "trends.sources")
+                render_env_badge(state, _TRENDS_SOURCES_KEY)
 
             sources = ctx.config.trends.sources
             if not sources:
@@ -140,14 +143,14 @@ def _render_trend_source_row(
 
 
 def render_edit_trends(state: ConfigState) -> None:
-    sources_locked = state.is_env_locked("trends.sources")
+    sources_locked = state.is_env_locked(_TRENDS_SOURCES_KEY)
     with layout.panel_card(size="md"):
         ui.label("Trends").classes(LayoutClass.KV_TITLE)
         with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
             render_number_field(state, "trends.max_results", "Max Results", 1, 10, 1)
-            raw_days = state.form_values.get("trends.recency_days", 30)
+            raw_days = state.form_values.get(_TRENDS_RECENCY_KEY, 30)
             current_days = int(raw_days) if isinstance(raw_days, (int, float)) else 30
-            with field_block(state, "trends.recency_days") as locked:
+            with field_block(state, _TRENDS_RECENCY_KEY) as locked:
                 freshness_sel = primitives.select_input(
                     trend_freshness_options(current_days),
                     label="Freshness",
@@ -157,7 +160,7 @@ def render_edit_trends(state: ConfigState) -> None:
                 )
                 freshness_sel.on_value_change(
                     lambda e: state.set_field(
-                        "trends.recency_days",
+                        _TRENDS_RECENCY_KEY,
                         int(e.value) if e.value is not None else 0,
                     )
                 )
@@ -165,7 +168,7 @@ def render_edit_trends(state: ConfigState) -> None:
         with primitives.row(justify="between", wrap=True):
             with primitives.row(full_width=False, gap="xs", wrap=True):
                 ui.label("Sources").classes(LayoutClass.KV_KEY)
-                render_env_badge(state, "trends.sources")
+                render_env_badge(state, _TRENDS_SOURCES_KEY)
             add_btn = primitives.button(
                 "Add source",
                 icon="add",
@@ -182,7 +185,7 @@ def render_edit_trends(state: ConfigState) -> None:
                 return
             sources_box.clear()
             with sources_box:
-                if top_err := state.field_errors.get("trends.sources"):
+                if top_err := state.field_errors.get(_TRENDS_SOURCES_KEY):
                     ui.label(top_err).classes(LayoutClass.FIELD_ERROR)
                 sources = state.trend_sources()
                 if not sources:

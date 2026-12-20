@@ -309,8 +309,10 @@ class DraftingSettings(BaseModel):
     draft_history_limit: int = Field(default=5, ge=1, le=10)
 
 
+_CAT_BUSINESS = "Business & Finance"
+
 TREND_SOURCE_CATEGORIES: tuple[str, ...] = (
-    "Business & Finance",
+    _CAT_BUSINESS,
     "Technology",
     "Politics",
     "Science",
@@ -322,13 +324,13 @@ DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
     TrendSource(
         name="Euronews",
         target="euronews.com",
-        category="Business & Finance",
+        category=_CAT_BUSINESS,
         enabled=True,
     ),
     TrendSource(
         name="EU-Startups",
         target="eu-startups.com",
-        category="Business & Finance",
+        category=_CAT_BUSINESS,
         enabled=False,
     ),
     TrendSource(

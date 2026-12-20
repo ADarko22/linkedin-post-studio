@@ -35,6 +35,7 @@ from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor
 from linkedin_post_studio.ui.gui.trends_pane import TrendsPane
 
 _SEARCH_DEBOUNCE_SEC = 0.2
+_ADD_FROM_ARCHIVE_LABEL = "Add from archive"
 
 
 @dataclass(frozen=True)
@@ -104,7 +105,7 @@ class _ArchiveRolePane:
                     primitives.text(spec.subtitle, tone="muted")
 
                 self._toggle_search_btn = primitives.button(
-                    "Add from archive",
+                    _ADD_FROM_ARCHIVE_LABEL,
                     icon="add",
                     variant="outline",
                     on_click=self._toggle_search_drawer,
@@ -144,7 +145,7 @@ class _ArchiveRolePane:
                     primitives.heading(self._spec.empty_title, level=2)
                     primitives.text(self._spec.empty_hint, tone="muted")
                     primitives.button(
-                        "Add from archive",
+                        _ADD_FROM_ARCHIVE_LABEL,
                         icon="add",
                         variant="outline",
                         on_click=self._open_search_drawer,
@@ -250,7 +251,7 @@ class _ArchiveRolePane:
         self._search_open = opened
         self._search_drawer.set_visibility(opened)
         self._toggle_search_btn.set_text(
-            "Close search" if opened else "Add from archive"
+            "Close search" if opened else _ADD_FROM_ARCHIVE_LABEL
         )
         primitives.set_button_icon(
             self._toggle_search_btn, "close" if opened else "add"

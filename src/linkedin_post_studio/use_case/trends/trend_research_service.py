@@ -27,6 +27,9 @@ class TrendsSettingsProtocol(Protocol):
     def sources(self) -> list[TrendSource]: ...
 
 
+_EMPTY_QUERY_ERROR = "Research query cannot be empty."
+
+
 class TrendResearchService:
     def __init__(
         self,
@@ -49,7 +52,7 @@ class TrendResearchService:
     ) -> TrendResearchResult:
         cleaned_query = query.strip()
         if not cleaned_query:
-            raise TrendResearchError("Research query cannot be empty.")
+            raise TrendResearchError(_EMPTY_QUERY_ERROR)
 
         sources = self._select_sources(source_names, categories)
         request = TrendResearchRequest(
@@ -83,7 +86,7 @@ class TrendResearchService:
         """Research one or more (category, query) groups, failing fast on invalid areas."""
         cleaned_full = full_query.strip()
         if not groups or not cleaned_full:
-            raise TrendResearchError("Research query cannot be empty.")
+            raise TrendResearchError(_EMPTY_QUERY_ERROR)
 
         resolved_max = (
             max_results if max_results is not None else self._settings.max_results
@@ -96,7 +99,7 @@ class TrendResearchService:
         for category, group_query in groups:
             cleaned_group = group_query.strip()
             if not cleaned_group:
-                raise TrendResearchError("Research query cannot be empty.")
+                raise TrendResearchError(_EMPTY_QUERY_ERROR)
             sources = self._select_sources(
                 None, [category] if category.strip() else None
             )

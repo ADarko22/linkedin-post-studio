@@ -222,7 +222,7 @@ def test_build_get_all_posts_sql_with_hashtags_and_sorting():
 def test_build_hashtags_sql():
     query = HashtagQuery(hashtag_text="text")
     sql, params = build_hashtags_sql(query)
-    assert "WHERE LOWER(hashtag) LIKE ?"
+    assert "WHERE LOWER(hashtag) LIKE ?" in sql
     assert params == ("text%", 50, 0)
 
 

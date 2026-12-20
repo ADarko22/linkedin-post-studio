@@ -195,7 +195,8 @@ def test_task_tracker_schedules_logs_failures_and_cancels(
         with caplog.at_level(logging.ERROR):
             t_long = tracker.schedule(long_running())
             t_fail = tracker.schedule(failing())
-            assert t_long is not None and t_fail is not None
+            assert t_long is not None
+            assert t_fail is not None
 
             await started.wait()
             await asyncio.gather(t_fail, return_exceptions=True)

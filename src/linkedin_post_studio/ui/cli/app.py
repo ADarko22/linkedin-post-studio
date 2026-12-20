@@ -54,12 +54,15 @@ def _exit_with_error(
     raise Exit(code=1) from exc
 
 
+_CONFIG_ERROR_PREFIX = "Configuration error: "
+
+
 @contextmanager
 def _app_context(*, offline: bool = False) -> Iterator[AppContext]:
     try:
         ctx = build_app_context(offline=offline)
     except ConfigurationError as exc:
-        _exit_with_error("Configuration error: ", str(exc), exc, hint=exc.hint)
+        _exit_with_error(_CONFIG_ERROR_PREFIX, str(exc), exc, hint=exc.hint)
 
     try:
         yield ctx
@@ -152,7 +155,7 @@ def draft(idea: str, dry_run: bool, offline: bool, trends: bool) -> None:
                 app.post_store_manager.save_post(post)
                 render_post_panel(console, post, title="Generated Post")
         except ConfigurationError as exc:
-            _exit_with_error("Configuration error: ", str(exc), exc, hint=exc.hint)
+            _exit_with_error(_CONFIG_ERROR_PREFIX, str(exc), exc, hint=exc.hint)
         except TrendResearchError as exc:
             _exit_with_error("Trend research failed: ", exc.message or str(exc), exc)
         except DraftGenerationError as exc:
@@ -205,7 +208,7 @@ def research(
                 )
             render_trend_result(console, result)
         except ConfigurationError as exc:
-            _exit_with_error("Configuration error: ", str(exc), exc, hint=exc.hint)
+            _exit_with_error(_CONFIG_ERROR_PREFIX, str(exc), exc, hint=exc.hint)
         except TrendResearchError as exc:
             _exit_with_error("Trend research failed: ", exc.message or str(exc), exc)
 

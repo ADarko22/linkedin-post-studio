@@ -200,7 +200,8 @@ def test_env_locked_field_protection(tmp_path: Path) -> None:
     assert state.is_env_locked("writer_llm.model") is True
     assert state.is_env_locked("writer_llm.temperature") is False
     badge = state.env_badge_text("writer_llm.model")
-    assert badge is not None and "WRITER_LLM__MODEL" in badge
+    assert badge is not None
+    assert "WRITER_LLM__MODEL" in badge
     assert state.env_badge_text("writer_llm.temperature") is None
 
     state.enter_edit(cfg)

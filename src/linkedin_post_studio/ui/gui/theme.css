@@ -357,6 +357,11 @@ body {
   margin-left: 0;
   transition: max-width 0.18s ease, opacity 0.15s ease, margin-left 0.18s ease;
 }
+@media (prefers-reduced-motion: reduce) {
+  .lips-hover-btn .block {
+    transition: none;
+  }
+}
 .lips-hover-btn:hover .block,
 .lips-hover-btn:focus-visible .block {
   max-width: 120px;

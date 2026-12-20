@@ -195,11 +195,12 @@ def test_crewai_trend_researcher_online_translates_llm_errors_and_rejects_missin
         search_tool=_FakeSearchTool(),
     )
 
+    req = _sample_request()
     with (
         caplog.at_level(logging.WARNING, logger=mod.__name__),
         pytest.raises(TrendResearchError) as exc_info,
     ):
-        researcher.research(_sample_request())
+        researcher.research(req)
 
     assert "Invalid API key for OpenAI (openai/gpt-6.2-sol)" in str(exc_info.value)
     assert "sk-secret-fragment" not in str(exc_info.value)
@@ -217,7 +218,7 @@ def test_crewai_trend_researcher_online_translates_llm_errors_and_rejects_missin
 
     monkeypatch.setattr(mod, "ResearcherCrew", _GenericFailingCrew)
     with pytest.raises(TrendResearchError) as generic_exc:
-        researcher.research(_sample_request())
+        researcher.research(req)
 
     assert "Trend research failed" in str(generic_exc.value)
     assert "Draft generation failed" not in str(generic_exc.value)
@@ -234,7 +235,7 @@ def test_crewai_trend_researcher_online_translates_llm_errors_and_rejects_missin
 
     monkeypatch.setattr(mod, "ResearcherCrew", _EmptyPydanticCrew)
     with pytest.raises(TrendResearchError):
-        researcher.research(_sample_request())
+        researcher.research(req)
 
 
 def test_crewai_search_tool_filters_sources_by_name_or_category_with_safe_fallback() -> (

@@ -319,7 +319,8 @@ def test_llm_provider_specs_are_valid_and_include_default_model() -> None:
     seen_models: set[str] = set()
 
     for spec in config.LLM_PROVIDER_SPECS:
-        assert spec.id and spec.id not in seen_ids
+        assert spec.id
+        assert spec.id not in seen_ids
         seen_ids.add(spec.id)
         assert spec.id in spec.aliases
         assert 0.0 < spec.max_temperature <= 2.0
@@ -332,7 +333,8 @@ def test_llm_provider_specs_are_valid_and_include_default_model() -> None:
         assert len(spec.models) == len(set(spec.models))
         for model_id in spec.models:
             assert model_id == model_id.strip()
-            assert model_id and "/" not in model_id
+            assert model_id
+            assert "/" not in model_id
             assert model_id not in seen_models
             seen_models.add(model_id)
             assert config.resolve_llm_provider(model_id) is spec

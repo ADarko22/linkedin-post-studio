@@ -99,35 +99,37 @@ def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> TabNavigator:
     dark = ui.dark_mode(value=False)
 
     with ui.column().classes(LayoutClass.APP_SHELL_COL):
-        with ui.element("header").classes(LayoutClass.APP_HEADER):
-            with ui.row().classes(LayoutClass.APP_HEADER_INNER):
-                with primitives.row(full_width=False, shrink=True, gap="xs"):
-                    primitives.icon(icon, size="xs", color=ThemeColor.PRIMARY)
-                    ui.label(title).classes(LayoutClass.APP_TITLE)
+        with (
+            ui.element("header").classes(LayoutClass.APP_HEADER),
+            ui.row().classes(LayoutClass.APP_HEADER_INNER),
+        ):
+            with primitives.row(full_width=False, shrink=True, gap="xs"):
+                primitives.icon(icon, size="xs", color=ThemeColor.PRIMARY)
+                ui.label(title).classes(LayoutClass.APP_TITLE)
 
-                with primitives.row(full_width=False, shrink=True, gap="sm"):
-                    with (
-                        ui.tabs()
-                        .classes(LayoutClass.APP_TAB_BAR)
-                        .props(Props.TABS_HEADER) as tab_bar
-                    ):
-                        tab_widgets = []
-                        for spec in tabs:
-                            tab_w = ui.tab(spec.label, icon=spec.icon)
-                            tab_w.tooltip(spec.label)
-                            tab_widgets.append(tab_w)
+            with primitives.row(full_width=False, shrink=True, gap="sm"):
+                with (
+                    ui.tabs()
+                    .classes(LayoutClass.APP_TAB_BAR)
+                    .props(Props.TABS_HEADER) as tab_bar
+                ):
+                    tab_widgets = []
+                    for spec in tabs:
+                        tab_w = ui.tab(spec.label, icon=spec.icon)
+                        tab_w.tooltip(spec.label)
+                        tab_widgets.append(tab_w)
 
-                    theme_btn = primitives.icon_button(
-                        "dark_mode", tooltip="Toggle dark / light theme"
+                theme_btn = primitives.icon_button(
+                    "dark_mode", tooltip="Toggle dark / light theme"
+                )
+
+                def _toggle_theme() -> None:
+                    dark.toggle()
+                    primitives.set_button_icon(
+                        theme_btn, "light_mode" if dark.value else "dark_mode"
                     )
 
-                    def _toggle_theme() -> None:
-                        dark.toggle()
-                        primitives.set_button_icon(
-                            theme_btn, "light_mode" if dark.value else "dark_mode"
-                        )
-
-                    theme_btn.on_click(_toggle_theme)
+                theme_btn.on_click(_toggle_theme)
 
         with ui.tab_panels(tab_bar, value=tab_widgets[0]).classes(
             LayoutClass.APP_TAB_PANELS

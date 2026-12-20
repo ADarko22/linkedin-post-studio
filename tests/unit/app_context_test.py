@@ -290,10 +290,13 @@ def test_track_task_guards_reload_config_and_restores_busy_state(
             assert events == []
         assert ctx.is_busy is False
 
-        with pytest.raises(RuntimeError, match="boom"):
+        def _fail_inside_tracked_task() -> None:
             with ctx.track_task():
                 assert ctx.is_busy is True
                 raise RuntimeError("boom")
+
+        with pytest.raises(RuntimeError, match="boom"):
+            _fail_inside_tracked_task()
         assert ctx.is_busy is False
     finally:
         ctx.close()
