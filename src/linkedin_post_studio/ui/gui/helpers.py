@@ -98,6 +98,22 @@ def parse_filter_date(raw: str | None, *, end_of_day: bool = False) -> datetime 
     return parsed.replace(tzinfo=UTC)
 
 
+def resolve_post_timestamp(
+    raw_date: str | None, *, now: datetime | None = None
+) -> datetime:
+    """Resolve an Add Post date-picker value to a UTC timestamp.
+
+    Preserves the exact current time when today's date (or blank/invalid) is
+    selected so newly added posts sort naturally within the day, while using UTC
+    midnight for explicitly backdated or future dates.
+    """
+    current = (now or datetime.now(UTC)).astimezone(UTC)
+    parsed = parse_filter_date(raw_date)
+    if parsed is None or parsed.date() == current.date():
+        return current
+    return parsed
+
+
 @dataclass
 class PageCursor:
     """Pure pagination cursor shared by paginated GUI state models."""

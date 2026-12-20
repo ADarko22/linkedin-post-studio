@@ -184,20 +184,29 @@ class TrendsPane:
         self._syncing_config = False
         self._cancel_event: threading.Event | None = None
         self._stop_signal: asyncio.Event | None = None
-        self._empty_research_btn: ui.button | None = None
         self._reader = TrendReaderModal()
 
         self.container = ui.element("div").classes(LayoutClass.STUDIO_ROLE_PANE)
         with self.container:
             with primitives.row(justify="between", align="start", shrink=True):
                 with primitives.column(gap="xs", full_width=False, grow=True):
-                    with primitives.row(full_width=False, gap="sm", shrink=True):
+                    with primitives.row(full_width=False, gap="xs", shrink=True):
                         primitives.heading(spec.label, level=1)
                         self._count_badge = primitives.badge(
                             state.section_badge_text(spec),
                             color=ThemeColor.NEUTRAL_BADGE,
                             shrink=True,
                         )
+                        # Hide active sources behind an info popover so the workspace stays uncluttered.
+                        sources_btn = primitives.icon_button(
+                            "info_outline",
+                            tooltip="Active trend sources",
+                            shrink=True,
+                        )
+                        with sources_btn, ui.menu().classes("p-3"):
+                            self._sources_menu_box = primitives.column(
+                                gap="xs", full_width=False
+                            ).classes("max-w-[260px]")
                     primitives.text(spec.subtitle, tone="muted")
 
                 with primitives.row(full_width=False, gap="xs", shrink=True):
@@ -212,19 +221,19 @@ class TrendsPane:
                         tooltip="Time window for trend sources (Any time includes older coverage)",
                     )
                     self._freshness_select.on_value_change(self._on_freshness_changed)
-                    self._clear_btn = primitives.button(
-                        "Clear",
-                        icon="delete_sweep",
-                        variant="flat",
-                        tooltip="Clear trend findings",
+                    self._clear_btn = primitives.icon_button(
+                        "delete_sweep",
+                        tooltip="Clear all trend results",
+                        shrink=True,
                         on_click=self._on_clear_trends,
-                    ).classes(LayoutClass.SHRINK_0)
+                    )
                     self._research_btn = primitives.button(
-                        "Research",
-                        icon="travel_explore",
+                        "Research with AI",
+                        icon="auto_awesome",
                         variant="primary",
+                        tooltip="Search and synthesize trends with AI",
                         on_click=self._on_research,
-                    ).classes(LayoutClass.SHRINK_0)
+                    ).classes(f"{LayoutClass.SHRINK_0} {LayoutClass.BTN_AI}")
 
             self._api_key_banner, _ = layout.warning_banner(
                 "No AI Researcher API key configured. Add your key in Configuration to run trend research."
@@ -238,8 +247,6 @@ class TrendsPane:
                         size="sm",
                         on_click=on_open_settings,
                     ).classes(LayoutClass.SHRINK_0)
-
-            self._sources_lbl = primitives.text("", tone="muted", shrink=True)
 
             with primitives.row(gap="xs", shrink=True, no_wrap=True):
                 self._keyword_input = primitives.text_input(
@@ -303,12 +310,20 @@ class TrendsPane:
         self._api_key_banner.set_visibility(
             not self._ctx.config.researcher_llm.is_configured and not self._ctx.offline
         )
-        enabled = [s.name for s in self._ctx.config.trends.sources if s.enabled]
-        if enabled:
-            summary = f"Active sources: {', '.join(enabled)}"
-        else:
-            summary = "No trend sources enabled in Configuration."
-        self._sources_lbl.set_text(summary)
+        enabled = [s for s in self._ctx.config.trends.sources if s.enabled]
+        self._sources_menu_box.clear()
+        with self._sources_menu_box:
+            primitives.heading(f"Active Sources ({len(enabled)})", level=2)
+            if enabled:
+                for src in enabled:
+                    primitives.text(
+                        f"{src.name} ({src.category})" if src.category else src.name,
+                        tone="muted",
+                    )
+            else:
+                primitives.text(
+                    "No trend sources enabled in Configuration.", tone="muted"
+                )
 
         options = trend_area_selector_options(self._ctx.config.trends.sources)
         value = (
@@ -341,7 +356,7 @@ class TrendsPane:
         if self.container.is_deleted:
             return
         # Bind to the long-lived pane slot so post-await notifications never fail if
-        # a transient child control (like the empty-state Research button) was cleared.
+        # a transient child control inside the pane was cleared.
         with self.container:
             primitives.notify(message, **kwargs)
 
@@ -418,7 +433,6 @@ class TrendsPane:
             return
         self._clear_btn.set_visibility(bool(self._state.trends))
         self._cards_box.clear()
-        self._empty_research_btn = None
         with self._cards_box:
             if not self._state.trends:
                 with ui.element("div").classes(LayoutClass.STUDIO_EMPTY_BOX):
@@ -427,15 +441,6 @@ class TrendsPane:
                     )
                     primitives.heading(self._spec.empty_title, level=2)
                     primitives.text(self._spec.empty_hint, tone="muted")
-                    empty_btn = primitives.button(
-                        "Research",
-                        icon="travel_explore",
-                        variant="outline",
-                        on_click=self._on_research,
-                    ).classes("mt-1.5")
-                    if self._researching:
-                        empty_btn.disable()
-                    self._empty_research_btn = empty_btn
                 return
 
             for entry in self._state.trends:
@@ -629,13 +634,6 @@ class TrendsPane:
         self.render_cards()
         self._on_change()
 
-    def _set_empty_btn_enabled(self, enabled: bool) -> None:
-        if (
-            self._empty_research_btn is not None
-            and not self._empty_research_btn.is_deleted
-        ):
-            self._empty_research_btn.set_enabled(enabled)
-
     def _set_status_visible(self, visible: bool) -> None:
         if not self._status_row.is_deleted:
             self._status_row.set_visibility(visible)
@@ -674,7 +672,6 @@ class TrendsPane:
             result_items: list[TrendItem] = []
             result_warnings: list[str] = []
             try:
-                self._set_empty_btn_enabled(False)
                 self._set_status_visible(True)
                 research_task = asyncio.create_task(
                     run_blocking(
@@ -724,7 +721,6 @@ class TrendsPane:
                 self._researching = False
                 self._cancel_event = None
                 self._stop_signal = None
-                self._set_empty_btn_enabled(True)
                 self._set_status_visible(False)
 
             if self.container.is_deleted:

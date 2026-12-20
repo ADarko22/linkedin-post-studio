@@ -125,7 +125,7 @@ DEFAULT_CONTEXT_SECTIONS: tuple[ContextSectionSpec, ...] = (
         kind="archive_role",
         role="voice",
         empty_title="No voice examples yet",
-        empty_hint="Run Build Context from your idea or add past posts from your archive.",
+        empty_hint="Search your archive above or click Context on the Draft tab to suggest matching posts.",
     ),
     ContextSectionSpec(
         id="knowledge",
@@ -135,7 +135,7 @@ DEFAULT_CONTEXT_SECTIONS: tuple[ContextSectionSpec, ...] = (
         kind="archive_role",
         role="knowledge",
         empty_title="No knowledge references yet",
-        empty_hint="Run Build Context or add relevant archive posts to ground your angle.",
+        empty_hint="Search your archive above or click Context on the Draft tab to ground your angle.",
     ),
     ContextSectionSpec(
         id="trends",
@@ -144,7 +144,7 @@ DEFAULT_CONTEXT_SECTIONS: tuple[ContextSectionSpec, ...] = (
         icon="travel_explore",
         kind="trends",
         empty_title="No trend findings yet",
-        empty_hint="Run Research to gather fresh web signals for your idea.",
+        empty_hint="Click Research with AI above to gather fresh web signals for your topics.",
     ),
 )
 

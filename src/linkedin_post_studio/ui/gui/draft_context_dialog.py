@@ -35,7 +35,6 @@ from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor
 from linkedin_post_studio.ui.gui.trends_pane import TrendsPane
 
 _SEARCH_DEBOUNCE_SEC = 0.2
-_ADD_FROM_ARCHIVE_LABEL = "Add from archive"
 
 
 @dataclass(frozen=True)
@@ -84,7 +83,6 @@ class _ArchiveRolePane:
         self._on_preview_context = on_preview_context
         self._on_preview_search = on_preview_search
 
-        self._search_open = False
         self._syncing_search = False
         self._search_seq = 0
         self._search_timer: ui.timer | None = None
@@ -93,31 +91,24 @@ class _ArchiveRolePane:
 
         self.container = ui.element("div").classes(LayoutClass.STUDIO_ROLE_PANE)
         with self.container:
-            with primitives.row(justify="between", align="start", shrink=True):
-                with primitives.column(gap="xs", full_width=False, grow=True):
-                    with primitives.row(full_width=False, gap="sm", shrink=True):
-                        primitives.heading(spec.label, level=1)
-                        self._count_badge = primitives.badge(
-                            state.section_badge_text(spec),
-                            color=ThemeColor.NEUTRAL_BADGE,
-                            shrink=True,
-                        )
-                    primitives.text(spec.subtitle, tone="muted")
+            with primitives.column(gap="xs", full_width=True).classes(
+                LayoutClass.SHRINK_0
+            ):
+                with primitives.row(full_width=False, gap="sm", shrink=True):
+                    primitives.heading(spec.label, level=1)
+                    self._count_badge = primitives.badge(
+                        state.section_badge_text(spec),
+                        color=ThemeColor.NEUTRAL_BADGE,
+                        shrink=True,
+                    )
+                primitives.text(spec.subtitle, tone="muted")
 
-                self._toggle_search_btn = primitives.button(
-                    _ADD_FROM_ARCHIVE_LABEL,
-                    icon="add",
-                    variant="outline",
-                    on_click=self._toggle_search_drawer,
-                ).classes(LayoutClass.SHRINK_0)
-
-            self._search_drawer = primitives.column(gap="xs")
-            self._search_drawer.classes(LayoutClass.SHRINK_0)
-            self._search_drawer.set_visibility(False)
-            with self._search_drawer:
+            # Single always-available inline search replaces separate drawer/empty-state add triggers.
+            with primitives.column(gap="xs").classes(LayoutClass.SHRINK_0):
                 self._search_input = primitives.text_input(
-                    f"Search archive (up to {MAX_SEARCH})",
-                    placeholder="Keywords or #hashtags...",
+                    f"Add from archive (up to {MAX_SEARCH})",
+                    placeholder="Search posts by keyword or #hashtag...",
+                    clearable=True,
                 )
                 self._search_panel, self._search_info, self._search_box = (
                     layout.search_results_panel()
@@ -144,12 +135,6 @@ class _ArchiveRolePane:
                     )
                     primitives.heading(self._spec.empty_title, level=2)
                     primitives.text(self._spec.empty_hint, tone="muted")
-                    primitives.button(
-                        _ADD_FROM_ARCHIVE_LABEL,
-                        icon="add",
-                        variant="outline",
-                        on_click=self._open_search_drawer,
-                    ).classes("mt-1.5")
                 return
 
             options = mode_options_for_role(self._role)
@@ -202,14 +187,12 @@ class _ArchiveRolePane:
                 )
 
     def refresh_search_results(self) -> None:
-        if not self._last_query or not self._search_open:
+        if not self._last_query:
             return
         self._render_search_results(self._last_matches)
 
     def sync_open_search(self) -> None:
-        """Ensure an open search drawer reflects current role state and pending input."""
-        if not self._search_open:
-            return
+        """Ensure any active search query reflects current role state."""
         query = (self._search_input.value or "").strip()
         if not query:
             return
@@ -236,30 +219,9 @@ class _ArchiveRolePane:
         self._search_box.clear()
         self._search_info.set_text("")
         self._search_panel.set_visibility(False)
-        self._set_search_open(False)
 
     def dispose(self) -> None:
         self.cancel_pending_search()
-
-    def _open_search_drawer(self) -> None:
-        self._set_search_open(True)
-
-    def _toggle_search_drawer(self) -> None:
-        self._set_search_open(not self._search_open)
-
-    def _set_search_open(self, opened: bool) -> None:
-        self._search_open = opened
-        self._search_drawer.set_visibility(opened)
-        self._toggle_search_btn.set_text(
-            "Close search" if opened else _ADD_FROM_ARCHIVE_LABEL
-        )
-        primitives.set_button_icon(
-            self._toggle_search_btn, "close" if opened else "add"
-        )
-        if opened:
-            self.sync_open_search()
-        else:
-            self.cancel_pending_search()
 
     def _cancel_search_timer(self) -> None:
         if self._search_timer is not None:
@@ -282,8 +244,6 @@ class _ArchiveRolePane:
 
     async def _run_search(self) -> None:
         self._search_timer = None
-        if not self._search_open:
-            return
         query = (self._search_input.value or "").strip()
         if not query:
             return
@@ -300,19 +260,11 @@ class _ArchiveRolePane:
                 ctx=self._ctx,
             )
         except Exception as exc:
-            if (
-                self._search_box.is_deleted
-                or not self._search_open
-                or seq != self._search_seq
-            ):
+            if self._search_box.is_deleted or seq != self._search_seq:
                 return
             primitives.notify(f"Archive search failed: {exc}", type="negative")
             return
-        if (
-            self._search_box.is_deleted
-            or not self._search_open
-            or seq != self._search_seq
-        ):
+        if self._search_box.is_deleted or seq != self._search_seq:
             return
         self._last_query = query
         self._last_matches = filter_search_matches(posts, query)

@@ -133,13 +133,16 @@ def build_draft_tab(
                     with primitives.row(full_width=False, gap="xs", shrink=True):
                         build_btn = primitives.button(
                             "Context",
-                            icon="auto_awesome",
+                            icon="library_books",
                             variant="outline",
-                            tooltip="Build context from archive",
+                            tooltip="Suggest Voice & Knowledge posts from archive",
                         )
                         gen_btn = primitives.button(
-                            "Generate", icon="edit_note", variant="primary"
-                        )
+                            "Generate with AI",
+                            icon="auto_awesome",
+                            variant="primary",
+                            tooltip="Generate LinkedIn post draft with AI",
+                        ).classes(LayoutClass.BTN_AI)
 
             with layout.panel_card(size="fill"):
                 with (

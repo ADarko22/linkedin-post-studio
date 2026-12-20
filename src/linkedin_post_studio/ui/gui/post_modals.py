@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 
 from nicegui import ui
 
@@ -16,7 +17,7 @@ from linkedin_post_studio.ui.gui.formatting import (
     format_word_count,
     status_badge_color,
 )
-from linkedin_post_studio.ui.gui.helpers import run_blocking
+from linkedin_post_studio.ui.gui.helpers import resolve_post_timestamp, run_blocking
 from linkedin_post_studio.ui.gui.styles import ThemeColor
 
 
@@ -279,10 +280,16 @@ class AddPostModal:
                 placeholder="Paste one of your LinkedIn posts, #hashtags included...",
                 height="md",
             )
-            self._url = primitives.text_input(
-                "LinkedIn post URL (optional)",
-                placeholder="https://www.linkedin.com/...",
-            )
+            with primitives.row(gap="sm", no_wrap=True):
+                self._url = primitives.text_input(
+                    "LinkedIn post URL (optional)",
+                    placeholder="https://www.linkedin.com/...",
+                    grow=True,
+                )
+                self._date = primitives.date_input(
+                    "Post date",
+                    value=datetime.now(UTC).date().isoformat(),
+                ).classes(replace="w-44 shrink-0")
             with primitives.row(justify="between", wrap=True):
                 with primitives.row(full_width=False, gap="sm", shrink=True):
                     editor_toolbar.formatting_toolbar(self._body, include_copy=False)
@@ -309,6 +316,7 @@ class AddPostModal:
     def open(self) -> None:
         self._body.set_value("")
         self._url.set_value("")
+        self._date.set_value(datetime.now(UTC).date().isoformat())
         self._status.set_value(PostStatus.PUBLISHED.value)
         self.dialog.open()
 
@@ -321,6 +329,7 @@ class AddPostModal:
             body,
             status=PostStatus(self._status.value),
             url=(self._url.value or "").strip() or None,
+            timestamp_provider=lambda: resolve_post_timestamp(self._date.value),
         )
         try:
             await layout.run_with_embedding_feedback(

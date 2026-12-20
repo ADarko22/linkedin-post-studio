@@ -579,8 +579,8 @@ def _render_header(
     on_save: Callable[[], None],
 ) -> None:
     status_text, status_tone = state.status_pill(ctx.config)
-    with primitives.row(justify="between", wrap=True):
-        with primitives.column(gap="xs", full_width=False):
+    with primitives.row(justify="between", align="center", wrap=True):
+        with primitives.column(gap="xs", full_width=False, grow=True):
             with primitives.row(full_width=False, gap="sm", wrap=True):
                 primitives.heading("Configuration", level=1)
                 primitives.pill(status_text, tone=status_tone)
@@ -590,7 +590,9 @@ def _render_header(
                 primitives.text(str(state.resolved_path), tone="mono", break_all=True)
                 render_env_badge(state, "config_path")
 
-        with primitives.row(full_width=False, gap="xs", shrink=True):
+        with primitives.row(
+            full_width=False, justify="end", gap="xs", shrink=True
+        ).classes("ml-auto"):
             _render_local_model_help_popover()
             _render_api_key_help_popover()
             if state.mode == "view":

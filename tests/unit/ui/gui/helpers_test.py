@@ -5,6 +5,7 @@ import asyncio
 import logging
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from linkedin_post_studio.ui.gui.helpers import (
     fetch_github_star_count,
     find_textarea_js,
     format_star_count,
+    resolve_post_timestamp,
     run_blocking,
     toggle_post_sort,
     utf16_offset,
@@ -290,3 +292,13 @@ def test_fetch_github_star_count_caches_and_fails_silently(
 
     monkeypatch.setattr(helpers_mod.urllib.request, "urlopen", _fail_urlopen)
     assert fetch_github_star_count("owner/repo-offline") is None
+
+
+def test_resolve_post_timestamp_preserves_today_time_and_handles_backdated() -> None:
+    fixed_now = datetime(2026, 12, 20, 14, 30, 0, tzinfo=UTC)
+    assert resolve_post_timestamp("2026-12-20", now=fixed_now) == fixed_now
+    assert resolve_post_timestamp("", now=fixed_now) == fixed_now
+    assert resolve_post_timestamp("not-a-date", now=fixed_now) == fixed_now
+    assert resolve_post_timestamp("2026-06-15", now=fixed_now) == datetime(
+        2026, 6, 15, 0, 0, 0, tzinfo=UTC
+    )
