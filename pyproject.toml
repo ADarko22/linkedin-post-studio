@@ -37,6 +37,7 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/ADarko22/linkedin-post-studio"
+Documentation = "https://github.com/ADarko22/linkedin-post-studio/blob/main/docs/DEVELOPER.md"
 Issues = "https://github.com/ADarko22/linkedin-post-studio/issues"
 
 [project.scripts]

@@ -13,3 +13,9 @@ __pycache__/
 data/
 
 dist/
+*.egg-info/
+coverage.xml
+.coverage
+
+.DS_Store
+Thumbs.db

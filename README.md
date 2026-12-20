@@ -1,22 +1,19 @@
-<p align="center">
-  <img src="src/linkedin_post_studio/ui/gui/assets/logo.png" alt="LinkedIn Post Studio" width="72" />
-</p>
-
-<h1 align="center">LinkedIn Post Studio</h1>
-
-<p align="center">
-  A calm, local-first AI writing studio that turns raw ideas into LinkedIn posts in <strong>your own voice</strong>.
-</p>
+<div align="center">
+  <img src="https://raw.githubusercontent.com/ADarko22/linkedin-post-studio/main/src/linkedin_post_studio/ui/gui/assets/logo.png" alt="LinkedIn Post Studio" width="72" />
+  <h1>LinkedIn Post Studio</h1>
+  <p>A local-first AI writing studio to draft LinkedIn posts in <strong>your own voice</strong>.</p>
+</div>
 
 ---
 
 ## What It Does
 
-- **Writes in your voice**: Learns from your past LinkedIn posts (pasted by hand or imported from `Shares.csv`) so drafts sound like you, not generic AI.
-- **Brings in fresh trends**: Researches recent coverage across curated news & industry sources (Business, Tech, Politics, Science, Sports, Culture) and lets you pick which synthesized Trend Briefs to include.
-- **Stays 100% local**: Your archive, embeddings, drafts, and API keys live on your computer—nothing is ever published to LinkedIn automatically.
-
-> **Preview**: *(Demo GIF coming soon — drop a 20-second screen recording at `docs/assets/demo.gif` to display it here.)*
+- **Writes in your voice**: Learns from your past LinkedIn posts (pasted by hand or imported from `Shares.csv`) so
+  drafts sound like you, not generic AI.
+- **Brings in fresh trends**: Researches recent coverage across curated news & industry sources (Business, Tech,
+  Politics, Science, Sports, Culture) and lets you pick which synthesized Trend Briefs to include.
+- **Stays 100% local**: Your archive, embeddings, drafts, and API keys live on your computer—nothing is ever published
+  to LinkedIn automatically.
 
 ---
 
@@ -24,37 +21,45 @@
 
 ### Recommended — One-Line Installer *(no Python or extra tools required)*
 
-Installs everything cleanly and creates a **LinkedIn Post Studio** desktop app/shortcut so you can launch it with a click (no terminal needed after install):
+Installs everything cleanly and creates a **LinkedIn Post Studio** desktop app/shortcut so you can launch it with a
+click (no terminal needed after install):
 
 - **macOS / Linux**:
   ```bash
   curl -fsSL https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.sh | sh
   ```
-  - **macOS**: Open **LinkedIn Post Studio** from **Applications** or Spotlight.
-  - **Linux**: Open **LinkedIn Post Studio** from your application menu.
+    - **macOS**: Open **LinkedIn Post Studio** from **Applications** or Spotlight.
+    - **Linux**: Open **LinkedIn Post Studio** from your application menu.
 - **Windows (PowerShell)**:
   ```powershell
   irm https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.ps1 | iex
   ```
-  - Open **LinkedIn Post Studio** from the Start Menu.
+    - Open **LinkedIn Post Studio** from the Start Menu.
 
 ### Alternative Install Options *(Python 3.12 or 3.13)*
 
-| Method | Command | Launch |
-|---|---|---|
-| **`pipx`** | `pipx install linkedin-post-studio` | `lips-gui` |
-| **`uv`** | `uv tool install --python 3.12 linkedin-post-studio` | `lips-gui` |
+| Method           | Command                                                                                 | Launch     |
+|------------------|-----------------------------------------------------------------------------------------|------------|
+| **`pipx`**       | `pipx install linkedin-post-studio`                                                     | `lips-gui` |
+| **`uv`**         | `uv tool install --python 3.12 linkedin-post-studio`                                    | `lips-gui` |
 | **`pip` (venv)** | `python -m venv .venv && source .venv/bin/activate && pip install linkedin-post-studio` | `lips-gui` |
 
 ---
 
 ## 5-Minute First-Run Guide
 
-1. **Launch the app** from your desktop shortcut (or run `lips-gui`). LinkedIn Post Studio opens in its own native desktop window *(closing the window shuts down the app cleanly; set `LIPS_BROWSER=1` if you prefer opening in your web browser)*.
-2. **Add an AI API key**: Click the setup banner (or open **Config → Edit**) and enter your **AI Writer** key (Google Gemini, OpenAI, or Anthropic). Add an **AI Researcher** key too if you want Trends Research.
-3. **Seed your voice**: Open **Posts** and click **+ Add Post** to paste 2–3 of your past LinkedIn posts—or click **Import** to upload LinkedIn's `Shares.csv` export. *(First embedding use downloads the default `BAAI/bge-base-en-v1.5` model, ~440 MB.)*
-4. **Draft & curate**: Open **Draft**, enter a rough idea, click **Draft Context** to pick Voice examples, Knowledge references, and Trends Research briefs, then click **Generate**.
-5. **Review & save**: Polish with the Unicode Bold/Italic toolbar, click **Save** (choose **Draft** or **Published** and **AI Draft / AI Edit / Human**), and copy when ready to post on LinkedIn.
+1. **Launch the app** from your desktop shortcut (or run `lips-gui`). LinkedIn Post Studio opens in its own native
+   desktop window *(closing the window shuts down the app cleanly; set `LIPS_BROWSER=1` if you prefer opening in your
+   web browser)*.
+2. **Add an AI API key**: Click the setup banner (or open **Config → Edit**) and enter your **AI Writer** key (Google
+   Gemini, OpenAI, or Anthropic). Add an **AI Researcher** key too if you want Trends Research.
+3. **Seed your voice**: Open **Posts** and click **+ Add Post** to paste 2–3 of your past LinkedIn posts—or click
+   **Import** to upload LinkedIn's `Shares.csv` export. *(First embedding use downloads the default
+   `BAAI/bge-base-en-v1.5` model, ~440 MB.)*
+4. **Draft & curate**: Open **Draft**, enter a rough idea, click **Draft Context** to pick Voice examples, Knowledge
+   references, and Trends Research briefs, then click **Generate**.
+5. **Review & save**: Polish with the Unicode Bold/Italic toolbar, click **Save** (choose **Draft** or **Published** and
+   **AI Draft / AI Edit / Human**), and copy when ready to post on LinkedIn.
 
 *Prefer the command line? See the [CLI Reference (`lips`)](src/linkedin_post_studio/ui/cli/README.md).*
 

@@ -177,6 +177,7 @@ def test_env_precedence_deep_merge_and_derived_embedding_path(
 def test_blank_env_vars_fall_back_with_parity_across_config_resolve_and_detect(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    monkeypatch.setattr(config, "APP_DIR", tmp_path)
     monkeypatch.chdir(tmp_path)
     toml_text = '[writer_llm]\napi_key = "toml-key"\n'
 
@@ -192,7 +193,7 @@ def test_blank_env_vars_fall_back_with_parity_across_config_resolve_and_detect(
     # Blank LIPS_CONFIG is ignored by both resolve_config_path and detect_env_overrides
     monkeypatch.setenv("LIPS_CONFIG", "   ")
     assert config.detect_env_overrides() == {}
-    assert resolve_config_path() == APP_DIR / "config.toml"
+    assert resolve_config_path() == tmp_path / "config.toml"
 
 
 def test_researcher_api_key_is_independent_of_writer_api_key(

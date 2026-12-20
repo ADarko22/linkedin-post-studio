@@ -173,7 +173,7 @@ flowchart TD
 ### Importing posts from _LinkedIn_
 
 Downloading the LinkedIn data from [download-my-data](https://www.linkedin.com/mypreferences/d/download-my-data) and
-importing the Shares.csv file with [`CsvImporter`](linkedin/csv_importer.py).
+importing the Shares.csv file with [`CsvImporter`](use_case/linkedin_ingestion/csv_importer.py).
 
 ```mermaid
 flowchart TD
