@@ -22,18 +22,19 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies (including dev group)
-        run: uv sync --no-build --locked --group dev
+        # Allow building pure-Python sdists (e.g. pywebview's proxy-tools dependency) that lack wheels on PyPI.
+        run: uv sync --locked --group dev
 
       - name: Lint and format check with Ruff
         run: |
-          uv run --no-build --locked  ruff check .
-          uv run --no-build --locked  ruff format --check .
+          uv run --no-sync ruff check .
+          uv run --no-sync ruff format --check .
 
       - name: Type check with mypy
-        run: uv run --no-build --locked mypy src
+        run: uv run --no-sync mypy src
 
       - name: Run tests with coverage
-        run: uv run --no-build --locked pytest --cov=linkedin_post_studio --cov-report=xml:coverage.xml
+        run: uv run --no-sync pytest --cov=linkedin_post_studio --cov-report=xml:coverage.xml
 
       - name: Cache SonarQube packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
