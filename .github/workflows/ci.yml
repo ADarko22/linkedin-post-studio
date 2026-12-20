@@ -85,3 +85,44 @@ jobs:
           /tmp/pip-smoke-venv/bin/lips --help > /dev/null
           /tmp/pip-smoke-venv/bin/lips research "smoke test" --offline
           sh -n scripts/install.sh
+
+      - name: Smoke-test install.sh, CLI, and headless GUI (no API keys)
+        env:
+          LIPS_CONFIG: /tmp/lips-ci-smoke/config.toml
+          STORAGE__DB_PATH: /tmp/lips-ci-smoke/archive.db
+          LIPS_NO_BROWSER: "1"
+          LIPS_PORT: "18765"
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/lips-ci-smoke
+          WHEEL=$(ls dist/*.whl)
+          LIPS_INSTALL_SPEC="$WHEEL" sh scripts/install.sh
+          export PATH="$HOME/.local/bin:$PATH"
+
+          # Complement the pip step with remaining non-AI CLI commands (zero API keys / embeddings)
+          lips --version
+          lips show-config > /dev/null
+          lips list-posts > /dev/null
+          lips insights > /dev/null
+
+          # Boot installed lips-gui headlessly and assert HTTP 200 + app title
+          lips-gui > /tmp/lips-ci-smoke/gui.log 2>&1 &
+          GUI_PID=$!
+          trap 'kill "$GUI_PID" 2>/dev/null || true' EXIT
+
+          python3 - <<'PY'
+          import time, urllib.request
+          url = "http://127.0.0.1:18765/"
+          for _ in range(40):
+              try:
+                  with urllib.request.urlopen(url, timeout=2) as resp:
+                      body = resp.read().decode("utf-8", errors="replace")
+                      assert resp.status == 200, f"Unexpected status {resp.status}"
+                      assert "LinkedIn Post Studio" in body, "App title missing in HTML"
+                      print("lips-gui HTTP 200 ok")
+                      raise SystemExit(0)
+              except Exception:
+                  time.sleep(0.5)
+          raise SystemExit("Timed out waiting for lips-gui on " + url)
+          PY
+
