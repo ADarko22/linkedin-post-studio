@@ -181,7 +181,6 @@ class TrendsPane:
         self._on_change = on_change
         self._researching = False
         self._extracting = False
-        self._syncing_config = False
         self._cancel_event: threading.Event | None = None
         self._stop_signal: asyncio.Event | None = None
         self._reader = TrendReaderModal()
@@ -210,17 +209,25 @@ class TrendsPane:
                     primitives.text(spec.subtitle, tone="muted")
 
                 with primitives.row(full_width=False, gap="xs", shrink=True):
-                    initial_days = state.effective_trend_recency_days(
-                        ctx.config.trends.recency_days
-                    )
-                    self._freshness_select = primitives.select_input(
-                        trend_freshness_options(initial_days),
-                        label="Freshness",
-                        value=str(initial_days),
-                        width="md",
-                        tooltip="Time window for trend sources (Any time includes older coverage)",
-                    )
-                    self._freshness_select.on_value_change(self._on_freshness_changed)
+                    # Compact pill + menu matches header button height instead of a tall outlined select box.
+                    with (
+                        ui.element("button")
+                        .props("type=button")
+                        .classes("lips-ctx-trigger")
+                        .tooltip(
+                            "Time window for trend sources (Any time includes older coverage)"
+                        ) as freshness_btn
+                    ):
+                        primitives.icon("schedule", size="xs", color=ThemeColor.PRIMARY)
+                        self._freshness_lbl = ui.label("").classes("text-xs")
+                        primitives.icon(
+                            "expand_more", size="xs", color=ThemeColor.MUTED
+                        )
+                        with ui.menu().classes("p-1") as self._freshness_menu:
+                            self._freshness_menu_box = primitives.column(
+                                gap="xs", full_width=False
+                            ).classes("min-w-[140px]")
+                    freshness_btn.classes(LayoutClass.SHRINK_0)
                     self._clear_btn = primitives.icon_button(
                         "delete_sweep",
                         tooltip="Clear all trend results",
@@ -334,15 +341,8 @@ class TrendsPane:
         days = self._state.effective_trend_recency_days(
             self._ctx.config.trends.recency_days
         )
-        # Guard against programmatic set_options firing on_value_change as a user override.
-        self._syncing_config = True
-        try:
-            self._area_select.set_options(options, value=value)
-            self._freshness_select.set_options(
-                trend_freshness_options(days), value=str(days)
-            )
-        finally:
-            self._syncing_config = False
+        self._area_select.set_options(options, value=value)
+        self._sync_freshness_menu(days)
 
     def sync_on_open(self) -> None:
         """Refresh pane widgets without tearing down in-flight async action slots."""
@@ -543,13 +543,27 @@ class TrendsPane:
         raw = str(self._area_select.value or "").strip()
         return "" if not raw or raw == AUTO_TREND_AREA else raw
 
-    def _on_freshness_changed(self, ev: object) -> None:
-        if self._syncing_config:
-            return
-        raw = getattr(ev, "value", None)
-        if raw is None or str(raw).strip() == "":
-            return
-        self._state.set_trend_recency_days(int(raw))
+    def _sync_freshness_menu(self, active_days: int) -> None:
+        freshness_options = trend_freshness_options(active_days)
+        active_key = str(active_days)
+        self._freshness_lbl.set_text(
+            freshness_options.get(active_key, f"Past {active_days} days")
+        )
+        self._freshness_menu_box.clear()
+        with self._freshness_menu_box:
+            for key, label in freshness_options.items():
+                is_active = key == active_key
+                item = ui.item(
+                    on_click=lambda _, d=int(key): self._select_freshness(d)
+                ).props("dense clickable v-close-popup")
+                if is_active:
+                    item.classes("text-primary font-medium")
+                with item, ui.item_section():
+                    ui.label(label).classes("text-xs")
+
+    def _select_freshness(self, days: int) -> None:
+        self._state.set_trend_recency_days(days)
+        self._sync_freshness_menu(days)
 
     def _commit_keyword_input(self) -> None:
         raw = (self._keyword_input.value or "").strip()

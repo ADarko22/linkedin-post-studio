@@ -92,7 +92,7 @@ class LayoutClass:
     PILL_WARNING = "lips-pill lips-pill-warning"
     ENV_LOCK_BADGE = "lips-pill lips-env-badge shrink-0"
     FIELD_ERROR = "text-[11.5px] text-negative leading-snug"
-    CONFIG_CONTAINER = "max-w-3xl mx-auto w-full h-full flex flex-col min-h-0 gap-2.5"
+    CONFIG_CONTAINER = "max-w-5xl mx-auto w-full h-full flex flex-col min-h-0 gap-2.5"
     CONFIG_EXPANSION = "lips-surface w-full shrink-0"
     CONFIG_GRID_2 = "w-full grid grid-cols-1 sm:grid-cols-2 gap-3"
     CONFIG_GRID_3 = "w-full grid grid-cols-1 sm:grid-cols-3 gap-3"

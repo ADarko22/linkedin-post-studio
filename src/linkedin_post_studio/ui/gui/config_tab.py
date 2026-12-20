@@ -579,52 +579,54 @@ def _render_header(
     on_save: Callable[[], None],
 ) -> None:
     status_text, status_tone = state.status_pill(ctx.config)
-    with primitives.row(justify="between", align="center", wrap=True):
-        with primitives.column(gap="xs", full_width=False, grow=True):
+    with primitives.column(gap="xs"):
+        with primitives.row(justify="between", align="center", wrap=True):
             with primitives.row(full_width=False, gap="sm", wrap=True):
                 primitives.heading("Configuration", level=1)
                 primitives.pill(status_text, tone=status_tone)
                 # Shown so testers can paste their exact version into bug reports.
                 primitives.text(f"v{version(APP_NAME)}", tone="mono")
-            with primitives.row(full_width=False, gap="xs", wrap=True):
-                primitives.text(str(state.resolved_path), tone="mono", break_all=True)
-                render_env_badge(state, "config_path")
 
-        with primitives.row(
-            full_width=False, justify="end", gap="xs", shrink=True
-        ).classes("ml-auto"):
-            _render_local_model_help_popover()
-            _render_api_key_help_popover()
-            if state.mode == "view":
-                primitives.button(
-                    "Hide Secrets" if state.reveal_secrets else "Show Secrets",
-                    icon="visibility_off" if state.reveal_secrets else "visibility",
-                    variant="flat",
-                    tooltip="Toggle secrets visibility",
-                    on_click=on_toggle_secrets,
-                )
-                primitives.button(
-                    "Edit",
-                    icon="edit",
-                    variant="primary",
-                    tooltip="Edit configuration",
-                    on_click=on_edit,
-                )
-            else:
-                primitives.button(
-                    "Cancel",
-                    icon="close",
-                    variant="outline",
-                    tooltip="Discard changes",
-                    on_click=on_cancel,
-                )
-                primitives.button(
-                    "Save",
-                    icon="check",
-                    variant="primary",
-                    tooltip="Save & Apply",
-                    on_click=on_save,
-                )
+            with primitives.row(
+                full_width=False, justify="end", gap="xs", shrink=True
+            ).classes("ml-auto"):
+                _render_local_model_help_popover()
+                _render_api_key_help_popover()
+                if state.mode == "view":
+                    primitives.button(
+                        "Hide Secrets" if state.reveal_secrets else "Show Secrets",
+                        icon="visibility_off" if state.reveal_secrets else "visibility",
+                        variant="flat",
+                        tooltip="Toggle secrets visibility",
+                        on_click=on_toggle_secrets,
+                    )
+                    primitives.button(
+                        "Edit",
+                        icon="edit",
+                        variant="primary",
+                        tooltip="Edit configuration",
+                        on_click=on_edit,
+                    )
+                else:
+                    primitives.button(
+                        "Cancel",
+                        icon="close",
+                        variant="outline",
+                        tooltip="Discard changes",
+                        on_click=on_cancel,
+                    )
+                    primitives.button(
+                        "Save",
+                        icon="check",
+                        variant="primary",
+                        tooltip="Save & Apply",
+                        on_click=on_save,
+                    )
+
+        # Render the full config path on its own row so long paths never wrap against header buttons.
+        with primitives.row(gap="xs", wrap=True):
+            primitives.text(str(state.resolved_path), tone="mono", break_all=True)
+            render_env_badge(state, "config_path")
 
 
 def build_config_tab(
