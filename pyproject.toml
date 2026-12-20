@@ -46,7 +46,8 @@ lips-gui = "linkedin_post_studio.ui.gui.app:main"
 
 
 [build-system]
-requires = ["uv_build>=0.10.9,<0.11.0"]
+# uv_build >=0.13 emits POSIX PAX tar headers for sdists (required by PyPI, replacing legacy GNU headers).
+requires = ["uv_build>=0.13.0,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]

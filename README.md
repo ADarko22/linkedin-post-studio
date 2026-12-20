@@ -2,6 +2,14 @@
   <img src="https://raw.githubusercontent.com/ADarko22/linkedin-post-studio/main/src/linkedin_post_studio/ui/gui/assets/logo.png" alt="LinkedIn Post Studio" width="72" />
   <h1>LinkedIn Post Studio</h1>
   <p>A local-first AI writing studio to draft LinkedIn posts in <strong>your own voice</strong>.</p>
+  <p>
+    <a href="https://sonarcloud.io/summary/new_code?id=ADarko22_linkedin-post-studio">
+      <img src="https://sonarcloud.io/api/project_badges/quality_gate?project=ADarko22_linkedin-post-studio" alt="Quality gate" />
+    </a>
+    <a href="https://pypi.org/project/linkedin-post-studio/">
+      <img src="https://img.shields.io/pypi/v/linkedin-post-studio" alt="PyPI version" />
+    </a>
+  </p>
 </div>
 
 ---

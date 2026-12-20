@@ -72,7 +72,9 @@ jobs:
           python-version: "3.12"
 
       - name: Build wheel and sdist
-        run: uv build
+        run: |
+          uv build
+          python3 -c "import glob, gzip; p = glob.glob('dist/*.tar.gz')[0]; hdr = gzip.open(p, 'rb').read(512); assert hdr[257:265] == b'ustar\x0000' and hdr[156:157] in (b'x', b'g'), f'Expected PAX sdist header, got magic={hdr[257:265]!r} type={hdr[156:157]!r}'; print('sdist pax format ok')"
 
       - name: Verify pip installation, bundled assets, and CLI entry points
         run: |
