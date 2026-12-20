@@ -31,7 +31,7 @@ def build_llm(
         )
 
     api_key = llm_settings.api_key.get_secret_value().strip()
-    if not api_key:
+    if llm_settings.requires_api_key and not api_key:
         raise ConfigurationError(
             "LLM API key is missing.",
             hint=f"Configure your API key in your configuration or set {env_var_hint}.",
@@ -53,11 +53,14 @@ def build_llm(
             "timeout": DEFAULT_LLM_TIMEOUT_SEC,
         }
     )
+    if base_url := llm_settings.resolved_base_url:
+        provider_kwargs["base_url"] = base_url
     try:
         # CrewAI raises ImportError on missing extras and ValueError on unknown routes.
+        # Never forward a previously saved cloud API key from secrets.toml to local providers (e.g. Ollama).
         return LLM(
             model=llm_settings.model,
-            api_key=api_key,
+            api_key=(api_key or None) if llm_settings.requires_api_key else None,
             temperature=llm_settings.temperature,
             **provider_kwargs,
         )

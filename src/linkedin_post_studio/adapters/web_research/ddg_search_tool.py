@@ -144,6 +144,12 @@ class DuckDuckGoSearchTool(TrendSearchTool):
                     continue
                 items.extend(found)
 
+        if request.sources and len(warnings) == len(request.sources):
+            warnings = [
+                "Could not fetch results from any selected source. "
+                "Check your internet connection and try again."
+            ]
+
         return TrendResearchResult(
             query=request.query,
             items=items,

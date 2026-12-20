@@ -48,6 +48,9 @@ class LlmProviderSpec:
     bare_prefixes: tuple[str, ...]
     max_temperature: float
     models: tuple[str, ...]
+    api_key_url: str = ""
+    requires_api_key: bool = True
+    default_base_url: str = ""
 
 
 LLM_PROVIDER_SPECS: tuple[LlmProviderSpec, ...] = (
@@ -65,6 +68,7 @@ LLM_PROVIDER_SPECS: tuple[LlmProviderSpec, ...] = (
             "gemini-4-neon",
             "gemini-4-carbon",
         ),
+        api_key_url="https://aistudio.google.com/apikey",
     ),
     LlmProviderSpec(
         id="openai",
@@ -81,6 +85,7 @@ LLM_PROVIDER_SPECS: tuple[LlmProviderSpec, ...] = (
             "gpt-5.4",
             "gpt-5.4-mini",
         ),
+        api_key_url="https://platform.openai.com/api-keys",
     ),
     LlmProviderSpec(
         id="anthropic",
@@ -97,6 +102,24 @@ LLM_PROVIDER_SPECS: tuple[LlmProviderSpec, ...] = (
             "claude-sonnet-4-6",
             "claude-opus-4-6",
         ),
+        api_key_url="https://console.anthropic.com/settings/keys",
+    ),
+    LlmProviderSpec(
+        id="ollama",
+        label="Ollama (Local)",
+        short_label="Ollama",
+        aliases=("ollama",),
+        bare_prefixes=(),
+        max_temperature=2.0,
+        models=(
+            "llama3.2",
+            "qwen2.5:7b",
+            "gemma3:4b",
+            "mistral",
+        ),
+        api_key_url="https://ollama.com/download",
+        requires_api_key=False,
+        default_base_url="http://localhost:11434",
     ),
 )
 
@@ -409,6 +432,7 @@ class TrendsSettings(BaseModel):
 class LlmSettings(BaseModel):
     api_key: SecretStr = Field(default_factory=lambda: SecretStr(""))
     model: str = Field(default="gemini/gemini-3.5-flash-lite")
+    base_url: str = Field(default="")
     temperature: float = Field(default=0.5, ge=0.0, le=2.0)
     max_tokens: int = Field(default=4096, ge=128, le=65536)
 
@@ -442,9 +466,43 @@ class LlmSettings(BaseModel):
     def has_api_key(self) -> bool:
         return bool(self.api_key.get_secret_value().strip())
 
+    @property
+    def requires_api_key(self) -> bool:
+        spec = resolve_llm_provider(self.model)
+        return spec.requires_api_key if spec is not None else True
+
+    @property
+    def is_configured(self) -> bool:
+        return not self.requires_api_key or self.has_api_key
+
+    @property
+    def resolved_base_url(self) -> str:
+        cleaned = self.base_url.strip()
+        if cleaned:
+            return cleaned
+        spec = resolve_llm_provider(self.model)
+        return spec.default_base_url if spec is not None else ""
+
 
 class ResearcherLlmSettings(LlmSettings):
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
+
+
+class LoggingSettings(BaseModel):
+    file_path: Path = Field(default=APP_DIR / "logs" / "lips-gui.log")
+    max_size_mb: int = Field(default=2, ge=1, le=50)
+    backup_count: int = Field(default=3, ge=1, le=10)
+
+    @field_validator("file_path", mode="before")
+    @classmethod
+    def _validate_file_path_not_blank(cls, value: Any) -> Any:
+        # Reject blank strings before pathlib turns "" into Path(".").
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                raise ValueError("file_path cannot be blank.")
+            return stripped
+        return value
 
 
 class AppConfig(BaseSettings):
@@ -454,6 +512,7 @@ class AppConfig(BaseSettings):
     writer_llm: LlmSettings = Field(default_factory=LlmSettings)
     researcher_llm: ResearcherLlmSettings = Field(default_factory=ResearcherLlmSettings)
     trends: TrendsSettings = Field(default_factory=TrendsSettings)
+    logging: LoggingSettings = Field(default_factory=LoggingSettings)
 
     model_config = SettingsConfigDict(env_nested_delimiter="__")
 

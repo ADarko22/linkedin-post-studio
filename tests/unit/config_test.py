@@ -309,7 +309,9 @@ def test_resolve_llm_provider_handles_aliases_bare_prefixes_and_custom() -> None
     assert spec.id == "openai"
     assert (spec := resolve_llm_provider("claude-3-5-sonnet")) is not None
     assert spec.id == "anthropic"
-    assert resolve_llm_provider("ollama/claude-3") is None
+    assert (spec := resolve_llm_provider("ollama/claude-3")) is not None
+    assert spec.id == "ollama"
+    assert resolve_llm_provider("vllm/claude-3") is None
     assert resolve_llm_provider("custom-model") is None
     assert resolve_llm_provider("   ") is None
 
@@ -338,7 +340,8 @@ def test_llm_provider_specs_are_valid_and_include_default_model() -> None:
             assert "/" not in model_id
             assert model_id not in seen_models
             seen_models.add(model_id)
-            assert config.resolve_llm_provider(model_id) is spec
+            if spec.bare_prefixes:
+                assert config.resolve_llm_provider(model_id) is spec
             for alias in spec.aliases:
                 assert config.resolve_llm_provider(f"{alias}/{model_id}") is spec
 

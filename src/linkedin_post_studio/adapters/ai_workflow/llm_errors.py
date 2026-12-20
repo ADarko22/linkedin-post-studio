@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import socket
 from collections.abc import Iterator, Sequence
 
 from linkedin_post_studio.config import resolve_llm_provider
@@ -55,22 +56,29 @@ _NOT_FOUND_MARKERS = (
     "does not exist",
     "model_not_found",
 )
+_NETWORK_MARKERS = (
+    "connection error",
+    "connectionerror",
+    "connecterror",
+    "failed to resolve",
+    "name or service not known",
+    "nodename nor servname",
+    "getaddrinfo failed",
+    "temporary failure in name resolution",
+    "network is unreachable",
+    "no route to host",
+    "connection refused",
+    "cannot connect",
+    "unable to connect",
+)
 _TRANSIENT_MARKERS = (
     "overloaded",
     "timeout",
     "timed out",
-    "connection error",
-    "connectionerror",
-    "connecterror",
     "service unavailable",
     "temporarily unavailable",
     "bad gateway",
 )
-
-
-def _provider_label(model: str) -> str:
-    spec = resolve_llm_provider(model)
-    return spec.short_label if spec is not None else "the LLM provider"
 
 
 def _iter_exception_chain(exc: BaseException) -> Iterator[BaseException]:
@@ -131,7 +139,8 @@ def format_llm_error(
 ) -> str:
     """Translate raw LLM SDK exceptions into concise, actionable messages."""
     clean_model = model.strip()
-    provider = _provider_label(clean_model)
+    spec = resolve_llm_provider(clean_model)
+    provider = spec.short_label if spec is not None else "the LLM provider"
     target = f"{provider} ({clean_model})" if clean_model else provider
     chain = tuple(_iter_exception_chain(exc))
     status_code = _extract_status_code(chain)
@@ -166,9 +175,24 @@ def format_llm_error(
             "Choose another model in your configuration."
         )
 
+    # Only treat connection/DNS errors as network failures when no HTTP status code was received;
+    # receiving an HTTP 5xx confirms network reachability and belongs in the provider-outage branch.
+    if status_code is None and (
+        any(isinstance(err, (ConnectionError, socket.gaierror)) for err in chain)
+        or any(marker in haystack for marker in _NETWORK_MARKERS)
+    ):
+        if spec is not None and not spec.requires_api_key:
+            return (
+                f"Could not reach {provider}. "
+                f"Make sure {provider} is running locally and try again."
+            )
+        return (
+            f"Could not reach {provider}. Check your internet connection and try again."
+        )
+
     if (
         status_code in (500, 502, 503, 529)
-        or any(isinstance(err, (TimeoutError, ConnectionError)) for err in chain)
+        or any(isinstance(err, TimeoutError) for err in chain)
         or any(marker in haystack for marker in _TRANSIENT_MARKERS)
     ):
         provider_subject = f"{provider[0].upper()}{provider[1:]}"

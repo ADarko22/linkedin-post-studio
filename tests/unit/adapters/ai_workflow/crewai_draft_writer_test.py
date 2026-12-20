@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import socket
 from types import SimpleNamespace
 from typing import Any
 
@@ -92,7 +93,7 @@ def test_format_llm_error_timeout_and_503() -> None:
         "Please try again in a moment."
     )
     assert (
-        format_llm_error(TimeoutError("timed out"), model="ollama/llama3")
+        format_llm_error(TimeoutError("timed out"), model="custom/llama3")
         == "The LLM provider is temporarily unavailable or timed out. "
         "Please try again in a moment."
     )
@@ -244,8 +245,39 @@ def test_format_llm_error_without_model_and_exception_chain() -> None:
     ctx_conn.__context__ = ConnectionError("connection reset")
     assert (
         format_llm_error(ctx_conn, model="anthropic/claude-sonnet-5-5")
-        == "Anthropic is temporarily unavailable or timed out. "
-        "Please try again in a moment."
+        == "Could not reach Anthropic. Check your internet connection and try again."
+    )
+
+
+def test_format_llm_error_connectivity_and_dns_failures() -> None:
+    dns_err = RuntimeError("request failed")
+    dns_err.__cause__ = socket.gaierror(8, "nodename nor servname provided")
+    assert (
+        format_llm_error(dns_err, model="gemini/gemini-4-neon")
+        == "Could not reach Google Gemini. Check your internet connection and try again."
+    )
+
+    connect_msg = RuntimeError("ConnectError: Failed to resolve 'api.openai.com'")
+    assert (
+        format_llm_error(connect_msg, model="openai/gpt-6.2-sol")
+        == "Could not reach OpenAI. Check your internet connection and try again."
+    )
+
+    ollama_conn = ConnectionRefusedError("Connection refused")
+    assert (
+        format_llm_error(ollama_conn, model="ollama/llama3.2")
+        == "Could not reach Ollama. Make sure Ollama is running locally and try again."
+    )
+
+    # An HTTP 503 confirms network reachability, so it stays a provider outage message.
+    class _StatusError(RuntimeError):
+        status_code = 503
+
+    assert (
+        format_llm_error(
+            _StatusError("upstream connection error"), model="openai/gpt-6.2-sol"
+        )
+        == "OpenAI is temporarily unavailable or timed out. Please try again in a moment."
     )
 
 
@@ -279,3 +311,25 @@ def test_crewai_draft_writer_write_happy_path_and_empty_response(
         match="The model returned an empty draft. Please try again.",
     ):
         writer.write(DraftRequest(idea="Empty case"))
+
+
+def test_writer_crew_uses_ephemeral_crew_without_sqlite_storage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from crewai.memory.storage.kickoff_task_outputs_storage import (
+        KickoffTaskOutputsSQLiteStorage,
+    )
+
+    from linkedin_post_studio.adapters.ai_workflow.ephemeral_crew import EphemeralCrew
+    from linkedin_post_studio.adapters.ai_workflow.llm_factory import PromptEchoLLM
+    from linkedin_post_studio.adapters.ai_workflow.writer_crew import WriterCrew
+
+    def _forbid_sqlite_init(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("CrewAI SQLite task-output storage should not be created")
+
+    monkeypatch.setattr(
+        KickoffTaskOutputsSQLiteStorage, "__init__", _forbid_sqlite_init
+    )
+    crew = WriterCrew(PromptEchoLLM()).crew()
+    assert isinstance(crew, EphemeralCrew)
+    assert crew._task_output_handler.load() == []

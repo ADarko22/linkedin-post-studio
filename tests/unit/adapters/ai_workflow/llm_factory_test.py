@@ -93,6 +93,28 @@ def test_build_llm_online_constructs_supported_providers(
         assert getattr(llm, "timeout", None) == DEFAULT_LLM_TIMEOUT_SEC
 
 
+def test_build_llm_ollama_works_without_api_key_and_uses_base_url() -> None:
+    default_ollama = build_llm(
+        llm_settings=LlmSettings(model="ollama/llama3.2", temperature=0.6),
+        offline=False,
+    )
+    assert isinstance(default_ollama, BaseLLM)
+    assert "llama3.2" in default_ollama.model
+    assert "11434" in str(getattr(default_ollama, "base_url", ""))
+
+    custom_ollama = build_llm(
+        llm_settings=LlmSettings(
+            model="ollama/qwen2.5:7b",
+            api_key=SecretStr("sk-old-cloud-secret"),
+            base_url="http://127.0.0.1:11435",
+        ),
+        offline=False,
+    )
+    assert isinstance(custom_ollama, BaseLLM)
+    assert "11435" in str(getattr(custom_ollama, "base_url", ""))
+    assert getattr(custom_ollama, "api_key", None) != "sk-old-cloud-secret"
+
+
 @pytest.mark.parametrize(
     "exc",
     [

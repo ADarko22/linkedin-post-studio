@@ -8,6 +8,7 @@ from crewai.project import CrewBase, agent, crew, task
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
+from linkedin_post_studio.adapters.ai_workflow.ephemeral_crew import EphemeralCrew
 from linkedin_post_studio.domain.trends import (
     TrendItem,
     TrendResearchRequest,
@@ -181,7 +182,7 @@ class ResearcherCrew:
 
     @crew
     def crew(self) -> Crew:
-        return Crew(
+        return EphemeralCrew(
             agents=[self.trend_researcher()],  # type: ignore[call-arg]
             tasks=[self.research_trends()],  # type: ignore[call-arg]
             process=Process.sequential,

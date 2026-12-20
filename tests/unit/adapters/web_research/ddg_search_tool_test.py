@@ -388,3 +388,26 @@ def test_search_warns_and_continues_when_both_backends_raise_for_one_source() ->
     assert len(result.warnings) == 1
     assert "Flaky Source" in result.warnings[0]
     assert "upstream 503 internal trace" not in result.warnings[0]
+
+
+def test_search_collapses_warnings_when_all_sources_fail() -> None:
+    sources = [
+        TrendSource(name="Source A", target="a.example.com"),
+        TrendSource(name="Source B", target="b.example.com"),
+    ]
+
+    def _fail(
+        _query: str, _timelimit: str | None, _max_results: int | None
+    ) -> list[dict[str, Any]]:
+        raise ConnectionError("network is unreachable")
+
+    fake_client = _FakeDdgClient(news_handler=_fail, text_handler=_fail)
+    tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
+
+    result = tool.search(TrendResearchRequest(query="llm evals", sources=sources))
+
+    assert result.items == []
+    assert result.warnings == [
+        "Could not fetch results from any selected source. "
+        "Check your internet connection and try again."
+    ]

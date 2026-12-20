@@ -3,6 +3,8 @@ from typing import Any, ClassVar, cast
 from crewai import Agent, BaseLLM, Crew, Process, Task
 from crewai.project import CrewBase, agent, crew, task
 
+from linkedin_post_studio.adapters.ai_workflow.ephemeral_crew import EphemeralCrew
+
 
 @CrewBase
 class WriterCrew:
@@ -29,7 +31,7 @@ class WriterCrew:
 
     @crew
     def crew(self) -> Crew:
-        return Crew(
+        return EphemeralCrew(
             agents=[self.writer()],  # type: ignore[call-arg]
             tasks=[self.write_post()],  # type: ignore[call-arg]
             process=Process.sequential,
