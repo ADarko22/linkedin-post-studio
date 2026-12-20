@@ -31,7 +31,7 @@ uv run lips --help
 
 The CLI shares the same configuration resolution (`LIPS_CONFIG` → `./config.toml` → `APP_DIR / "config.toml"`),
 `APP_DIR / "secrets.toml"` secret storage, and 12-factor `SECTION__FIELD` environment-variable precedence as the GUI.
-See the root [README](../../../../README.md#configuration) for details.
+See the [Developer Guide](../../../../docs/DEVELOPER.md#configuration) for details.
 
 ## Examples
 

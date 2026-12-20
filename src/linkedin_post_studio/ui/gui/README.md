@@ -39,8 +39,8 @@ The GUI binds strictly to `127.0.0.1` (localhost only) so the local configuratio
   test settings without modifying the git-tracked `./config.toml`.
 * **Secrets Isolation**: API keys saved in the GUI are always stored in `APP_DIR / "secrets.toml"` (`0o600`).
 * **12-Factor Env Overrides**: Any `SECTION__FIELD` environment variable (such as `WRITER_LLM__API_KEY`) takes
-  precedence over files and is shown in the **Config** tab with a locked `Set via <ENV_VAR>` badge. See the root
-  [README](../../../../README.md#configuration) for the full configuration reference.
+  precedence over files and is shown in the **Config** tab with a locked `Set via <ENV_VAR>` badge. See the
+  [Developer Guide](../../../../docs/DEVELOPER.md#configuration) for the full configuration reference.
 
 ## Architecture
 
