@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from threading import Event
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -115,11 +116,22 @@ class CrewaiTrendResearcher(TrendResearcher):
         self._search_tool = search_tool
         self._offline = offline
 
-    def research(self, request: TrendResearchRequest) -> TrendResearchResult:
+    def research(
+        self,
+        request: TrendResearchRequest,
+        *,
+        cancel_event: Event | None = None,
+        partial_items: dict[str, TrendItem] | None = None,
+    ) -> TrendResearchResult:
         if self._offline:
             return _offline_preview(request)
 
-        crew_tool = CrewaiSearchTool(search_tool=self._search_tool, request=request)
+        crew_tool = CrewaiSearchTool(
+            search_tool=self._search_tool,
+            request=request,
+            cancel_event=cancel_event,
+            partial_items=partial_items,
+        )
         inputs: dict[str, Any] = {
             "query": request.query,
             "sources_summary": _format_sources_summary(request),

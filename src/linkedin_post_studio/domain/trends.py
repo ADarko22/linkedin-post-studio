@@ -1,4 +1,5 @@
 from enum import StrEnum
+from threading import Event
 from typing import Protocol
 
 from pydantic import BaseModel, Field
@@ -67,4 +68,10 @@ class TrendSearchTool(Protocol):
 class TrendResearcher(Protocol):
     """Agent protocol for researching a topic and proposing curated trend items."""
 
-    def research(self, request: TrendResearchRequest) -> TrendResearchResult: ...
+    def research(
+        self,
+        request: TrendResearchRequest,
+        *,
+        cancel_event: Event | None = None,
+        partial_items: dict[str, TrendItem] | None = None,
+    ) -> TrendResearchResult: ...

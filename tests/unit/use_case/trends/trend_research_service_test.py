@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from threading import Event
 
 import pytest
 
@@ -30,7 +31,13 @@ class _FakeResearcher:
         self._items = items
         self._warnings = list(warnings or [])
 
-    def research(self, request: TrendResearchRequest) -> TrendResearchResult:
+    def research(
+        self,
+        request: TrendResearchRequest,
+        *,
+        cancel_event: Event | None = None,
+        partial_items: dict[str, TrendItem] | None = None,
+    ) -> TrendResearchResult:
         self.requests.append(request)
         items = (
             list(self._items)
@@ -266,7 +273,13 @@ def test_research_groups_validates_upfront_dedups_and_ranks_once() -> None:
         def __init__(self) -> None:
             self.requests: list[TrendResearchRequest] = []
 
-        def research(self, request: TrendResearchRequest) -> TrendResearchResult:
+        def research(
+            self,
+            request: TrendResearchRequest,
+            *,
+            cancel_event: Event | None = None,
+            partial_items: dict[str, TrendItem] | None = None,
+        ) -> TrendResearchResult:
             self.requests.append(request)
             if request.query == "EU AI Act":
                 return TrendResearchResult(
@@ -327,3 +340,48 @@ def test_research_groups_validates_upfront_dedups_and_ranks_once() -> None:
         "Unrelated digest",
         "EU AI Act coding agents",
     ]
+
+
+def test_research_groups_stops_early_on_cancel_event_and_records_partial_items() -> (
+    None
+):
+    cancel_event = Event()
+    partial_items: dict[str, TrendItem] = {}
+
+    class _CancellingResearcher:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def research(
+            self,
+            request: TrendResearchRequest,
+            *,
+            cancel_event: Event | None = None,
+            partial_items: dict[str, TrendItem] | None = None,
+        ) -> TrendResearchResult:
+            self.calls += 1
+            item = TrendItem(
+                title=f"Brief {self.calls}",
+                url=f"https://example.com/{self.calls}",
+                summary="Summary",
+                source_name="Tech.eu",
+            )
+            if cancel_event is not None:
+                cancel_event.set()
+            return TrendResearchResult(query=request.query, items=[item])
+
+    researcher = _CancellingResearcher()
+    service = TrendResearchService(
+        settings=_settings_with_sources(), researcher=researcher
+    )
+
+    result = service.research_groups(
+        [("", "first topic"), ("", "second topic")],
+        full_query="first topic OR second topic",
+        cancel_event=cancel_event,
+        partial_items=partial_items,
+    )
+
+    assert researcher.calls == 1
+    assert [item.title for item in result.items] == ["Brief 1"]
+    assert list(partial_items.values()) == result.items

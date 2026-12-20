@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from threading import Event
 from typing import Any, ClassVar, cast
 
 from crewai import Agent, BaseLLM, Crew, Process, Task
@@ -55,12 +56,17 @@ class CrewaiSearchTool(BaseTool):
     _request: TrendResearchRequest = PrivateAttr()
     _max_calls: int = PrivateAttr(default=3)
     _calls: int = PrivateAttr(default=0)
+    _cancel_event: Event | None = PrivateAttr(default=None)
+    _partial_items: dict[str, TrendItem] | None = PrivateAttr(default=None)
 
     def __init__(
         self,
         search_tool: TrendSearchTool,
         request: TrendResearchRequest,
         max_calls: int = 3,
+        *,
+        cancel_event: Event | None = None,
+        partial_items: dict[str, TrendItem] | None = None,
     ) -> None:
         # Pydantic resolves class defaults for BaseTool's required fields at runtime.
         super().__init__()  # type: ignore[call-arg]
@@ -68,6 +74,8 @@ class CrewaiSearchTool(BaseTool):
         self._request = request
         self._max_calls = max_calls
         self._calls = 0
+        self._cancel_event = cancel_event
+        self._partial_items = partial_items
 
     def _resolve_call_sources(
         self, source_names: list[str] | None
@@ -89,6 +97,8 @@ class CrewaiSearchTool(BaseTool):
         return matched or self._request.sources
 
     def _run(self, search_query: str, source_names: list[str] | None = None) -> str:
+        if self._cancel_event is not None and self._cancel_event.is_set():
+            return "Search stopped by user. Return what you have gathered so far."
         # Cap tool calls so an over-eager agent cannot loop indefinitely on web searches.
         if self._calls >= self._max_calls:
             return (
@@ -111,6 +121,8 @@ class CrewaiSearchTool(BaseTool):
         for item in result.items:
             if url := item.url.strip():
                 self.seen_hits.setdefault(url, item)
+                if self._partial_items is not None:
+                    self._partial_items.setdefault(url.casefold(), item)
 
         if not result.items:
             return "No results found for this query."

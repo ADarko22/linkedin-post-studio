@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import logging
+import threading
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
@@ -180,6 +182,8 @@ class TrendsPane:
         self._researching = False
         self._extracting = False
         self._syncing_config = False
+        self._cancel_event: threading.Event | None = None
+        self._stop_signal: asyncio.Event | None = None
         self._empty_research_btn: ui.button | None = None
         self._reader = TrendReaderModal()
 
@@ -275,6 +279,13 @@ class TrendsPane:
                 primitives.text(
                     "Synthesizing trends across active sources...",
                     tone="muted",
+                )
+                primitives.button(
+                    "Stop",
+                    icon="stop",
+                    variant="outline",
+                    size="xs",
+                    on_click=self._on_stop_research,
                 )
             self._cards_box = ui.element("div").classes(LayoutClass.STUDIO_LIST_SCROLL)
 
@@ -629,6 +640,12 @@ class TrendsPane:
         if not self._status_row.is_deleted:
             self._status_row.set_visibility(visible)
 
+    def _on_stop_research(self) -> None:
+        if self._cancel_event is not None:
+            self._cancel_event.set()
+        if self._stop_signal is not None:
+            self._stop_signal.set()
+
     async def _on_research(self) -> None:
         if self._researching:
             return
@@ -647,18 +664,48 @@ class TrendsPane:
         )
 
         async def _research() -> None:
+            cancel_event = threading.Event()
+            stop_signal = asyncio.Event()
+            partial_items: dict[str, TrendItem] = {}
+            self._cancel_event = cancel_event
+            self._stop_signal = stop_signal
             self._researching = True
+            stopped_early = False
+            result_items: list[TrendItem] = []
+            result_warnings: list[str] = []
             try:
                 self._set_empty_btn_enabled(False)
                 self._set_status_visible(True)
-                result = await run_blocking(
-                    lambda: self._ctx.trend_research_service.research_groups(
-                        groups,
-                        full_query=full_query,
-                        recency_days=recency_days,
-                    ),
-                    ctx=self._ctx,
+                research_task = asyncio.create_task(
+                    run_blocking(
+                        lambda: self._ctx.trend_research_service.research_groups(
+                            groups,
+                            full_query=full_query,
+                            recency_days=recency_days,
+                            cancel_event=cancel_event,
+                            partial_items=partial_items,
+                        ),
+                        ctx=self._ctx,
+                    )
                 )
+                stop_task = asyncio.create_task(stop_signal.wait())
+                done, _ = await asyncio.wait(
+                    {research_task, stop_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if stop_task in done and research_task not in done:
+                    stopped_early = True
+                    # Quietly consume any late exception once the background thread finishes.
+                    research_task.add_done_callback(
+                        lambda t: t.exception() if not t.cancelled() else None
+                    )
+                    cap = self._ctx.config.trends.max_results
+                    result_items = list(partial_items.values())[:cap]
+                else:
+                    stop_task.cancel()
+                    result = research_task.result()
+                    result_items = list(result.items)
+                    result_warnings = list(result.warnings)
             except ConfigurationError as exc:
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
                 self._notify(message, type="warning", close_button=True, timeout=8000)
@@ -675,18 +722,27 @@ class TrendsPane:
                 return
             finally:
                 self._researching = False
+                self._cancel_event = None
+                self._stop_signal = None
                 self._set_empty_btn_enabled(True)
                 self._set_status_visible(False)
 
             if self.container.is_deleted:
                 return
 
-            self._state.merge_trend_results(result.items)
-            for warning in result.warnings:
+            self._state.merge_trend_results(result_items)
+            for warning in result_warnings:
                 self._notify(warning, type="warning", close_button=True, timeout=8000)
-            if result.items:
+            if stopped_early:
+                msg = (
+                    f"Research stopped — showing {len(result_items)} item(s) found so far."
+                    if result_items
+                    else "Research stopped."
+                )
+                self._notify(msg, type="info")
+            elif result_items:
                 self._notify(
-                    f"Synthesized {len(result.items)} trend brief(s). Check items to include in your draft.",
+                    f"Synthesized {len(result_items)} trend brief(s). Check items to include in your draft.",
                     type="positive",
                 )
             else:

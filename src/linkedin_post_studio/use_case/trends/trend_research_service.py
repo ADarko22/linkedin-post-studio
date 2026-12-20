@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from threading import Event
 from typing import Protocol
 
 from linkedin_post_studio.domain.embedding import EmbeddingGenerator
@@ -83,6 +84,8 @@ class TrendResearchService:
         full_query: str,
         max_results: int | None = None,
         recency_days: int | None = None,
+        cancel_event: Event | None = None,
+        partial_items: dict[str, TrendItem] | None = None,
     ) -> TrendResearchResult:
         """Research one or more (category, query) groups, failing fast on invalid areas."""
         cleaned_full = full_query.strip()
@@ -97,7 +100,9 @@ class TrendResearchService:
         )
         # Validate every group up front so a misconfigured area never wastes earlier calls.
         requests = self._build_group_requests(groups, resolved_max, resolved_days)
-        items, warnings = self._collect_group_results(requests)
+        items, warnings = self._collect_group_results(
+            requests, cancel_event=cancel_event, partial_items=partial_items
+        )
 
         if self._embedding_generator is not None and len(items) > 1:
             items = rank_trends_by_relevance(
@@ -130,18 +135,29 @@ class TrendResearchService:
         return requests
 
     def _collect_group_results(
-        self, requests: Sequence[TrendResearchRequest]
+        self,
+        requests: Sequence[TrendResearchRequest],
+        *,
+        cancel_event: Event | None = None,
+        partial_items: dict[str, TrendItem] | None = None,
     ) -> tuple[list[TrendItem], list[str]]:
         items: list[TrendItem] = []
         warnings: list[str] = []
         seen_urls: set[str] = set()
         for req in requests:
-            res = self._researcher.research(req)
+            if cancel_event is not None and cancel_event.is_set():
+                break
+            res = self._researcher.research(
+                req, cancel_event=cancel_event, partial_items=partial_items
+            )
             for item in res.items:
                 key = item.url.strip().casefold()
                 if key not in seen_urls:
                     seen_urls.add(key)
                     items.append(item)
+                if partial_items is not None:
+                    # Synthesized briefs supersede raw search hits for the same URL.
+                    partial_items[key] = item
             warnings.extend(w for w in res.warnings if w not in warnings)
         return items, warnings
 
