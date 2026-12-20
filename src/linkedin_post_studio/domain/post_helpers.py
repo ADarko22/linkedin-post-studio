@@ -122,9 +122,7 @@ def sanitize_body(raw_body: str) -> str:
 
     processed_lines: list[str] = []
     for line in cleaned.splitlines():
-        line = line.strip()
-        line = re.sub(r'^["“”]+', "", line).strip()
-        line = re.sub(r'["“”]+$', "", line).strip()
+        line = line.strip().lstrip('"“”').strip().rstrip('"“”').strip()
         if line:
             processed_lines.append(line)
 
@@ -137,7 +135,7 @@ def extract_hashtags(raw_body: str) -> set[str]:
     return {hashtag.lower() for hashtag in hashtags}
 
 
-_MD_HEADING_RE = re.compile(r"(?m)^#{1,6}\s+(.+)$")
+_MD_HEADING_RE = re.compile(r"(?m)^#{1,6}[ \t]+([^\n]+)$")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\((https?://[^)\s]+)\)")
 _MD_BOLD_ITALIC_RE = re.compile(r"\*\*\*(.+?)\*\*\*|___(.+?)___")
 _MD_BOLD_RE = re.compile(r"\*\*(.+?)\*\*|__(.+?)__")

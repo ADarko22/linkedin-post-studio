@@ -11,7 +11,9 @@ def cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:
     dot = sum(x * y for x, y in zip(vec_a, vec_b, strict=True))
     norm_a = math.sqrt(sum(x * x for x in vec_a))
     norm_b = math.sqrt(sum(y * y for y in vec_b))
-    if norm_a == 0.0 or norm_b == 0.0:
+    if math.isclose(norm_a, 0.0, abs_tol=1e-12) or math.isclose(
+        norm_b, 0.0, abs_tol=1e-12
+    ):
         return 0.0
     return dot / (norm_a * norm_b)
 
