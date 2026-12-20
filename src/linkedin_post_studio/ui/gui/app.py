@@ -9,6 +9,8 @@ from collections.abc import Callable, Mapping
 from nicegui import app, ui
 
 from linkedin_post_studio.app_context import AppContext, build_app_context
+from linkedin_post_studio.config import AppConfig
+from linkedin_post_studio.logging_setup import configure_file_logging
 from linkedin_post_studio.ui.gui.config_tab import build_config_tab
 from linkedin_post_studio.ui.gui.draft_context_state import GuiDraftSession
 from linkedin_post_studio.ui.gui.draft_tab import build_draft_tab
@@ -127,6 +129,13 @@ def _build_ui(ctx: AppContext, *, draft_session: GuiDraftSession | None = None) 
 
 def main() -> None:
     ctx = build_app_context()
+    configure_file_logging(ctx.config.logging)
+
+    def _on_logging_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
+        if "logging" in changed:
+            configure_file_logging(new_cfg.logging)
+
+    ctx.subscribe_config_changed(_on_logging_config_changed)
     draft_session = GuiDraftSession.from_config(ctx.config)
 
     @ui.page("/")
