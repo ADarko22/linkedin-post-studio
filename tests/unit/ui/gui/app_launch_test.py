@@ -6,6 +6,7 @@ from linkedin_post_studio.ui.gui.app import (
     _can_dev_reload,
     resolve_gui_port,
     should_open_browser,
+    should_use_native_window,
 )
 
 
@@ -57,3 +58,24 @@ def test_can_dev_reload_allows_main_modules_only() -> None:
     assert _can_dev_reload("__main__") is True
     assert _can_dev_reload("__mp_main__") is True
     assert _can_dev_reload("linkedin_post_studio.ui.gui.app") is False
+
+
+def test_should_use_native_window_defaults_true_and_respects_fallbacks() -> None:
+    assert should_use_native_window(environ={}, pywebview_available=True) is True
+    assert should_use_native_window(environ={}, pywebview_available=False) is False
+    assert (
+        should_use_native_window(
+            environ={"LIPS_BROWSER": "1"}, pywebview_available=True
+        )
+        is False
+    )
+    assert (
+        should_use_native_window(
+            environ={"LIPS_NO_BROWSER": "1"}, pywebview_available=True
+        )
+        is False
+    )
+    assert (
+        should_use_native_window(environ={}, reload=True, pywebview_available=True)
+        is False
+    )

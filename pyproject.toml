@@ -28,6 +28,7 @@ dependencies = [
     "platformdirs>=4.2.0",
     "pydantic>=2.11.9,<2.13",
     "pydantic-settings>=2.16.2",
+    "pywebview>=5.0",
     "rich<15.0.0",
     "sentence-transformers>=2.2.0",
     "tomli-w>=1.0.0",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import logging
 import os
 import socket
@@ -18,6 +19,7 @@ from linkedin_post_studio.ui.gui.styles import LOGO_PATH
 
 APP_TITLE = "LinkedIn Post Studio"
 DEFAULT_PORT = 8080
+DEFAULT_WINDOW_SIZE = (1280, 820)
 CONFIG_TAB_LABEL = "Config"
 _LOCALHOST = "127.0.0.1"
 _MIN_PORT = 1
@@ -72,6 +74,23 @@ def should_open_browser(environ: Mapping[str, str] | None = None) -> bool:
     return (env.get("LIPS_NO_BROWSER") or "").strip() != "1"
 
 
+def should_use_native_window(
+    environ: Mapping[str, str] | None = None,
+    *,
+    reload: bool = False,
+    pywebview_available: bool | None = None,
+) -> bool:
+    """Use a standalone native window by default unless opted out, reloading, or headless."""
+    env = os.environ if environ is None else environ
+    if reload or not should_open_browser(env):
+        return False
+    if (env.get("LIPS_BROWSER") or "").strip() == "1":
+        return False
+    if pywebview_available is None:
+        return importlib.util.find_spec("webview") is not None
+    return pywebview_available
+
+
 def _build_ui(ctx: AppContext, *, draft_session: GuiDraftSession | None = None) -> None:
     navigator: TabNavigator | None = None
     open_config_edit: Callable[[], None] | None = None
@@ -123,15 +142,19 @@ def main() -> None:
             "for live reload. Continuing with reload disabled."
         )
         reload = False
+    native = should_use_native_window(reload=reload)
     # Bind strictly to localhost so the unauthenticated config UI stays off the LAN.
+    # NiceGUI forces native=True whenever window_size is truthy, so pass None in browser mode.
     ui.run(
         host=_LOCALHOST,
         title=APP_TITLE,
         favicon=LOGO_PATH,
         port=resolve_gui_port(),
+        native=native,
+        window_size=DEFAULT_WINDOW_SIZE if native else None,
         reload=reload,
         uvicorn_reload_dirs="src",
-        show=should_open_browser(),
+        show=False if native else should_open_browser(),
     )
 
 
