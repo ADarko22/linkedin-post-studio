@@ -270,9 +270,10 @@ def test_track_task_guards_reload_config_and_restores_busy_state(
     tmp_path: Path,
 ) -> None:
     cfg = _make_config(tmp_path, "app", page_size=15)
-    new_cfg = cfg.model_copy(
+    llm_cfg = cfg.model_copy(
         update={"writer_llm": cfg.writer_llm.model_copy(update={"temperature": 0.9})}
     )
+    db_cfg = _make_config(tmp_path, "other_db", page_size=15)
     ctx = AppContext(config=cfg, offline=True)
     try:
         events: list[AppConfig] = []
@@ -284,10 +285,16 @@ def test_track_task_guards_reload_config_and_restores_busy_state(
             with ctx.track_task():
                 assert ctx.is_busy is True
             assert ctx.is_busy is True
+            # Switching DB path while a task is active is blocked.
             with pytest.raises(ContextBusyError):
-                ctx.reload_config(new_cfg)
+                ctx.reload_config(db_cfg)
             assert ctx.config == cfg
             assert events == []
+            # Non-DB changes (e.g. LLM settings) hot-reload safely even while busy.
+            changed = ctx.reload_config(llm_cfg)
+            assert changed == frozenset({"writer_llm"})
+            assert ctx.config == llm_cfg
+            assert events == [llm_cfg]
         assert ctx.is_busy is False
 
         def _fail_inside_tracked_task() -> None:

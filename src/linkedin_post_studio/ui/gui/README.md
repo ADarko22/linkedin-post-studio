@@ -1,7 +1,8 @@
 # linkedin-post-studio - GUI (`lips-gui`)
 
-Browser-based [NiceGUI](https://nicegui.io/) interface for drafting posts, inspecting and managing stored posts,
-importing CSV archives, and editing application configuration.
+Native desktop [NiceGUI](https://nicegui.io/) + `pywebview` interface for drafting posts, inspecting and managing
+stored posts, importing CSV archives, and editing application configuration (with optional browser mode via
+`LIPS_BROWSER=1`).
 
 ## Requirements & Running
 
@@ -26,7 +27,8 @@ The GUI binds strictly to `127.0.0.1` (localhost only) so the local configuratio
 | Variable          | Default  | Description                                                                                    |
 |-------------------|----------|------------------------------------------------------------------------------------------------|
 | `LIPS_PORT`       | `8080`   | Preferred localhost port (`1–65535`). Automatically falls back to an available port if busy.   |
-| `LIPS_NO_BROWSER` | `0`      | Set to `1` to prevent auto-opening the browser window on startup.                              |
+| `LIPS_BROWSER`    | `0`      | Set to `1` to open in the default web browser instead of the native desktop window.            |
+| `LIPS_NO_BROWSER` | `0`      | Set to `1` to run headless without opening a native window or browser (used by CI smoke test). |
 | `LIPS_DEV_RELOAD` | `0`      | Set to `1` to enable NiceGUI/Uvicorn auto-reload watching `src/` during local development.     |
 | `LIPS_CONFIG`     | *(auto)* | Explicit path to `config.toml` (overrides both `./config.toml` and `APP_DIR / "config.toml"`). |
 

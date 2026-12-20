@@ -563,9 +563,6 @@ class SaveResult:
 
 def apply_config_save(ctx: AppContext, state: ConfigState) -> SaveResult:
     """Validate, persist, and hot-reload edited configuration without NiceGUI coupling."""
-    if ctx.is_busy:
-        return SaveResult(ok=False, message=_BUSY_WARNING, tone="warning")
-
     # Re-scan env overrides right before validation so vars set mid-edit remain locked.
     state.sync_env_overrides(detect_env_overrides())
     built, _errors = state.validate_and_build(ctx.config)
@@ -575,6 +572,9 @@ def apply_config_save(ctx: AppContext, state: ConfigState) -> SaveResult:
             message="Please fix the highlighted configuration errors.",
             tone="negative",
         )
+
+    if ctx.is_busy and built.storage.db_path != ctx.config.storage.db_path:
+        return SaveResult(ok=False, message=_BUSY_WARNING, tone="warning")
 
     # Verify/create target directories before writing config or secrets on disk so an
     # unwritable path fails cleanly without leaving broken settings persisted.

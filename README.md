@@ -30,7 +30,7 @@ Installs everything cleanly and creates a **LinkedIn Post Studio** desktop app/s
   ```bash
   curl -fsSL https://github.com/ADarko22/linkedin-post-studio/releases/latest/download/install.sh | sh
   ```
-  - **macOS**: Open **LinkedIn Post Studio** from `~/Applications` or Spotlight.
+  - **macOS**: Open **LinkedIn Post Studio** from **Applications** or Spotlight.
   - **Linux**: Open **LinkedIn Post Studio** from your application menu.
 - **Windows (PowerShell)**:
   ```powershell
@@ -50,7 +50,7 @@ Installs everything cleanly and creates a **LinkedIn Post Studio** desktop app/s
 
 ## 5-Minute First-Run Guide
 
-1. **Launch the app** from your desktop shortcut (or run `lips-gui`). Your browser opens `http://127.0.0.1:8080`.
+1. **Launch the app** from your desktop shortcut (or run `lips-gui`). LinkedIn Post Studio opens in its own native desktop window *(closing the window shuts down the app cleanly; set `LIPS_BROWSER=1` if you prefer opening in your web browser)*.
 2. **Add an AI API key**: Click the setup banner (or open **Config → Edit**) and enter your **AI Writer** key (Google Gemini, OpenAI, or Anthropic). Add an **AI Researcher** key too if you want Trends Research.
 3. **Seed your voice**: Open **Posts** and click **+ Add Post** to paste 2–3 of your past LinkedIn posts—or click **Import** to upload LinkedIn's `Shares.csv` export. *(First embedding use downloads the default `BAAI/bge-base-en-v1.5` model, ~440 MB.)*
 4. **Draft & curate**: Open **Draft**, enter a rough idea, click **Draft Context** to pick Voice examples, Knowledge references, and Trends Research briefs, then click **Generate**.

@@ -295,14 +295,16 @@ class AppContext:
 
     def reload_config(self, new_config: AppConfig) -> frozenset[str]:
         with self._task_lock:
-            if self._active_tasks > 0:
+            db_path_changed = self.config.storage.db_path != new_config.storage.db_path
+            # Only closing the live SQLite connection is unsafe during an active background task.
+            if self._active_tasks > 0 and db_path_changed:
                 raise ContextBusyError()
 
             changed = diff_config_sections(self.config, new_config)
             ensure_app_dirs(new_config)
 
             to_invalidate: set[str] = set()
-            if self.config.storage.db_path != new_config.storage.db_path:
+            if db_path_changed:
                 self._close_db_connection()
                 to_invalidate.update(_DB_DEPENDENT_SERVICES)
             if "embedding" in changed:

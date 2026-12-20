@@ -488,7 +488,7 @@ def test_apply_config_save_happy_path_persists_and_reloads(
     assert saved_secrets["writer_llm"]["api_key"] == "new-secret-key"
 
 
-def test_apply_config_save_busy_guard_blocks_before_disk_write(
+def test_apply_config_save_busy_guard_blocks_db_switch_but_allows_llm_changes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(config_state_mod, "detect_env_overrides", lambda: {})
@@ -503,17 +503,27 @@ def test_apply_config_save_busy_guard_blocks_before_disk_write(
     secrets_path = tmp_path / "secrets.toml"
     state = ConfigState(resolved_path=toml_path, secrets_path=secrets_path)
     state.enter_edit(cfg)
-    state.set_field("writer_llm.temperature", 1.1)
+    state.set_field("storage.db_path", str(tmp_path / "other.db"))
 
     with ctx.track_task():
-        result = apply_config_save(ctx, state)
+        blocked = apply_config_save(ctx, state)
 
-    assert result.ok is False
-    assert result.tone == "warning"
+    assert blocked.ok is False
+    assert blocked.tone == "warning"
     assert state.mode == "edit"
     assert not toml_path.exists()
     assert not secrets_path.exists()
-    assert ctx.config.writer_llm.temperature == 0.5
+    assert ctx.config.storage.db_path == cfg.storage.db_path
+
+    # Non-DB changes (e.g. switching LLM temperature/model) save cleanly while busy.
+    state.cancel_edit()
+    state.enter_edit(cfg)
+    state.set_field("writer_llm.temperature", 1.1)
+    with ctx.track_task():
+        allowed = apply_config_save(ctx, state)
+
+    assert allowed.ok is True
+    assert ctx.config.writer_llm.temperature == 1.1
 
 
 def test_apply_config_save_ensure_app_dirs_failure_preserves_disk_and_edit_mode(
