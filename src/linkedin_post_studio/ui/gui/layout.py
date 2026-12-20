@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Generator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from nicegui import ui
@@ -86,7 +87,7 @@ class PaginationBar:
         self.next_btn.set_enabled(can_next)
 
 
-def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> TabNavigator:
+def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavigator:
     ui.add_css(styles.GLOBAL_CSS)
     ui.colors(
         primary=styles.COLOR_PRIMARY,
@@ -104,7 +105,10 @@ def app_shell(title: str, icon: str, tabs: Sequence[TabSpec]) -> TabNavigator:
             ui.row().classes(LayoutClass.APP_HEADER_INNER),
         ):
             with primitives.row(full_width=False, shrink=True, gap="xs"):
-                primitives.icon(icon, size="xs", color=ThemeColor.PRIMARY)
+                if isinstance(icon, Path):
+                    ui.image(icon).classes(LayoutClass.APP_LOGO)
+                else:
+                    primitives.icon(icon, size="xs", color=ThemeColor.PRIMARY)
                 ui.label(title).classes(LayoutClass.APP_TITLE)
 
             with primitives.row(full_width=False, shrink=True, gap="sm"):

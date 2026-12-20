@@ -78,7 +78,7 @@ jobs:
           python -m venv /tmp/pip-smoke-venv
           /tmp/pip-smoke-venv/bin/pip install --upgrade pip
           /tmp/pip-smoke-venv/bin/pip install dist/*.whl
-          /tmp/pip-smoke-venv/bin/python -c "import pathlib, linkedin_post_studio as pkg; root = pathlib.Path(pkg.__file__).parent; missing = [p for p in ('ui/gui/theme.css', 'adapters/ai_workflow/config/agents.yaml', 'adapters/ai_workflow/config/tasks.yaml') if not (root / p).is_file()]; assert not missing, f'Missing wheel assets: {missing}'; print('wheel assets ok')"
+          /tmp/pip-smoke-venv/bin/python -c "import pathlib, linkedin_post_studio as pkg; root = pathlib.Path(pkg.__file__).parent; missing = [p for p in ('ui/gui/theme.css', 'ui/gui/assets/logo.png', 'ui/gui/assets/app.icns', 'ui/gui/assets/app.ico', 'adapters/ai_workflow/config/agents.yaml', 'adapters/ai_workflow/config/tasks.yaml') if not (root / p).is_file()]; assert not missing, f'Missing wheel assets: {missing}'; print('wheel assets ok')"
           /tmp/pip-smoke-venv/bin/python -c "import linkedin_post_studio.ui.cli.app; print('cli import ok')"
           /tmp/pip-smoke-venv/bin/python -c "import linkedin_post_studio.ui.gui.app; print('gui import ok')"
           /tmp/pip-smoke-venv/bin/lips --version

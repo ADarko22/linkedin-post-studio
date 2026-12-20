@@ -14,9 +14,9 @@ from linkedin_post_studio.ui.gui.draft_tab import build_draft_tab
 from linkedin_post_studio.ui.gui.insights_tab import build_insights_tab
 from linkedin_post_studio.ui.gui.layout import TabNavigator, TabSpec, app_shell
 from linkedin_post_studio.ui.gui.posts_tab import build_posts_tab
+from linkedin_post_studio.ui.gui.styles import LOGO_PATH
 
 APP_TITLE = "LinkedIn Post Studio"
-APP_ICON = "edit_square"
 DEFAULT_PORT = 8080
 CONFIG_TAB_LABEL = "Config"
 _LOCALHOST = "127.0.0.1"
@@ -88,7 +88,7 @@ def _build_ui(ctx: AppContext, *, draft_session: GuiDraftSession | None = None) 
 
     navigator = app_shell(
         APP_TITLE,
-        APP_ICON,
+        LOGO_PATH,
         tabs=(
             TabSpec(
                 "Draft",
@@ -127,6 +127,7 @@ def main() -> None:
     ui.run(
         host=_LOCALHOST,
         title=APP_TITLE,
+        favicon=LOGO_PATH,
         port=resolve_gui_port(),
         reload=reload,
         uvicorn_reload_dirs="src",

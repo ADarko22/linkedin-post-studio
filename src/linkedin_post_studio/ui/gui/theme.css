@@ -57,17 +57,17 @@
 }
 
 body.body--dark {
-  --lips-bg: #101216;
-  --lips-surface: rgba(23, 26, 32, 0.92);
-  --lips-surface-subtle: rgba(255, 255, 255, 0.03);
-  --lips-border: rgba(255, 255, 255, 0.08);
-  --lips-border-strong: rgba(255, 255, 255, 0.18);
-  --lips-border-hover: rgba(124, 147, 184, 0.28);
-  --lips-text: #E4E4E7;
-  --lips-text-secondary: #B4B4BC;
-  --lips-text-muted: #7E7E8A;
-  --lips-link: #8CA0C9;
-  --lips-hover: rgba(255, 255, 255, 0.04);
+  --lips-bg: #1B2230;
+  --lips-surface: rgba(35, 44, 61, 0.94);
+  --lips-surface-subtle: rgba(148, 163, 184, 0.08);
+  --lips-border: rgba(148, 163, 184, 0.16);
+  --lips-border-strong: rgba(148, 163, 184, 0.28);
+  --lips-border-hover: rgba(147, 174, 214, 0.42);
+  --lips-text: #E6ECF5;
+  --lips-text-secondary: #B8C4D8;
+  --lips-text-muted: #8B9BB4;
+  --lips-link: #93B4E8;
+  --lips-hover: rgba(148, 163, 184, 0.10);
   --lips-accent-manual-bg: rgba(94, 155, 146, 0.09);
   --lips-accent-manual-border: rgba(94, 155, 146, 0.55);
   --lips-pill-pub-text: #8EC2B8;

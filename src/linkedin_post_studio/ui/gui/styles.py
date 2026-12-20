@@ -24,6 +24,7 @@ class ThemeColor:
 
 
 GLOBAL_CSS: str = Path(__file__).with_name("theme.css").read_text(encoding="utf-8")
+LOGO_PATH: Path = Path(__file__).parent / "assets" / "logo.png"
 
 
 class Props:
@@ -56,6 +57,7 @@ class LayoutClass:
     APP_HEADER_INNER = (
         "w-full max-w-5xl mx-auto px-4 h-12 no-wrap items-center justify-between"
     )
+    APP_LOGO = "w-6 h-6 rounded-md shrink-0"
     APP_TITLE = "text-[14px] font-medium tracking-tight whitespace-nowrap"
     APP_TAB_BAR = "h-12"
     APP_TAB_PANELS = (
