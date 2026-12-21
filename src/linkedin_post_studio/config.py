@@ -345,10 +345,16 @@ TREND_SOURCE_CATEGORIES: tuple[str, ...] = (
 
 DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
     TrendSource(
-        name="Euronews",
-        target="euronews.com",
+        name="CNBC",
+        target="cnbc.com",
         category=_CAT_BUSINESS,
         enabled=True,
+    ),
+    TrendSource(
+        name="AP News",
+        target="apnews.com",
+        category=_CAT_BUSINESS,
+        enabled=False,
     ),
     TrendSource(
         name="EU-Startups",
@@ -357,26 +363,32 @@ DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
         enabled=False,
     ),
     TrendSource(
-        name="Tech.eu",
-        target="tech.eu",
+        name="Ars Technica",
+        target="arstechnica.com",
         category="Technology",
         enabled=True,
     ),
     TrendSource(
-        name="Ars Technica",
-        target="arstechnica.com",
+        name="TechCrunch",
+        target="techcrunch.com",
+        category="Technology",
+        enabled=True,
+    ),
+    TrendSource(
+        name="Tech.eu",
+        target="tech.eu",
         category="Technology",
         enabled=False,
     ),
     TrendSource(
-        name="BBC News",
-        target="bbc.com",
+        name="Politico Europe",
+        target="politico.eu",
         category="Politics",
         enabled=True,
     ),
     TrendSource(
-        name="Politico Europe",
-        target="politico.eu",
+        name="BBC News",
+        target="bbc.com",
         category="Politics",
         enabled=False,
     ),
@@ -387,8 +399,14 @@ DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
         enabled=False,
     ),
     TrendSource(
-        name="Sky Sports",
-        target="skysports.com",
+        name="ScienceDaily",
+        target="sciencedaily.com",
+        category="Science",
+        enabled=False,
+    ),
+    TrendSource(
+        name="ESPN",
+        target="espn.com",
         category="Sports",
         enabled=False,
     ),
@@ -397,6 +415,12 @@ DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
         target="theguardian.com",
         category="Culture & Lifestyle",
         enabled=True,
+    ),
+    TrendSource(
+        name="NPR",
+        target="npr.org",
+        category="Culture & Lifestyle",
+        enabled=False,
     ),
 )
 
@@ -433,7 +457,7 @@ class LlmSettings(BaseModel):
     api_key: SecretStr = Field(default_factory=lambda: SecretStr(""))
     model: str = Field(default="gemini/gemini-3.5-flash-lite")
     base_url: str = Field(default="")
-    temperature: float = Field(default=0.5, ge=0.0, le=2.0)
+    temperature: float = Field(default=0.65, ge=0.0, le=2.0)
     max_tokens: int = Field(default=4096, ge=128, le=65536)
 
     @field_validator("model")

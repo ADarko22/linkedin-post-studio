@@ -12,7 +12,7 @@ device = "auto"
 
 [writer_llm]
 model = "gemini/gemini-3.5-flash-lite"
-temperature = 0.5
+temperature = 0.65
 max_tokens = 4096
 
 [researcher_llm]
@@ -25,11 +25,18 @@ max_results = 5
 recency_days = 30
 
 [[trends.sources]]
-name = "Euronews"
-target = "euronews.com"
+name = "CNBC"
+target = "cnbc.com"
 category = "Business & Finance"
 kind = "web_domain"
 enabled = true
+
+[[trends.sources]]
+name = "AP News"
+target = "apnews.com"
+category = "Business & Finance"
+kind = "web_domain"
+enabled = false
 
 [[trends.sources]]
 name = "EU-Startups"
@@ -39,29 +46,36 @@ kind = "web_domain"
 enabled = false
 
 [[trends.sources]]
-name = "Tech.eu"
-target = "tech.eu"
+name = "Ars Technica"
+target = "arstechnica.com"
 category = "Technology"
 kind = "web_domain"
 enabled = true
 
 [[trends.sources]]
-name = "Ars Technica"
-target = "arstechnica.com"
+name = "TechCrunch"
+target = "techcrunch.com"
+category = "Technology"
+kind = "web_domain"
+enabled = true
+
+[[trends.sources]]
+name = "Tech.eu"
+target = "tech.eu"
 category = "Technology"
 kind = "web_domain"
 enabled = false
 
 [[trends.sources]]
-name = "BBC News"
-target = "bbc.com"
+name = "Politico Europe"
+target = "politico.eu"
 category = "Politics"
 kind = "web_domain"
 enabled = true
 
 [[trends.sources]]
-name = "Politico Europe"
-target = "politico.eu"
+name = "BBC News"
+target = "bbc.com"
 category = "Politics"
 kind = "web_domain"
 enabled = false
@@ -74,8 +88,15 @@ kind = "web_domain"
 enabled = false
 
 [[trends.sources]]
-name = "Sky Sports"
-target = "skysports.com"
+name = "ScienceDaily"
+target = "sciencedaily.com"
+category = "Science"
+kind = "web_domain"
+enabled = false
+
+[[trends.sources]]
+name = "ESPN"
+target = "espn.com"
 category = "Sports"
 kind = "web_domain"
 enabled = false
@@ -86,3 +107,10 @@ target = "theguardian.com"
 category = "Culture & Lifestyle"
 kind = "web_domain"
 enabled = true
+
+[[trends.sources]]
+name = "NPR"
+target = "npr.org"
+category = "Culture & Lifestyle"
+kind = "web_domain"
+enabled = false
