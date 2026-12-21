@@ -1,0 +1,76 @@
+# Local Semantic Insights Clustering
+
+`use_case/insights` groups a user's LinkedIn post archive into topical clusters **100% locally** using only `numpy` and the embeddings already persisted in SQLite—no external LLM calls, no extra ML clustering dependencies, and fully deterministic output.
+
+---
+
+## 1. Cosine Geometry on Normalized Embeddings
+
+Each stored post embedding $\mathbf{v}_i \in \mathbb{R}^D$ is L2-normalized onto the unit hypersphere $\mathbb{S}^{D-1}$:
+
+$$\hat{\mathbf{v}}_i = \frac{\mathbf{v}_i}{\|\mathbf{v}_i\|_2}$$
+
+On $\mathbb{S}^{D-1}$, pairwise cosine similarity reduces to a single matrix product:
+
+$$S_{ij} = \hat{\mathbf{v}}_i^\top \hat{\mathbf{v}}_j \in [-1, 1]$$
+
+Posts with zero or non-finite norms are skipped. Filtering embeddings by the active `embedding_model` guarantees all vectors live in the same semantic space.
+
+---
+
+## 2. UPGMA (Average-Linkage Agglomerative Cosine Clustering)
+
+We use **UPGMA** (*Unweighted Pair Group Method with Arithmetic Mean*), a deterministic bottom-up hierarchical clustering algorithm:
+
+1. Start with each post as its own singleton cluster $C_i = \{i\}$ of size $n_i = 1$.
+2. Repeatedly find the active pair $(A, B)$ with maximum similarity $s(A, B)$ (breaking ties deterministically by lowest index).
+3. Stop when $\max s(A, B) < \tau$ (`DEFAULT_SIMILARITY_THRESHOLD = 0.58`).
+4. Merge $A$ and $B$ into $A \cup B$ and update similarities to every other active cluster $C$ in $O(N)$ using the exact **Lance–Williams recurrence**:
+
+$$s(A \cup B, C) = \frac{|A|\,s(A, C) + |B|\,s(B, C)}{|A| + |B|}$$
+
+5. Drop clusters smaller than `min_cluster_size` (default `2`) so isolated one-off posts do not create noisy singleton topics.
+6. Compute each surviving cluster's **cohesion score** as its exact mean intra-cluster pairwise cosine similarity:
+
+$$\text{cohesion}(C) = \frac{1}{|C|(|C|-1)} \sum_{\substack{i, j \in C \\ i \neq j}} \hat{\mathbf{v}}_i^\top \hat{\mathbf{v}}_j$$
+
+### Why UPGMA instead of K-Means or Single-Linkage?
+
+- **No upfront $K$**: Personal post archives range from 10 to 2,000+ posts across an unknown number of topics. A cosine threshold $\tau$ naturally adapts cluster count to the archive.
+- **Deterministic**: Unlike K-Means or UMAP+HDBSCAN, UPGMA has no random initialization and always yields the same clusters for the same posts.
+- **Resists chaining**: Single-linkage ($\max$) chains unrelated topics together through bridge posts; average-linkage requires cohesive similarity across the whole cluster.
+- **Fast & zero extra dependencies**: Updating one row/column per merge runs in $O(N^2)$ memory and takes tens of milliseconds in pure `numpy` for typical archives.
+
+---
+
+## 3. Topic Labeling: c-TF-IDF × Centroid Embedding Reranking
+
+Each cluster needs a concise human-readable label (1–2 non-overlapping phrases such as `AI Agents · Context Engineering`).
+
+### Step A — Class-based TF-IDF (c-TF-IDF)
+
+Following the BERTopic formulation, we treat all posts in cluster $c$ as one combined document, extract unigram/bigram content phrases (reusing the stopword and clause helpers from `use_case/trends/keyword_extractor.py`), and score each term $t$:
+
+$$\text{c-TF-IDF}(t, c) = \text{tf}_{t, c} \cdot \log\!\left(1 + \frac{\bar{A}}{f_t}\right)$$
+
+where:
+- $\text{tf}_{t, c}$ is the frequency of phrase $t$ inside cluster $c$,
+- $f_t = \sum_{c'} \text{tf}_{t, c'}$ is the total frequency of $t$ across all clusters,
+- $\bar{A}$ is the average number of extracted terms per cluster.
+
+This surfaces phrases that are frequent inside a cluster yet discriminative across clusters.
+
+### Step B — Centroid Embedding Reranking (with Pure c-TF-IDF Fallback)
+
+Pure term frequency can occasionally rank an off-topic recurring phrase above the true theme. When the local embedding model is already cached (and not in `--offline` mode):
+
+1. Take the top 15 c-TF-IDF candidates per cluster.
+2. Deduplicate and embed all unique candidates in a **single** batched `embed_texts(...)` call.
+3. Compute each cluster's normalized centroid $\hat{\boldsymbol{\mu}}_c = \frac{\sum_{i \in c} \hat{\mathbf{v}}_i}{\|\sum_{i \in c} \hat{\mathbf{v}}_i\|_2}$.
+4. Rerank each cluster's candidates by normalized c-TF-IDF weighted by non-negative cosine alignment with the centroid:
+
+$$\text{score}(t, c) = \frac{\text{c-TF-IDF}(t, c)}{\max_{t'} \text{c-TF-IDF}(t', c)} \cdot \max\!\left(0,\; \hat{\mathbf{e}}_t^\top \hat{\boldsymbol{\mu}}_c\right)$$
+
+5. Greedily select up to 2 non-overlapping phrases (`phrases_overlap`) and join them with ` · `.
+
+If the embedding model is not cached or the app is running offline, Step B is skipped cleanly and the top non-overlapping c-TF-IDF phrases are used directly—so Semantic Insights never triggers an unexpected model download.

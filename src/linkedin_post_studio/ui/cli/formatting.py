@@ -10,7 +10,7 @@ from rich.table import Table
 from rich.text import Text
 
 from linkedin_post_studio.config import AppConfig
-from linkedin_post_studio.domain.insights import TopicCluster
+from linkedin_post_studio.domain.insights import ClusterMode, TopicCluster
 from linkedin_post_studio.domain.post import Post
 from linkedin_post_studio.domain.post_helpers import split_body_urls
 from linkedin_post_studio.domain.trends import (
@@ -139,21 +139,39 @@ def render_import_errors(console: Console, result: Any) -> None:
         console.print(_build_errors_table("Mapping Errors", "bold red", mapping_rows))
 
 
-def render_hashtag_clusters(console: Console, clusters: list[TopicCluster]) -> None:
+def render_topic_clusters(
+    console: Console,
+    clusters: list[TopicCluster],
+    *,
+    mode: ClusterMode = ClusterMode.HASHTAG,
+) -> None:
+    is_semantic = mode == ClusterMode.SEMANTIC
     if not clusters:
-        console.print("[yellow]No hashtags found matching the criteria.[/yellow]")
+        empty_msg = (
+            "[yellow]No semantic topic clusters found matching the criteria.[/yellow]"
+            if is_semantic
+            else "[yellow]No hashtags found matching the criteria.[/yellow]"
+        )
+        console.print(empty_msg)
         return
 
-    table = Table(
-        title="[bold cyan]Posts Insights (Hashtags)[/bold cyan]",
-        show_header=True,
-        header_style="bold magenta",
+    title = (
+        "[bold cyan]Posts Insights (Semantic Topics)[/bold cyan]"
+        if is_semantic
+        else "[bold cyan]Posts Insights (Hashtags)[/bold cyan]"
     )
-    table.add_column("Hashtag", style="cyan")
+    table = Table(title=title, show_header=True, header_style="bold magenta")
+    table.add_column("Topic" if is_semantic else "Hashtag", style="cyan")
     table.add_column("Posts", style="green", justify="right")
+    if is_semantic:
+        table.add_column("Cohesion", style="yellow", justify="right")
 
     for cluster in clusters:
-        table.add_row(cluster.label, str(cluster.count))
+        if is_semantic:
+            score_str = f"{cluster.score:.2f}" if cluster.score is not None else "-"
+            table.add_row(cluster.label, str(cluster.count), score_str)
+        else:
+            table.add_row(cluster.label, str(cluster.count))
 
     console.print(table)
 

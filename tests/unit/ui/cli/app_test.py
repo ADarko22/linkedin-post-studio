@@ -37,26 +37,39 @@ from linkedin_post_studio.ui.cli import app as cli_app
 
 
 def test_cli_insights_passes_filters_sort_and_pagination(monkeypatch) -> None:
-    mock_storage = MagicMock()
-    mock_storage.get_clusters.return_value = [
+    from linkedin_post_studio.domain.insights import ClusterMode
+
+    mock_insights = MagicMock()
+    mock_insights.get_clusters.return_value = [
         TopicCluster(key="python", label="#python", count=5),
     ]
 
     @contextmanager
     def fake_ctx(*, offline: bool = False):
-        yield SimpleNamespace(post_storage=mock_storage)
+        yield SimpleNamespace(insights_service=mock_insights)
 
     monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
 
     runner = CliRunner()
     result = runner.invoke(
         cli_app.cli,
-        ["insights", "--sort", "asc", "--limit", "10", "--page", "2"],
+        [
+            "insights",
+            "--mode",
+            "semantic",
+            "--sort",
+            "asc",
+            "--limit",
+            "10",
+            "--page",
+            "2",
+        ],
     )
 
     assert result.exit_code == 0
     assert "#python" in result.output
-    query = mock_storage.get_clusters.call_args.args[0]
+    query = mock_insights.get_clusters.call_args.args[0]
+    assert query.mode == ClusterMode.SEMANTIC
     assert query.sort_by == ClusterSortField.COUNT
     assert query.sort_direction == SortDirection.ASC
     assert query.limit == 10

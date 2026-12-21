@@ -25,7 +25,7 @@ uv run lips --help
 | `research`    | Research and synthesize Trend Briefs for a topic across configured web sources (supports `--source`, `--max-results`, `--recency-days` `0–365` where `0` = any time, `--offline`). Automatically extracts semantic keywords from longer ideas/drafts (passing concise single-sentence topics straight through) and renders Trend Analysis, Key Takeaways, LinkedIn Angle, and verified Sources. |
 | `import-csv`  | Import historical posts from a LinkedIn export CSV (such as `Shares.csv`; supports `--commit`, `--verbose`).                            |
 | `list-posts`  | List posts stored in the local SQLite database (supports `--hashtag`, `--sort`, `--limit`).                                             |
-| `insights`    | Show post counts grouped by hashtag (supports `--sort`, `--limit`, `--page`).                                                           |
+| `insights`    | Show post counts grouped by hashtag or local semantic topic clusters (supports `--mode hashtag\|semantic`, `--sort`, `--limit`, `--page`). |
 
 ## Configuration
 
@@ -40,8 +40,9 @@ lips show-config
 lips import-csv path/to/Shares.csv --commit
 lips list-posts --hashtag python --sort asc -n 5 -I
 lips insights --sort desc --limit 20 --page 1
+lips insights --mode semantic --sort desc --limit 20
 lips draft "Why boring architectures beat over-engineered microservices" --dry-run
 lips draft "AI coding agents in production" --trends --dry-run
 lips research "AI coding agents" --offline
-lips research "AI coding agents" --source "Tech.eu" --source "Euronews" --max-results 5 --recency-days 0
+lips research "AI coding agents" --source "Ars Technica" --source "CNBC" --max-results 5 --recency-days 0
 ```

@@ -14,7 +14,7 @@ from rich.text import Text
 from linkedin_post_studio.app_context import AppContext, build_app_context
 from linkedin_post_studio.config import APP_NAME, ConfigurationError
 from linkedin_post_studio.domain.drafting import DraftGenerationError, DraftRequest
-from linkedin_post_studio.domain.insights import ClusterQuery
+from linkedin_post_studio.domain.insights import ClusterMode, ClusterQuery
 from linkedin_post_studio.domain.post_helpers import post_from_draft
 from linkedin_post_studio.domain.query import (
     ClusterSortField,
@@ -26,10 +26,10 @@ from linkedin_post_studio.domain.trends import TrendResearchError
 from linkedin_post_studio.ui.cli.formatting import (
     render_config,
     render_dry_run_draft,
-    render_hashtag_clusters,
     render_import_errors,
     render_import_summary,
     render_post_panel,
+    render_topic_clusters,
     render_trend_keywords,
     render_trend_result,
     render_trend_warnings,
@@ -337,11 +337,19 @@ def list_posts(
 
 @cli.command("insights")
 @click.option(
+    "--mode",
+    "-m",
+    type=click.Choice(["hashtag", "semantic"], case_sensitive=False),
+    default="hashtag",
+    show_default=True,
+    help="Cluster posts by hashtags or local semantic embeddings.",
+)
+@click.option(
     "--sort",
     type=click.Choice(["desc", "asc"], case_sensitive=False),
     default="desc",
     show_default=True,
-    help="Sort hashtags by post count descending or ascending.",
+    help="Sort clusters by post count descending or ascending.",
 )
 @click.option(
     "--limit",
@@ -349,7 +357,7 @@ def list_posts(
     type=click.IntRange(min=1),
     default=20,
     show_default=True,
-    help="Max hashtag groups per page.",
+    help="Max clusters per page.",
 )
 @click.option(
     "--page",
@@ -360,21 +368,24 @@ def list_posts(
     help="Page number.",
 )
 def insights(
+    mode: str,
     sort: str,
     limit: int,
     page: int,
 ) -> None:
-    """Show post counts grouped by hashtag."""
+    """Show post counts grouped by hashtag or local semantic topic clusters."""
+    cluster_mode = ClusterMode(mode.lower())
     with _app_context() as app:
-        clusters = app.post_storage.get_clusters(
+        clusters = app.insights_service.get_clusters(
             ClusterQuery(
+                mode=cluster_mode,
                 sort_by=ClusterSortField.COUNT,
                 sort_direction=SortDirection(sort.lower()),
                 limit=limit,
                 page=page,
             )
         )
-        render_hashtag_clusters(console, clusters)
+        render_topic_clusters(console, clusters, mode=cluster_mode)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ from linkedin_post_studio.config import (
     ResearcherLlmSettings,
     TrendsSettings,
 )
-from linkedin_post_studio.domain.insights import TopicCluster
+from linkedin_post_studio.domain.insights import ClusterMode, TopicCluster
 from linkedin_post_studio.domain.trends import (
     TrendEvidence,
     TrendItem,
@@ -22,8 +22,8 @@ from linkedin_post_studio.ui.cli.formatting import (
     format_body_for_rich,
     render_config,
     render_dry_run_draft,
-    render_hashtag_clusters,
     render_post_panel,
+    render_topic_clusters,
     render_trend_result,
 )
 
@@ -53,15 +53,15 @@ def test_render_post_panel_and_dry_run_draft_handle_unicode_and_brackets(
     assert "Second paragraph." in output
 
 
-def test_render_hashtag_clusters_renders_table_and_empty_message() -> None:
+def test_render_topic_clusters_renders_tables_and_empty_messages() -> None:
     empty_buf = StringIO()
     empty_console = Console(file=empty_buf, force_terminal=False, width=80)
-    render_hashtag_clusters(empty_console, [])
+    render_topic_clusters(empty_console, [])
     assert "No hashtags found" in empty_buf.getvalue()
 
     buf = StringIO()
     console = Console(file=buf, force_terminal=False, width=80)
-    render_hashtag_clusters(
+    render_topic_clusters(
         console,
         [
             TopicCluster(key="ai", label="#ai", count=12),
@@ -73,6 +73,26 @@ def test_render_hashtag_clusters_renders_table_and_empty_message() -> None:
     assert "12" in output
     assert "#python" in output
     assert "7" in output
+
+    sem_buf = StringIO()
+    sem_console = Console(file=sem_buf, force_terminal=False, width=80)
+    render_topic_clusters(
+        sem_console,
+        [
+            TopicCluster(
+                key="semantic:00000001",
+                label="AI Agents",
+                count=5,
+                mode=ClusterMode.SEMANTIC,
+                score=0.84,
+            )
+        ],
+        mode=ClusterMode.SEMANTIC,
+    )
+    sem_output = sem_buf.getvalue()
+    assert "Semantic Topics" in sem_output
+    assert "AI Agents" in sem_output
+    assert "0.84" in sem_output
 
 
 def test_render_config_masks_non_empty_api_key() -> None:
