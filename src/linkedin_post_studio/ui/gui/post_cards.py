@@ -181,8 +181,7 @@ def topic_cluster_card(
     size_tier: Literal["sm", "md", "lg"] = "md",
     on_click: Callable[[TopicCluster], Any],
 ) -> ui.element:
-    tooltip = f"{cluster.label} · {cluster.count} post(s)"
-    card = primitives.cluster_card(tooltip=tooltip)
+    card = primitives.cluster_card(tooltip=cluster.label)
     with card:
         primitives.cluster_circle(cluster.count, size_tier=size_tier)
         primitives.cluster_label(cluster.label)

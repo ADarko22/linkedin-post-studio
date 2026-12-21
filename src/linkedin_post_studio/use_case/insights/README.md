@@ -53,7 +53,7 @@ $$\text{cohesion}(C) = \frac{1}{|C|(|C|-1)} \sum_{\substack{i, j \in C \\ i \neq
 
 ## 3. Topic Labeling: c-TF-IDF × Centroid Embedding Reranking
 
-Each cluster needs a concise human-readable label (1–2 non-overlapping phrases such as `AI Agents · Context Engineering`).
+Each cluster needs a concise human-readable label (up to 3 non-overlapping phrases such as `AI Agents · Context Engineering · Evals`).
 
 ### Step A — Class-based TF-IDF (c-TF-IDF)
 

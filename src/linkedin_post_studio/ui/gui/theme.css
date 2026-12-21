@@ -412,7 +412,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  width: 88px;
+  width: 124px;
   padding: 4px;
   cursor: pointer;
   user-select: none;
@@ -453,11 +453,15 @@ body {
 }
 .lips-cluster-label {
   font-size: 11px;
+  line-height: 1.25;
   color: var(--lips-text-muted);
-  max-width: 86px;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
   text-align: center;
 }
 /* Fixed height prevents q-menu flex collapse and search-typing resize jitter */

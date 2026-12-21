@@ -45,16 +45,14 @@ def _render_semantic_help_popover() -> ui.button:
     )
     with btn, layout.filter_menu(size="sm", anchor="left"):
         with primitives.column(gap="sm"):
-            primitives.heading("Discover your content pillars", level=2)
+            primitives.heading("Content pillars", level=2)
             primitives.text(
-                "Groups posts that talk about similar ideas—even when they don't "
-                "share hashtags—so you can see what you write about most and spot gaps.",
+                "Groups posts by meaning—even without shared hashtags—to reveal your main themes.",
                 tone="muted",
             )
-            primitives.heading("Tuning similarity", level=2)
+            primitives.heading("Similarity", level=2)
             primitives.text(
-                "Slide higher to split broad themes into tighter, more specific "
-                "sub-topics; slide lower to merge related posts into bigger umbrella themes.",
+                "Higher = tighter sub-topics; lower = broader themes.",
                 tone="muted",
             )
     return btn
