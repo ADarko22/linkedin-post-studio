@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
@@ -25,6 +26,7 @@ class TopicCluster(BaseModel):
     count: int
     mode: ClusterMode = ClusterMode.HASHTAG
     score: float | None = None
+    post_ids: tuple[UUID, ...] = ()
 
 
 class ClusterQuery(BaseModel):

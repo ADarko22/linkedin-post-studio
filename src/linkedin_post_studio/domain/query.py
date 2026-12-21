@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from enum import StrEnum
+from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
@@ -43,6 +44,7 @@ DEFAULT_PAGE_SIZE = 50
 
 
 class PostGetQuery(BaseModel):
+    post_ids: list[UUID] = Field(default_factory=list)
     origins: list[PostOrigin] = Field(default_factory=list)
     statuses: list[PostStatus] = Field(default_factory=list)
     hashtags: MultiValueFilter[str] = Field(default_factory=MultiValueFilter)
