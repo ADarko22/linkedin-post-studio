@@ -125,6 +125,90 @@ def test_draft_context_state_merge_auto_preserves_manual_and_leaves_auto_unselec
     assert built.knowledge_selections == []
 
 
+def test_draft_context_state_merge_auto_preserves_selected_auto_items_and_replaces_unselected() -> (
+    None
+):
+    state = DraftContextState(voice_limit=3, knowledge_limit=3)
+    v_kept_absent = _make_post(1, body="Voice kept absent")
+    v_kept_reappear = _make_post(2, body="Voice kept reappear")
+    v_dropped = _make_post(3, body="Voice unselected")
+    v_fresh = _make_post(4, body="Voice fresh")
+
+    k_kept_absent = _make_post(5, body="Knowledge kept absent")
+    k_kept_reappear = _make_post(6, body="Knowledge kept reappear")
+    k_dropped = _make_post(7, body="Knowledge unselected")
+    k_fresh = _make_post(8, body="Knowledge fresh")
+
+    first_ctx = DraftContext(
+        relevant_posts={
+            p.id: p
+            for p in (
+                v_kept_absent,
+                v_kept_reappear,
+                v_dropped,
+                k_kept_absent,
+                k_kept_reappear,
+                k_dropped,
+            )
+        },
+        voice_selections=[
+            VoiceSelection(post_id=v_kept_absent.id, tuning=VoiceTuning.MATCH_STYLE),
+            VoiceSelection(post_id=v_kept_reappear.id, tuning=VoiceTuning.MATCH_STYLE),
+            VoiceSelection(post_id=v_dropped.id, tuning=VoiceTuning.MATCH_STYLE),
+        ],
+        knowledge_selections=[
+            KnowledgeSelection(
+                post_id=k_kept_absent.id, stance=KnowledgeStance.NEUTRAL
+            ),
+            KnowledgeSelection(
+                post_id=k_kept_reappear.id, stance=KnowledgeStance.NEUTRAL
+            ),
+            KnowledgeSelection(post_id=k_dropped.id, stance=KnowledgeStance.NEUTRAL),
+        ],
+    )
+    state.merge_auto(first_ctx)
+
+    assert state.toggle_selection(state.voice[0], True) is True
+    assert state.toggle_selection(state.voice[1], True) is True
+    set_item_mode(state.voice[0], VoiceTuning.MORE_CONCISE.value)
+    set_item_mode(state.voice[1], VoiceTuning.PUNCHY_HOOK_ONLY.value)
+
+    assert state.toggle_selection(state.knowledge[0], True) is True
+    assert state.toggle_selection(state.knowledge[1], True) is True
+    set_item_mode(state.knowledge[0], KnowledgeStance.CONTRARY.value)
+    set_item_mode(state.knowledge[1], KnowledgeStance.EVOLVED_VIEW.value)
+
+    second_ctx = DraftContext(
+        relevant_posts={
+            p.id: p for p in (v_kept_reappear, v_fresh, k_kept_reappear, k_fresh)
+        },
+        voice_selections=[
+            VoiceSelection(
+                post_id=v_kept_reappear.id, tuning=VoiceTuning.MORE_EXPANDED
+            ),
+            VoiceSelection(post_id=v_fresh.id, tuning=VoiceTuning.MORE_CONCISE),
+        ],
+        knowledge_selections=[
+            KnowledgeSelection(
+                post_id=k_kept_reappear.id, stance=KnowledgeStance.SUPPORTIVE
+            ),
+            KnowledgeSelection(post_id=k_fresh.id, stance=KnowledgeStance.SUPPORTIVE),
+        ],
+    )
+    state.merge_auto(second_ctx)
+
+    assert [(x.post.id, x.selected, x.tuning) for x in state.voice] == [
+        (v_kept_absent.id, True, VoiceTuning.MORE_CONCISE),
+        (v_kept_reappear.id, True, VoiceTuning.PUNCHY_HOOK_ONLY),
+        (v_fresh.id, False, VoiceTuning.MORE_CONCISE),
+    ]
+    assert [(x.post.id, x.selected, x.stance) for x in state.knowledge] == [
+        (k_kept_absent.id, True, KnowledgeStance.CONTRARY),
+        (k_kept_reappear.id, True, KnowledgeStance.EVOLVED_VIEW),
+        (k_fresh.id, False, KnowledgeStance.SUPPORTIVE),
+    ]
+
+
 def test_draft_context_state_restore_context() -> None:
     state = DraftContextState(voice_limit=2, knowledge_limit=2)
     p1 = _make_post(1, body="Voice 1")

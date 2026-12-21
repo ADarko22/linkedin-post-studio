@@ -427,11 +427,13 @@ class DraftContextState:
             ("knowledge", draft_ctx.knowledge_selections),
         )
         for role, selections in role_selections:
-            manual = [x for x in self.items_for(role) if x.source == "manual"]
-            manual_ids = {x.post.id for x in manual}
+            kept = [
+                x for x in self.items_for(role) if x.source == "manual" or x.selected
+            ]
+            kept_ids = {x.post.id for x in kept}
             auto: list[ContextItem] = []
             for sel in selections:
-                if sel.post_id in manual_ids:
+                if sel.post_id in kept_ids:
                     continue
                 post = draft_ctx.relevant_posts.get(sel.post_id)
                 if post is None:
@@ -457,7 +459,7 @@ class DraftContextState:
                         stance=stance,
                     )
                 )
-            self.set_items(role, manual + auto)
+            self.set_items(role, kept + auto)
 
     def build_draft_context(self, target_word_count: int) -> DraftContext:
         relevant: dict[UUID, Post] = dict(self.context.relevant_posts)
