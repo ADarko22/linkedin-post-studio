@@ -43,6 +43,7 @@ from linkedin_post_studio.use_case.drafting.draft_context_service import (
     DraftContextService,
 )
 from linkedin_post_studio.use_case.drafting.draft_service import DraftService
+from linkedin_post_studio.use_case.insights.insights_service import InsightsService
 from linkedin_post_studio.use_case.linkedin_ingestion.csv_importer import CsvImporter
 from linkedin_post_studio.use_case.linkedin_ingestion.csv_parser import CsvParser
 from linkedin_post_studio.use_case.post_management.post_post_management_service import (
@@ -69,6 +70,7 @@ _DB_DEPENDENT_SERVICES: tuple[str, ...] = (
     "post_store_manager",
     "csv_importer",
     "draft_context_service",
+    "insights_service",
 )
 _EMBEDDING_DEPENDENT_SERVICES: tuple[str, ...] = (
     "embedding_generator",
@@ -76,6 +78,7 @@ _EMBEDDING_DEPENDENT_SERVICES: tuple[str, ...] = (
     "csv_importer",
     "draft_context_service",
     "trend_research_service",
+    "insights_service",
 )
 
 
@@ -200,6 +203,22 @@ class AppContext:
         return CsvImporter(
             parser=CsvParser(),
             post_store_manager=self.post_store_manager,
+        )
+
+    @cached_property
+    def insights_service(self) -> InsightsService:
+        # Only use the local embedder for label reranking when already cached and online;
+        # otherwise fall back cleanly to pure c-TF-IDF without triggering a model download.
+        embedder = (
+            self.embedding_generator
+            if not self.offline and self.embedding_model_is_cached()
+            else None
+        )
+        return InsightsService(
+            post_storage=self.post_storage,
+            embedding_storage=self.embedding_storage,
+            embedding_model=self.config.embedding.model_name,
+            embedding_generator=embedder,
         )
 
     @property

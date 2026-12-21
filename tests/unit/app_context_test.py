@@ -63,6 +63,7 @@ def _warm_all_services(ctx: AppContext) -> dict[str, object]:
         "draft_service": ctx.draft_service,
         "trend_research_service": ctx.trend_research_service,
         "csv_importer": ctx.csv_importer,
+        "insights_service": ctx.insights_service,
     }
 
 
@@ -229,6 +230,7 @@ def test_reload_config_storage_db_path_closes_db_and_invalidates_db_dependents(
             "post_store_manager",
             "csv_importer",
             "draft_context_service",
+            "insights_service",
         ):
             assert invalidated not in ctx.__dict__
 
@@ -257,6 +259,7 @@ def test_reload_config_embedding_invalidates_embedding_dependents_only(
             "csv_importer",
             "draft_context_service",
             "trend_research_service",
+            "insights_service",
         ):
             assert invalidated not in ctx.__dict__
 

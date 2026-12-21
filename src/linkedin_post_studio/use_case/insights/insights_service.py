@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+from linkedin_post_studio.domain.embedding import EmbeddingGenerator
+from linkedin_post_studio.domain.insights import (
+    ClusterMode,
+    ClusterQuery,
+    TopicCluster,
+)
+from linkedin_post_studio.domain.query import ClusterSortField, SortDirection
+from linkedin_post_studio.domain.storage import PostEmbeddingStorage, PostStorage
+from linkedin_post_studio.use_case.insights.semantic_clustering import (
+    cluster_posts_semantically,
+)
+
+
+def _sort_clusters(
+    clusters: list[TopicCluster], query: ClusterQuery
+) -> list[TopicCluster]:
+    reverse = query.sort_direction == SortDirection.DESC
+    if query.sort_by == ClusterSortField.LABEL:
+        return sorted(clusters, key=lambda c: c.label.lower(), reverse=reverse)
+
+    # Sort by count in the requested direction while keeping label tie-breaking ascending.
+    return sorted(
+        clusters,
+        key=lambda c: (-c.count if reverse else c.count, c.label.lower()),
+    )
+
+
+class InsightsService:
+    """Computes hashtag and local semantic topic clusters for the post archive."""
+
+    def __init__(
+        self,
+        post_storage: PostStorage,
+        embedding_storage: PostEmbeddingStorage,
+        *,
+        embedding_model: str | None = None,
+        embedding_generator: EmbeddingGenerator | None = None,
+    ) -> None:
+        self._post_storage = post_storage
+        self._embedding_storage = embedding_storage
+        self._embedding_model = embedding_model
+        self._embedding_generator = embedding_generator
+
+    def get_clusters(self, query: ClusterQuery) -> list[TopicCluster]:
+        if query.mode == ClusterMode.HASHTAG:
+            return self._post_storage.get_clusters(query)
+
+        if query.limit < 1 or query.page < 1:
+            raise ValueError("limit or page must be positive")
+
+        posts_with_embeddings = self._embedding_storage.get_posts_with_embeddings(
+            query, embedding_model=self._embedding_model
+        )
+        clusters = cluster_posts_semantically(
+            posts_with_embeddings,
+            embedding_generator=self._embedding_generator,
+        )
+        ordered = _sort_clusters(clusters, query)
+        start = (query.page - 1) * query.limit
+        return ordered[start : start + query.limit]
