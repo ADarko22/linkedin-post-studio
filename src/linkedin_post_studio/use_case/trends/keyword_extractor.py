@@ -174,6 +174,14 @@ def _clause_phrases(clause: str) -> list[str]:
     return phrases
 
 
+def extract_phrases(lowered_text: str) -> list[str]:
+    """Extract unigram and bigram content phrases from lowercase text."""
+    phrases: list[str] = []
+    for clause in _CLAUSE_SPLIT_RE.split(lowered_text):
+        phrases.extend(_clause_phrases(clause))
+    return phrases
+
+
 def _extract_candidates(cleaned: str) -> list[str]:
     lowered = cleaned.lower()
     seen: set[str] = set()
@@ -190,14 +198,13 @@ def _extract_candidates(cleaned: str) -> list[str]:
         if len(tag) >= 2 and tag not in _STOPWORDS:
             add(tag)
 
-    for clause in _CLAUSE_SPLIT_RE.split(lowered):
-        for phrase in _clause_phrases(clause):
-            add(phrase)
+    for phrase in extract_phrases(lowered):
+        add(phrase)
 
     return candidates
 
 
-def _overlaps(candidate: str, selected: Sequence[str]) -> bool:
+def phrases_overlap(candidate: str, selected: Sequence[str]) -> bool:
     candidate_tokens = set(candidate.split())
     return any(candidate_tokens & set(existing.split()) for existing in selected)
 
@@ -247,7 +254,7 @@ def extract_trend_keywords(
 
     picked: list[str] = []
     for _score, phrase in scored:
-        if _overlaps(phrase, picked):
+        if phrases_overlap(phrase, picked):
             continue
         picked.append(phrase)
         if len(picked) >= max_keywords:

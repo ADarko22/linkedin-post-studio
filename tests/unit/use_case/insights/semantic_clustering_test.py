@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import pytest
+
+from linkedin_post_studio.domain.embedding import TextEmbedding
+from linkedin_post_studio.domain.insights import ClusterMode
+from linkedin_post_studio.domain.post import Post, PostEmbedding
+from linkedin_post_studio.use_case.insights.semantic_clustering import (
+    cluster_posts_semantically,
+)
+
+
+class _SpyEmbeddingGenerator:
+    def __init__(self, vectors: dict[str, list[float]]) -> None:
+        self._vectors = vectors
+        self.batch_calls: list[list[str]] = []
+
+    def generate(self, post: Post) -> PostEmbedding:
+        raise NotImplementedError
+
+    def embed_text(self, text: str) -> TextEmbedding:
+        return self.embed_texts([text])[0]
+
+    def embed_texts(self, texts: Sequence[str]) -> list[TextEmbedding]:
+        batch = list(texts)
+        self.batch_calls.append(batch)
+        return [
+            TextEmbedding(
+                vector=self._vectors.get(text, [0.0, 0.0, 1.0]),
+                embedding_model="fake-model",
+                dimensions=3,
+            )
+            for text in batch
+        ]
+
+
+def test_cluster_posts_semantically_groups_cohesive_embeddings_and_drops_singletons(
+    post_factory,
+) -> None:
+    ai_1 = post_factory(body="AI agents and context engineering in production.")
+    ai_2 = post_factory(body="Building reliable AI agents with context engineering.")
+    ai_3 = post_factory(body="Context engineering patterns for coding AI agents.")
+    rust_1 = post_factory(body="Rust memory safety and borrow checker ergonomics.")
+    rust_2 = post_factory(body="Zero-cost abstractions with the Rust borrow checker.")
+    outlier = post_factory(body="Sourdough bread baking tips for weekends.")
+
+    posts_with_embeddings = [
+        (ai_1, [1.0, 0.0, 0.0]),
+        (ai_2, [0.98, 0.1, 0.0]),
+        (ai_3, [0.96, 0.15, 0.0]),
+        (rust_1, [0.0, 1.0, 0.0]),
+        (rust_2, [0.05, 0.99, 0.0]),
+        (outlier, [0.0, 0.0, 1.0]),
+    ]
+
+    clusters = cluster_posts_semantically(
+        posts_with_embeddings,
+        similarity_threshold=0.58,
+        min_cluster_size=2,
+    )
+
+    assert len(clusters) == 2
+    assert all(c.mode == ClusterMode.SEMANTIC for c in clusters)
+    assert [c.count for c in clusters] == [3, 2]
+    assert set(clusters[0].post_ids) == {ai_1.id, ai_2.id, ai_3.id}
+    assert set(clusters[1].post_ids) == {rust_1.id, rust_2.id}
+    assert outlier.id not in clusters[0].post_ids
+    assert outlier.id not in clusters[1].post_ids
+    assert clusters[0].score is not None and clusters[0].score > 0.95
+    assert clusters[1].score is not None and clusters[1].score > 0.95
+    assert "ai" in clusters[0].label.lower() or "context" in clusters[0].label.lower()
+    assert "rust" in clusters[1].label.lower() or "borrow" in clusters[1].label.lower()
+
+
+def test_cluster_posts_semantically_respects_threshold_and_handles_edge_inputs(
+    post_factory,
+) -> None:
+    assert cluster_posts_semantically([]) == []
+
+    p1 = post_factory(body="Single post")
+    assert cluster_posts_semantically([(p1, [1.0, 0.0])]) == []
+
+    p2 = post_factory(body="Zero vector post")
+    p3 = post_factory(body="Orthogonal post")
+    assert (
+        cluster_posts_semantically(
+            [
+                (p1, [1.0, 0.0]),
+                (p2, [0.0, 0.0]),
+                (p3, [0.0, 1.0]),
+            ],
+            similarity_threshold=0.58,
+            min_cluster_size=2,
+        )
+        == []
+    )
+
+
+def test_cluster_posts_semantically_uses_single_batched_embed_call_for_reranking(
+    post_factory,
+) -> None:
+    p1 = post_factory(body="Shipping updates. Shipping notes. Vector databases.")
+    p2 = post_factory(
+        body="Shipping recap. Shipping weekly. Vector databases indexing."
+    )
+    p3 = post_factory(body="Pricing strategy for developer tools.")
+    p4 = post_factory(body="Pricing strategy and enterprise developer tools.")
+
+    embedder = _SpyEmbeddingGenerator(
+        vectors={
+            "vector databases": [1.0, 0.0, 0.0],
+            "indexing": [0.95, 0.0, 0.0],
+            "shipping": [0.0, 0.0, 1.0],
+            "pricing strategy": [0.0, 1.0, 0.0],
+            "developer tools": [0.0, 0.95, 0.0],
+        }
+    )
+
+    clusters = cluster_posts_semantically(
+        [
+            (p1, [1.0, 0.0, 0.0]),
+            (p2, [0.99, 0.05, 0.0]),
+            (p3, [0.0, 1.0, 0.0]),
+            (p4, [0.05, 0.99, 0.0]),
+        ],
+        embedding_generator=embedder,
+        similarity_threshold=0.58,
+        min_cluster_size=2,
+    )
+
+    assert len(embedder.batch_calls) == 1
+    assert len(clusters) == 2
+    by_members = {frozenset(c.post_ids): c for c in clusters}
+    vec_cluster = by_members[frozenset({p1.id, p2.id})]
+    assert "vector databases" in vec_cluster.label.lower()
+    assert "shipping" not in vec_cluster.label.lower()
+
+
+def test_cluster_posts_semantically_is_deterministic_on_tied_similarities(
+    post_factory,
+) -> None:
+    posts = [
+        (post_factory(body=f"Topic alpha post {i}"), [1.0, 0.0, 0.0]) for i in range(3)
+    ]
+
+    first = cluster_posts_semantically(posts, similarity_threshold=0.58)
+    second = cluster_posts_semantically(posts, similarity_threshold=0.58)
+
+    assert first == second
+    assert len(first) == 1
+    assert first[0].score == pytest.approx(1.0)
