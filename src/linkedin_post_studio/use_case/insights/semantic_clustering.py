@@ -7,7 +7,12 @@ from collections.abc import Sequence
 import numpy as np
 
 from linkedin_post_studio.domain.embedding import EmbeddingGenerator
-from linkedin_post_studio.domain.insights import ClusterMode, TopicCluster
+from linkedin_post_studio.domain.insights import (
+    DEFAULT_MIN_CLUSTER_SIZE,
+    DEFAULT_SIMILARITY_THRESHOLD,
+    ClusterMode,
+    TopicCluster,
+)
 from linkedin_post_studio.domain.post import Post
 from linkedin_post_studio.domain.post_helpers import sanitize_body
 from linkedin_post_studio.use_case.trends.keyword_extractor import (
@@ -15,8 +20,7 @@ from linkedin_post_studio.use_case.trends.keyword_extractor import (
     phrases_overlap,
 )
 
-DEFAULT_SIMILARITY_THRESHOLD = 0.58
-DEFAULT_MIN_CLUSTER_SIZE = 2
+_RAW_PAIR_THRESHOLD = 0.58
 _LABEL_CANDIDATES_PER_CLUSTER = 15
 _MAX_LABEL_TERMS = 2
 
@@ -185,6 +189,24 @@ def _pick_cluster_label(
     return " · ".join(term.title() for term in picked)
 
 
+def _prepare_clustering_vectors(
+    unit_vectors: np.ndarray,
+    similarity_threshold: float,
+) -> tuple[np.ndarray, float]:
+    """Mean-center unit embeddings to counter model anisotropy; fall back to raw cosine for N < 3."""
+    if unit_vectors.shape[0] < 3:
+        return unit_vectors, max(similarity_threshold, _RAW_PAIR_THRESHOLD)
+
+    centered = unit_vectors - unit_vectors.mean(axis=0, keepdims=True)
+    norms = np.linalg.norm(centered, axis=1, keepdims=True)
+    if not np.any(norms > 1e-12):
+        # All posts have identical embeddings; fall back to raw unit vectors.
+        return unit_vectors, similarity_threshold
+
+    safe_norms = np.where(norms > 1e-12, norms, 1.0)
+    return centered / safe_norms, similarity_threshold
+
+
 def cluster_posts_semantically(
     posts_with_embeddings: Sequence[tuple[Post, Sequence[float]]],
     *,
@@ -192,14 +214,17 @@ def cluster_posts_semantically(
     similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
     min_cluster_size: int = DEFAULT_MIN_CLUSTER_SIZE,
 ) -> list[TopicCluster]:
-    """Cluster posts locally via UPGMA cosine linkage and label via c-TF-IDF × centroid."""
+    """Cluster posts locally via mean-centered UPGMA cosine linkage and c-TF-IDF × centroid labeling."""
     if min_cluster_size < 1 or len(posts_with_embeddings) < min_cluster_size:
         return []
 
     posts, unit_vectors = _normalize_rows(posts_with_embeddings)
+    clustering_vectors, effective_threshold = _prepare_clustering_vectors(
+        unit_vectors, similarity_threshold
+    )
     groups = _upgma_cluster_indices(
-        unit_vectors,
-        similarity_threshold=similarity_threshold,
+        clustering_vectors,
+        similarity_threshold=effective_threshold,
         min_cluster_size=min_cluster_size,
     )
     if not groups:

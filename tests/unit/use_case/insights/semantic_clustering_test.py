@@ -151,3 +151,49 @@ def test_cluster_posts_semantically_is_deterministic_on_tied_similarities(
     assert first == second
     assert len(first) == 1
     assert first[0].score == pytest.approx(1.0)
+
+
+def test_cluster_posts_semantically_centers_anisotropic_embeddings(
+    post_factory,
+) -> None:
+    # Simulate anisotropic BGE-like embeddings where all posts share a strong
+    # common baseline direction (raw cosine ~0.78 between unrelated topics).
+    ai_1 = post_factory(body="AI agents and tool orchestration.")
+    ai_2 = post_factory(body="Building reliable AI agents.")
+    rust_1 = post_factory(body="Rust borrow checker and lifetimes.")
+    rust_2 = post_factory(body="Memory safety with the Rust borrow checker.")
+
+    clusters = cluster_posts_semantically(
+        [
+            (ai_1, [1.0, 0.45, 0.0]),
+            (ai_2, [1.0, 0.40, 0.05]),
+            (rust_1, [1.0, 0.0, 0.45]),
+            (rust_2, [1.0, 0.05, 0.40]),
+        ]
+    )
+
+    assert len(clusters) == 2
+    member_sets = {frozenset(c.post_ids) for c in clusters}
+    assert member_sets == {
+        frozenset({ai_1.id, ai_2.id}),
+        frozenset({rust_1.id, rust_2.id}),
+    }
+    # Cohesion score remains in intuitive uncentered [0, 1] cosine space.
+    assert all(c.score is not None and c.score > 0.95 for c in clusters)
+
+
+def test_cluster_posts_semantically_two_post_archive_uses_raw_cosine_fallback(
+    post_factory,
+) -> None:
+    p1 = post_factory(body="Python typing best practices.")
+    p2 = post_factory(body="Static typing in Python projects.")
+
+    clusters = cluster_posts_semantically(
+        [
+            (p1, [1.0, 0.0]),
+            (p2, [0.95, 0.31]),
+        ]
+    )
+
+    assert len(clusters) == 1
+    assert set(clusters[0].post_ids) == {p1.id, p2.id}

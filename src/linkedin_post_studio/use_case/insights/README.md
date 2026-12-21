@@ -16,6 +16,14 @@ $$S_{ij} = \hat{\mathbf{v}}_i^\top \hat{\mathbf{v}}_j \in [-1, 1]$$
 
 Posts with zero or non-finite norms are skipped. Filtering embeddings by the active `embedding_model` guarantees all vectors live in the same semantic space.
 
+### Isotropy Correction (Corpus Mean-Centering)
+
+Sentence embedding models such as BGE are **anisotropic**: vectors occupy a narrow cone on $\mathbb{S}^{D-1}$, so even unrelated posts by the same author often share a high baseline cosine similarity (~`0.55–0.65`), whereas models like MiniLM sit near `0.15–0.25`. Before clustering ($N \ge 3$), we subtract the corpus mean vector $\bar{\mathbf{v}} = \frac{1}{N} \sum_{i=1}^N \hat{\mathbf{v}}_i$ and re-normalize:
+
+$$\tilde{\mathbf{v}}_i = \frac{\hat{\mathbf{v}}_i - \bar{\mathbf{v}}}{\|\hat{\mathbf{v}}_i - \bar{\mathbf{v}}\|_2}$$
+
+This removes the shared model/author direction so unrelated posts center near `0.0` across all embedding models. For tiny archives ($N < 3$) or archives with identical vectors (where centering degenerates), we fall back cleanly to raw unit vectors (threshold `0.58` for $N = 2$).
+
 ---
 
 ## 2. UPGMA (Average-Linkage Agglomerative Cosine Clustering)
@@ -23,8 +31,8 @@ Posts with zero or non-finite norms are skipped. Filtering embeddings by the act
 We use **UPGMA** (*Unweighted Pair Group Method with Arithmetic Mean*), a deterministic bottom-up hierarchical clustering algorithm:
 
 1. Start with each post as its own singleton cluster $C_i = \{i\}$ of size $n_i = 1$.
-2. Repeatedly find the active pair $(A, B)$ with maximum similarity $s(A, B)$ (breaking ties deterministically by lowest index).
-3. Stop when $\max s(A, B) < \tau$ (`DEFAULT_SIMILARITY_THRESHOLD = 0.58`).
+2. Repeatedly find the active pair $(A, B)$ with maximum centered similarity $s(A, B)$ (breaking ties deterministically by lowest index).
+3. Stop when $\max s(A, B) < \tau$ (`DEFAULT_SIMILARITY_THRESHOLD = 0.20`, tunable in the Insights GUI and CLI).
 4. Merge $A$ and $B$ into $A \cup B$ and update similarities to every other active cluster $C$ in $O(N)$ using the exact **Lance–Williams recurrence**:
 
 $$s(A \cup B, C) = \frac{|A|\,s(A, C) + |B|\,s(B, C)}{|A| + |B|}$$

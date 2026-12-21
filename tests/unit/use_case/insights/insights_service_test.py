@@ -45,8 +45,13 @@ class _FakePostStorage:
 
 
 class _FakeEmbeddingStorage:
-    def __init__(self, rows: list[tuple[Post, list[float]]]) -> None:
+    def __init__(
+        self,
+        rows: list[tuple[Post, list[float]]],
+        stale: list[Post] | None = None,
+    ) -> None:
         self._rows = rows
+        self._stale = stale or []
         self.calls: list[tuple[ClusterQuery, str | None]] = []
 
     def save(self, post_embedding: PostEmbedding) -> None:
@@ -63,6 +68,9 @@ class _FakeEmbeddingStorage:
     ) -> list[tuple[Post, list[float]]]:
         self.calls.append((query, embedding_model))
         return list(self._rows)
+
+    def get_posts_needing_embedding(self, embedding_model: str) -> list[Post]:
+        return list(self._stale)
 
 
 def test_insights_service_dispatches_hashtag_mode_to_post_storage() -> None:
@@ -164,3 +172,29 @@ def test_insights_service_semantic_mode_validates_pagination() -> None:
 
     with pytest.raises(ValueError, match="positive"):
         service.get_clusters(ClusterQuery(mode=ClusterMode.SEMANTIC, page=0))
+
+
+def test_insights_service_counts_stale_embeddings_and_forwards_cluster_params(
+    post_factory,
+) -> None:
+    stale_post = post_factory(body="Stale post")
+    rows = [
+        (post_factory(body="Topic A one"), [1.0, 0.0, 0.0]),
+        (post_factory(body="Topic A two"), [0.99, 0.05, 0.0]),
+        (post_factory(body="Topic B one"), [0.0, 1.0, 0.0]),
+        (post_factory(body="Topic B two"), [0.05, 0.99, 0.0]),
+    ]
+    service = InsightsService(
+        post_storage=_FakePostStorage([]),
+        embedding_storage=_FakeEmbeddingStorage(rows, stale=[stale_post]),
+        embedding_model="bge-base",
+    )
+
+    assert service.count_stale_embeddings() == 1
+    # Raising min_cluster_size to 3 filters out both 2-post clusters.
+    assert (
+        service.get_clusters(
+            ClusterQuery(mode=ClusterMode.SEMANTIC, min_cluster_size=3)
+        )
+        == []
+    )

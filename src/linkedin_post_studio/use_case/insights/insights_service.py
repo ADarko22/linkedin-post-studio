@@ -43,6 +43,13 @@ class InsightsService:
         self._embedding_model = embedding_model
         self._embedding_generator = embedding_generator
 
+    def count_stale_embeddings(self) -> int:
+        if not self._embedding_model:
+            return 0
+        return len(
+            self._embedding_storage.get_posts_needing_embedding(self._embedding_model)
+        )
+
     def get_clusters(self, query: ClusterQuery) -> list[TopicCluster]:
         if query.mode == ClusterMode.HASHTAG:
             return self._post_storage.get_clusters(query)
@@ -56,6 +63,8 @@ class InsightsService:
         clusters = cluster_posts_semantically(
             posts_with_embeddings,
             embedding_generator=self._embedding_generator,
+            similarity_threshold=query.similarity_threshold,
+            min_cluster_size=query.min_cluster_size,
         )
         ordered = _sort_clusters(clusters, query)
         start = (query.page - 1) * query.limit
