@@ -4,6 +4,7 @@ from uuid import UUID
 import numpy as np
 
 from linkedin_post_studio.adapters.persistence.sql_builders import (
+    build_posts_needing_embedding_sql,
     build_posts_with_embeddings_sql,
 )
 from linkedin_post_studio.domain.insights import ClusterQuery
@@ -86,3 +87,8 @@ class SQLitePostEmbeddingStorage(PostEmbeddingStorage):
             )
             for row in rows
         ]
+
+    def get_posts_needing_embedding(self, embedding_model: str) -> list[Post]:
+        sql, params = build_posts_needing_embedding_sql(embedding_model)
+        rows = self._db_connection.execute(sql, params).fetchall()
+        return [Post.model_validate_json(row[0]) for row in rows]

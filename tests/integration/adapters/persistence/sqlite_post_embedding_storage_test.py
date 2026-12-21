@@ -162,3 +162,43 @@ def test_get_posts_with_embeddings_filters_by_query_and_model(
     post, vector = rows[0]
     assert post.id == p_match.id
     assert vector == pytest.approx([1.0, 0.0, 0.0])
+
+
+def test_get_posts_needing_embedding_returns_missing_and_mismatched_models(
+    post_factory, in_memory_post_storage, in_memory_embedding_storage
+) -> None:
+    from datetime import UTC, datetime
+
+    from linkedin_post_studio.domain.post import PostEmbedding
+
+    now = datetime(2026, 3, 1, tzinfo=UTC)
+    p_current = post_factory(created_at=now, updated_at=now)
+    p_stale = post_factory(created_at=now, updated_at=now)
+    p_missing = post_factory(created_at=now, updated_at=now)
+
+    for post in (p_current, p_stale, p_missing):
+        in_memory_post_storage.save(post)
+
+    in_memory_embedding_storage.save(
+        PostEmbedding(
+            post_id=p_current.id,
+            embedding_model="model-current",
+            dimensions=2,
+            vector=[1.0, 0.0],
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    in_memory_embedding_storage.save(
+        PostEmbedding(
+            post_id=p_stale.id,
+            embedding_model="model-old",
+            dimensions=3,
+            vector=[1.0, 0.0, 0.0],
+            created_at=now,
+            updated_at=now,
+        )
+    )
+
+    needing = in_memory_embedding_storage.get_posts_needing_embedding("model-current")
+    assert {post.id for post in needing} == {p_stale.id, p_missing.id}

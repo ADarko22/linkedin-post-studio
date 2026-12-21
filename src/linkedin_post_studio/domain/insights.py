@@ -13,6 +13,8 @@ from linkedin_post_studio.domain.query import (
 )
 
 DEFAULT_CLUSTER_PAGE_SIZE = 20
+DEFAULT_SIMILARITY_THRESHOLD = 0.20
+DEFAULT_MIN_CLUSTER_SIZE = 2
 
 
 class ClusterMode(StrEnum):
@@ -39,6 +41,8 @@ class ClusterQuery(BaseModel):
     sort_direction: SortDirection = SortDirection.DESC
     limit: int = DEFAULT_CLUSTER_PAGE_SIZE
     page: int = 1
+    similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD
+    min_cluster_size: int = DEFAULT_MIN_CLUSTER_SIZE
 
     @field_validator("created_from", "created_to", mode="after")
     @classmethod

@@ -304,3 +304,16 @@ def build_posts_with_embeddings_sql(
         ORDER BY posts.id ASC
     """.strip()
     return sql, params
+
+
+def build_posts_needing_embedding_sql(
+    embedding_model: str,
+) -> tuple[str, list[str]]:
+    sql = """
+        SELECT posts.doc
+        FROM posts
+        LEFT JOIN post_embeddings pe ON pe.post_id = posts.id
+        WHERE pe.post_id IS NULL OR pe.model_name != ?
+        ORDER BY posts.id ASC
+    """.strip()
+    return sql, [embedding_model]

@@ -55,3 +55,14 @@ class PostStoreManagementService:
         with self._unit_of_work:
             self._embedding_storage.delete(post_id)
             self._post_storage.delete(post_id)
+
+    def reembed_stale_posts(self, embedding_model: str) -> int:
+        """Generate and save embeddings for posts missing or mismatched with embedding_model."""
+        stale = self._embedding_storage.get_posts_needing_embedding(embedding_model)
+        if not stale:
+            return 0
+        embeddings = [self._embedding_generator.generate(post) for post in stale]
+        with self._unit_of_work:
+            for post_embedding in embeddings:
+                self._embedding_storage.save(post_embedding)
+        return len(embeddings)
