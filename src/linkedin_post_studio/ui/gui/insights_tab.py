@@ -24,7 +24,7 @@ _INITIAL_LOAD_DELAY_SEC = 0.05
 
 _MODE_OPTIONS: dict[str, str] = {
     ClusterMode.HASHTAG.value: "Hashtags",
-    ClusterMode.SEMANTIC.value: "Semantic (soon)",
+    ClusterMode.SEMANTIC.value: "Semantic",
 }
 
 
@@ -57,7 +57,6 @@ def _render_clusters(
 def build_insights_tab(ctx: AppContext) -> None:
     state = InsightsState(cluster_posts_limit=ctx.config.storage.post_get_all_page_size)
     active_db_path = ctx.config.storage.db_path
-    syncing_controls = False
     tasks = TaskTracker()
 
     async def refresh_after_mutation() -> None:
@@ -89,9 +88,7 @@ def build_insights_tab(ctx: AppContext) -> None:
 
     async def load_cluster_modal_posts(cluster: TopicCluster) -> None:
         posts = await run_blocking(
-            lambda: ctx.post_storage.get_all(
-                state.build_cluster_posts_query(cluster.key)
-            ),
+            lambda: ctx.post_storage.get_all(state.build_cluster_posts_query(cluster)),
             ctx=ctx,
         )
         if cluster_posts_box.is_deleted or state.active_cluster != cluster:
@@ -128,7 +125,7 @@ def build_insights_tab(ctx: AppContext) -> None:
 
     async def load_clusters() -> None:
         clusters = await run_blocking(
-            lambda: ctx.post_storage.get_clusters(state.build_cluster_query()),
+            lambda: ctx.insights_service.get_clusters(state.build_cluster_query()),
             ctx=ctx,
         )
         if cluster_container.is_deleted:
@@ -149,26 +146,10 @@ def build_insights_tab(ctx: AppContext) -> None:
         state.reset_cluster_page()
         await load_clusters()
 
-    def _sync_mode_select(mode_value: str) -> None:
-        nonlocal syncing_controls
-        syncing_controls = True
-        try:
-            mode_select.set_value(mode_value)
-        finally:
-            syncing_controls = False
-
     def on_mode_change(e: Any) -> Awaitable[None] | None:
-        if syncing_controls or not e.value:
+        if not e.value:
             return None
-        selected_mode = ClusterMode(e.value)
-
-        # todo handle other clusters and remove this if
-        if selected_mode != ClusterMode.HASHTAG:
-            primitives.notify("This clustering mode is coming soon.", type="info")
-            _sync_mode_select(state.mode.value)
-            return None
-
-        state.set_mode(selected_mode)
+        state.set_mode(ClusterMode(e.value))
         return load_clusters()
 
     async def on_toggle_cluster_sort() -> None:
@@ -232,15 +213,18 @@ def build_insights_tab(ctx: AppContext) -> None:
 
     def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
         nonlocal active_db_path
-        if "storage" not in changed:
+        if "storage" not in changed and "embedding" not in changed:
             return
         if any(w.is_deleted for w in (cluster_container, cluster_dialog)):
             return
         db_changed = new_cfg.storage.db_path != active_db_path
         active_db_path = new_cfg.storage.db_path
-        if not state.sync_config(new_cfg, db_changed=db_changed):
+        embedding_changed = (
+            "embedding" in changed and state.mode == ClusterMode.SEMANTIC
+        )
+        if not state.sync_config(new_cfg, db_changed=db_changed or embedding_changed):
             return
-        if db_changed:
+        if db_changed or embedding_changed:
             post_modal.close()
             cluster_dialog.close()
             tasks.schedule(load_clusters())

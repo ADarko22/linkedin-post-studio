@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from uuid import UUID
 
 from linkedin_post_studio.config import AppConfig, PersistenceSettings
 from linkedin_post_studio.domain.insights import ClusterMode, TopicCluster
@@ -82,7 +83,11 @@ def test_build_cluster_posts_query_propagates_filters_and_normalizes_key() -> No
         cluster_posts_limit=15,
         cluster_posts_page=2,
     )
-    query = state.build_cluster_posts_query("#GenAI")
+    cluster = TopicCluster(
+        key="#GenAI", label="#GenAI", count=3, mode=ClusterMode.HASHTAG
+    )
+    query = state.build_cluster_posts_query(cluster)
+    assert query.post_ids == []
     assert query.hashtags.values == ["genai"]
     assert query.hashtags.match_mode == MatchMode.OR
     assert query.origins == [PostOrigin.AI_EDIT]
@@ -90,6 +95,28 @@ def test_build_cluster_posts_query_propagates_filters_and_normalizes_key() -> No
     assert query.created_from == datetime(2026, 2, 1, tzinfo=UTC)
     assert query.created_to == datetime(2026, 2, 10, 23, 59, 59, 999999, tzinfo=UTC)
     assert query.limit == 15
+    assert query.page == 2
+
+
+def test_build_cluster_posts_query_for_semantic_cluster_uses_post_ids() -> None:
+    ids = (UUID(int=1), UUID(int=2))
+    state = InsightsState(
+        mode=ClusterMode.SEMANTIC,
+        cluster_posts_limit=10,
+        cluster_posts_page=2,
+    )
+    cluster = TopicCluster(
+        key="semantic:00000001",
+        label="AI Agents",
+        count=2,
+        mode=ClusterMode.SEMANTIC,
+        score=0.88,
+        post_ids=ids,
+    )
+    query = state.build_cluster_posts_query(cluster)
+    assert query.post_ids == list(ids)
+    assert query.hashtags.values == []
+    assert query.limit == 10
     assert query.page == 2
 
 

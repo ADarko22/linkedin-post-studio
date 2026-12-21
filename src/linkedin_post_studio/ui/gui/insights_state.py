@@ -147,13 +147,22 @@ class InsightsState:
             page=self.cluster_page,
         )
 
-    def build_cluster_posts_query(self, cluster_key: str) -> PostGetQuery:
+    def build_cluster_posts_query(self, cluster: TopicCluster) -> PostGetQuery:
+        if cluster.mode == ClusterMode.SEMANTIC:
+            return PostGetQuery(
+                post_ids=list(cluster.post_ids),
+                sort_by=PostSortField.CREATED_AT,
+                sort_direction=SortDirection.DESC,
+                limit=self.cluster_posts_limit,
+                page=self.cluster_posts_page,
+            )
+
         created_from, created_to = self.filters.to_date_bounds()
         return PostGetQuery(
             origins=list(self.filters.origins),
             statuses=list(self.filters.statuses),
             hashtags=MultiValueFilter(
-                values=[normalize_hashtag(cluster_key)],
+                values=[normalize_hashtag(cluster.key)],
                 match_mode=MatchMode.OR,
             ),
             created_from=created_from,
