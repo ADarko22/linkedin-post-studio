@@ -26,16 +26,16 @@ VOICE_TUNING_INSTRUCTIONS: Mapping[VoiceTuning, str] = MappingProxyType(
 KNOWLEDGE_STANCE_INSTRUCTIONS: Mapping[KnowledgeStance, str] = MappingProxyType(
     {
         KnowledgeStance.SUPPORTIVE: (
-            "Build upon and reinforce the points or angle in that post."
+            "Make it evident that this post builds directly upon and reinforces the argument in that prior post."
         ),
         KnowledgeStance.CONTRARY: (
-            "Challenge, push back on, or offer a counter-perspective to that post."
+            "Make it evident that this post challenges, pushes back on, or offers a direct counter-perspective to that prior post."
         ),
         KnowledgeStance.NEUTRAL: (
-            "Treat it purely as factual or historical background or context without taking sides or arguing against it."
+            "Use as indirect factual or historical background context without taking a stance or explicitly debating it."
         ),
         KnowledgeStance.EVOLVED_VIEW: (
-            "Acknowledge the earlier post as a past take and show how your thinking has shifted since then."
+            "Draw on this as an earlier perspective and subtly show how your thinking has evolved since then (an indirect nod is fine)."
         ),
     }
 )
@@ -54,7 +54,9 @@ def knowledge_stance_instruction(stance: KnowledgeStance) -> str:
 def format_voice_examples(request: DraftRequest) -> str:
     """Format selected voice reference posts into prompt example blocks."""
     if not request.context.voice_selections:
-        return "No specific style examples provided. Use a clear, authentic, professional LinkedIn voice."
+        return (
+            "No voice examples provided. Use the Baseline Voice defined in Section 1."
+        )
 
     blocks: list[str] = []
     for idx, selection in enumerate(request.context.voice_selections, start=1):
@@ -71,7 +73,7 @@ def format_voice_examples(request: DraftRequest) -> str:
 def format_knowledge_examples(request: DraftRequest) -> str:
     """Format selected knowledge reference posts into prompt reference blocks."""
     if not request.context.knowledge_selections:
-        return "No prior posts provided for knowledge context. Rely on the core idea."
+        return "No prior posts provided for knowledge context."
 
     blocks: list[str] = []
     for idx, selection in enumerate(request.context.knowledge_selections, start=1):

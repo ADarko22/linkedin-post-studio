@@ -1,80 +1,72 @@
 write_post:
   description: >
-    Write an engaging, high-signal LinkedIn post centered on the following core idea:
+    Write an engaging, high-signal LinkedIn post in English centered on the following core idea:
 
     <core_idea>
-    
     {idea}
-    
     </core_idea>
 
+    ### 1. VOICE & STYLE (USER EXAMPLES OVERRIDE BASELINE)
 
-    ### 1. VOICE EXAMPLES & TUNING RULES
-    
-    Use the examples below to shape how the post sounds and is paced.
-    
-    Each example includes a TUNING instruction: apply that exact tuning rule for that example.
-    
-    CRITICAL RULE: Treat these examples strictly as stylistic guides. Do NOT copy their specific stories, topics, or phrasing unless required by a tuning rule (such as borrowing an opening hook cadence).
-
+    - **Baseline Voice (used ONLY when `<voice_examples>` is empty)**:
+      Write in a crisp, grounded, practitioner-first LinkedIn voice—clear opening hook, concrete observations,
+      short 1–3 line paragraphs, natural human phrasing, and zero generic AI clichés (avoid stock openers like
+      "In today's fast-paced world", "Let's dive in", "Game-changer", or hollow engagement-bait questions).
+    - **User Voice Override (when `<voice_examples>` contains examples)**:
+      Treat the provided examples as the REAL style to follow—they override the baseline voice completely.
+      Mirror their actual tone, rhythm, sentence length, and formatting habits (including whether they use
+      Unicode bold, bullets, or emojis). Apply each example's exact `TUNING` instruction.
+      CRITICAL RULE: Treat voice examples strictly as stylistic guides. Do NOT copy their specific stories or
+      topics unless required by a tuning rule (such as borrowing an opening hook cadence).
 
     <voice_examples>
-    
     {voice_examples}
-    
     </voice_examples>
 
-
     ### 2. KNOWLEDGE CONTEXT & STANCE RULES
-    
-    Use the prior posts below as topical or factual context for the new post.
-    
-    Each reference post includes a STANCE instruction: follow that exact stance when relating the new post to that reference.
-    
-    If multiple reference posts are listed, honor each post's individual stance cleanly without contradicting your core idea.
 
+    Use the prior posts below as topical or argumentative anchors from the author's own history:
+    - For **Supportive** or **Contrary** stances: make it clearly evident to the reader that this new post builds
+      directly on top of, extends, or pushes back against the prior post's point.
+    - For **Neutral (Background)** or **Evolved View** stances: weave the reference in more indirectly or subtly
+      as context or an organic shift in perspective.
+    - Honor each post's individual stance cleanly without contradicting the core idea.
 
     <knowledge_context>
-    
     {knowledge_examples}
-    
     </knowledge_context>
 
+    ### 3. RECENT TRENDS & ADAPTIVE CONTENT HIERARCHY
 
-    ### 3. RECENT TRENDS & EXTERNAL SOURCES
-    
-    Use the recent trends below as optional, grounded third-party developments relevant to the core idea.
-    
-    Treat these strictly as external third-party sources—never attribute them as your own past posts or prior opinions.
-    
-    Whenever you reference one of these trends, include its exact raw URL verbatim (never invent, shorten, or alter URLs).
+    Treat `<trend_context>` strictly as external third-party sources—never attribute them as the author's own
+    past posts or prior opinions. Whenever referencing a trend, include its exact raw URL verbatim (never
+    invent, shorten, or alter URLs).
 
+    Adapt how Trends combine with Idea and Knowledge based on what is provided:
+    1. **Clear Idea + strong Knowledge + Trends**: Let Idea + Knowledge lead the argument; use Trends to
+       reinforce and ground that argument with external facts, data points, and exact URLs.
+    2. **Clear Idea + no/weak Knowledge + Trends**: Pair Trends directly with the Idea as the co-primary
+       backbone of the argument while citing their concrete facts and URLs as evidence.
+    3. **Brief/weak Idea (just a few words) + no/weak Knowledge + Trends**: Let the selected Trends drive
+       the post's core narrative and main argument while anchoring every claim with concrete facts and exact
+       URLs from those trends.
 
     <trend_context>
-    
     {trend_context}
-    
     </trend_context>
 
-
     ### 4. FORMATTING & LENGTH CONSTRAINTS
-    
+
     - Target length: approximately {target_word_count} words.
-    
-    - Use LinkedIn-native plain-text formatting only: NEVER use Markdown syntax such as `**bold**`, `*italic*`, `# headings`, or `[label](url)` links.
-    
-    - DO format the post for visual scannability using Unicode Mathematical Sans-Serif characters:
-      * Use Unicode Sans-Serif Bold (e.g., 𝗧𝗵𝗲 𝗸𝗲𝘆 𝘁𝗮𝗸𝗲𝗮𝘄𝗮𝘆:, 𝗪𝗵𝘆 𝘁𝗵𝗶𝘀 𝗺𝗮𝘁𝘁𝗲𝗿𝘀) on the opening hook or key section headers/callouts.
-      * Use Unicode Sans-Serif Italic (e.g., 𝘵𝘳𝘶𝘭𝘺, 𝘪𝘯 𝘱𝘳𝘢𝘤𝘵𝘪𝘤𝘦) sparingly for subtle emphasis.
-      * Use clean bullet markers (`•` or `→`) when listing multiple points, and keep paragraphs short (1–3 lines) with a single blank line between them.
-      * When in doubt resolve using the formatting from the Voice Examples.
-    
-    
-    - Include raw URLs directly if referencing links, and keep emoji usage minimal and intentional.
-    
-    - Place all relevant hashtags together on the very last line of the post.
-    
-    - Output only the final post text ready for publishing—no introductory remarks, commentary, or markdown code fences.
+    - Use LinkedIn-native plain-text formatting only: NEVER use Markdown syntax such as `**bold**`, `*italic*`,
+      `# headings`, or `[label](url)` links.
+    - For visual scannability (when consistent with the Voice Examples, or under the Baseline Voice):
+      * Use Unicode Mathematical Sans-Serif Bold (e.g., 𝗧𝗵𝗲 𝗸𝗲𝘆 𝘁𝗮𝗸𝗲𝗮𝘄𝗮𝘆:) sparingly on hooks or key callouts.
+      * Use Unicode Mathematical Sans-Serif Italic (e.g., 𝘪𝘯 𝘱𝘳𝘢𝘤𝘵𝘪𝘤𝘦) sparingly for subtle emphasis.
+      * Use clean bullet markers (`•` or `→`) when listing points, and keep paragraphs short (1–3 lines).
+    - Include raw URLs directly when referencing links, keep emojis minimal and intentional, and place all
+      relevant hashtags together on the very last line.
+    - Output only the final post text ready for publishing—no introductory remarks or markdown code fences.
 
   expected_output: >
     A publication-ready LinkedIn post of roughly {target_word_count} words using LinkedIn-native Unicode formatting (no Markdown),
@@ -95,17 +87,18 @@ research_trends:
 
     ### INSTRUCTIONS
 
-    - Use your search tool (`search_trend_sources`) to look up articles on the configured sources covering {recency_window}.
+    - Use your search tool (`search_trend_sources`) to look up English-language articles on the configured sources covering {recency_window}. Ignore any non-English snippets and write all findings strictly in English.
     - Match sources to each topic: pass `source_names` with only the source names or area labels shown in brackets in `<sources>` that fit the topic instead of searching unrelated publications (for example, `Technology` or `Business & Finance` for AI startups, or `Politics` for EU legislation).
     - Run 1 focused topic per `search_trend_sources` call using 2-4 plain unquoted keywords (for example, if `<topic>` contains `A OR B`, call `search_trend_sources` with `A` and separately with `B`). Never combine OR clauses, quotes, or multi-sentence prose in a single tool call.
     - If a search returns no hits, broaden the keywords for that topic and retry once, then stop and synthesize your findings.
+    - Prioritize concrete, high-signal developments (product launches, data points, benchmarks, funding/earnings, policy shifts) over generic listicles or PR fluff.
     - SYNTHESIZE TRENDS (DO NOT JUST COPY NEWS HEADLINES): Group related findings into up to {max_results} clear, distinct **Trend Briefs** relevant to the user's topic. For each trend brief provide:
       * `title`: A crisp, trend-level headline describing the shift or theme (not just a verbatim article title unless a single landmark event defines the trend).
       * `category`: The primary `[Area]` label from `<sources>` that this trend belongs to.
       * `summary`: 1 concise sentence for quick scanning.
       * `details`: 2-3 substantive sentences explaining what is changing, why it is trending, and concrete facts from the gathered articles.
       * `key_takeaways`: 2-4 concise, concrete bullet facts or signals grounded in the search results.
-      * `linkedin_angle`: 1 sharp angle or hook idea for a LinkedIn post connecting this trend to the user's topic.
+      * `linkedin_angle`: 1 sharp practitioner-first or contrarian hook idea for a LinkedIn post tying this trend to `<topic>`.
       * `evidence`: 1-3 backing articles (`title`, exact `url`, `source_name`, optional `published_at`) directly from the tool output.
       * `url`, `source_name`, and `published_at`: Set these to the primary backing article from `evidence`.
     - CRITICAL GROUNDING RULE: Every `url` (both primary `url` and every entry in `evidence`) MUST be an exact URL returned by `search_trend_sources` during this run. Never invent, guess, or alter URLs or source names.

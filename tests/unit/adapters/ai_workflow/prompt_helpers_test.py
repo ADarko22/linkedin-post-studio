@@ -21,7 +21,9 @@ from linkedin_post_studio.domain.trends import TrendEvidence, TrendItem
 def test_format_voice_examples_with_no_examples() -> None:
     context = DraftContext()
     request = DraftRequest(idea="", context=context)
-    expected_formatted_voices = "No specific style examples provided. Use a clear, authentic, professional LinkedIn voice."
+    expected_formatted_voices = (
+        "No voice examples provided. Use the Baseline Voice defined in Section 1."
+    )
     assert format_voice_examples(request) == expected_formatted_voices
 
 
@@ -57,9 +59,7 @@ Example text:
 def test_format_knowledge_examples_with_no_examples() -> None:
     context = DraftContext()
     request = DraftRequest(idea="", context=context)
-    expected_formatted_knowledge = (
-        "No prior posts provided for knowledge context. Rely on the core idea."
-    )
+    expected_formatted_knowledge = "No prior posts provided for knowledge context."
     assert format_knowledge_examples(request) == expected_formatted_knowledge
 
 
@@ -135,7 +135,7 @@ def test_every_voice_tuning_and_knowledge_stance_has_instruction() -> None:
     stance_instructions = [knowledge_stance_instruction(s) for s in KnowledgeStance]
     assert all(text.strip() for text in stance_instructions)
     assert len(set(stance_instructions)) == len(KnowledgeStance)
-    assert "without taking sides" in knowledge_stance_instruction(
+    assert "without taking a stance" in knowledge_stance_instruction(
         KnowledgeStance.NEUTRAL
     )
 
