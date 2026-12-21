@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
@@ -21,7 +22,57 @@ logger = logging.getLogger(__name__)
 # web text engines for non-news domains/blogs.
 _DDG_NEWS_BACKEND = "bing,duckduckgo"
 _DDG_TEXT_BACKEND = "yahoo,duckduckgo,brave,startpage"
-_DDG_REGION = "wt-wt"
+_DDG_REGION = "us-en"
+
+_NON_ENGLISH_SUBDOMAINS = frozenset(
+    {
+        "arabic",
+        "ar",
+        "fr",
+        "de",
+        "es",
+        "it",
+        "pt",
+        "ru",
+        "zh",
+        "ja",
+        "ko",
+        "tr",
+        "fa",
+        "nl",
+        "pl",
+    }
+)
+_NON_ENGLISH_PATH_PREFIXES = frozenset(
+    {
+        "arabic",
+        "mundo",
+        "afrique",
+        "russian",
+        "zhongwen",
+        "persian",
+        "turkce",
+        "hindi",
+        "urdu",
+        "portuguese",
+    }
+)
+# Reject titles containing non-Latin scripts (Arabic, Hebrew, Cyrillic, Devanagari, CJK/Kana/Hangul).
+_NON_LATIN_SCRIPT_RE = re.compile(
+    r"[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF"
+    r"\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]"
+)
+
+
+def _is_english_hit(url: str, title: str) -> bool:
+    parsed = urlsplit(url)
+    host_labels = (parsed.hostname or "").lower().split(".")
+    if len(host_labels) > 2 and host_labels[0] in _NON_ENGLISH_SUBDOMAINS:
+        return False
+    first_segment = parsed.path.lstrip("/").split("/", 1)[0].lower()
+    if first_segment in _NON_ENGLISH_PATH_PREFIXES:
+        return False
+    return _NON_LATIN_SCRIPT_RE.search(title) is None
 
 
 def _matches_domain(url: str, target: str) -> bool:
@@ -62,6 +113,7 @@ def _extract_on_domain_hits(
             or not url
             or url in seen_urls
             or not _matches_domain(url, source.target)
+            or not _is_english_hit(url, title)
         ):
             continue
         seen_urls.add(url)

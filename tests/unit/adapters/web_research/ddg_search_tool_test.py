@@ -103,7 +103,7 @@ def test_search_uses_news_primary_and_maps_url_and_published_at() -> None:
             "m",
             4,
             "bing,duckduckgo",
-            "wt-wt",
+            "us-en",
         ),
         (
             "news",
@@ -111,7 +111,7 @@ def test_search_uses_news_primary_and_maps_url_and_published_at() -> None:
             "m",
             4,
             "bing,duckduckgo",
-            "wt-wt",
+            "us-en",
         ),
     ]
     assert result.query == "AI coding agents"
@@ -187,7 +187,7 @@ def test_search_falls_back_to_text_when_news_returns_no_hits_or_fails() -> None:
             "m",
             3,
             "bing,duckduckgo",
-            "wt-wt",
+            "us-en",
         ),
         (
             "text",
@@ -195,7 +195,7 @@ def test_search_falls_back_to_text_when_news_returns_no_hits_or_fails() -> None:
             "m",
             3,
             "yahoo,duckduckgo,brave,startpage",
-            "wt-wt",
+            "us-en",
         ),
         (
             "news",
@@ -203,7 +203,7 @@ def test_search_falls_back_to_text_when_news_returns_no_hits_or_fails() -> None:
             "m",
             3,
             "bing,duckduckgo",
-            "wt-wt",
+            "us-en",
         ),
         (
             "text",
@@ -211,7 +211,7 @@ def test_search_falls_back_to_text_when_news_returns_no_hits_or_fails() -> None:
             "m",
             3,
             "yahoo,duckduckgo,brave,startpage",
-            "wt-wt",
+            "us-en",
         ),
     ]
 
@@ -259,7 +259,7 @@ def test_search_maps_recency_days_to_ddg_timelimit(
             expected_timelimit,
             3,
             "bing,duckduckgo",
-            "wt-wt",
+            "us-en",
         )
     ]
 
@@ -355,6 +355,60 @@ def test_search_drops_off_domain_hits_and_keeps_exact_and_subdomains(
     assert [item.url for item in result.items] == [
         "https://tech.eu/exact",
         "https://blog.tech.eu/bar",
+    ]
+
+
+def test_search_filters_non_english_subdomains_paths_and_scripts() -> None:
+    sources = [
+        TrendSource(name="BBC News", target="bbc.com", category="Politics"),
+        TrendSource(name="Euronews", target="euronews.com", category="Business"),
+    ]
+    responses: dict[str, list[dict[str, Any]]] = {
+        "site:bbc.com ai regulation": [
+            {
+                "title": "EU AI Act Enforcement Begins — Résumé of Rules",
+                "url": "https://www.bbc.com/news/articles/eu-ai-act",
+                "body": "English article with accented loanword.",
+            },
+            {
+                "title": "BBC Arabic Coverage",
+                "url": "https://www.bbc.com/arabic/articles/c12345",
+                "body": "Non-English path prefix.",
+            },
+            {
+                "title": "تنظيم الذكاء الاصطناعي في أوروبا",
+                "url": "https://www.bbc.com/news/articles/non-latin-title",
+                "body": "Arabic script in title.",
+            },
+        ],
+        "site:euronews.com ai regulation": [
+            {
+                "title": "Arabic Subdomain Article",
+                "url": "https://arabic.euronews.com/2026/12/01/ai",
+                "body": "Non-English subdomain.",
+            },
+            {
+                "title": "French Subdomain Article",
+                "url": "https://fr.euronews.com/2026/12/01/ai",
+                "body": "Non-English subdomain.",
+            },
+            {
+                "title": "Europe Sets New AI Guardrails",
+                "url": "https://www.euronews.com/next/2026/12/01/ai-guardrails",
+                "body": "Valid English article.",
+            },
+        ],
+    }
+    fake_client = _FakeDdgClient(news_handler=lambda query, _tl, _mr: responses[query])
+    tool = DuckDuckGoSearchTool(client_factory=lambda: fake_client)
+
+    result = tool.search(
+        TrendResearchRequest(query="ai regulation", sources=sources, max_results=5)
+    )
+
+    assert [item.url for item in result.items] == [
+        "https://www.bbc.com/news/articles/eu-ai-act",
+        "https://www.euronews.com/next/2026/12/01/ai-guardrails",
     ]
 
 
