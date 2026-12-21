@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
 from collections.abc import Sequence
 
@@ -15,6 +16,7 @@ from linkedin_post_studio.domain.insights import (
 )
 from linkedin_post_studio.domain.post import Post
 from linkedin_post_studio.domain.post_helpers import sanitize_body
+from linkedin_post_studio.resources import load_case_map, load_word_list
 from linkedin_post_studio.use_case.trends.keyword_extractor import (
     extract_phrases,
     phrases_overlap,
@@ -23,6 +25,15 @@ from linkedin_post_studio.use_case.trends.keyword_extractor import (
 _RAW_PAIR_THRESHOLD = 0.58
 _LABEL_CANDIDATES_PER_CLUSTER = 15
 _MAX_LABEL_TERMS = 2
+_HASHTAG_BOOST = 1.5
+_BIGRAM_BONUS = 1.3
+_SECOND_TERM_MIN_RATIO = 0.70
+
+_URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+_RAW_HASHTAG_RE = re.compile(r"(?<!\w)#([A-Za-z0-9][A-Za-z0-9_-]*)")
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_LABEL_FILLERS = load_word_list("label_fillers_en.txt")
+_ACRONYMS = load_case_map("acronyms.txt")
 
 
 def _normalize_rows(
@@ -102,30 +113,82 @@ def _mean_intra_cluster_cosine(unit_vectors: np.ndarray, indices: list[int]) -> 
     return round(pair_sum / (m * (m - 1)), 4)
 
 
-def _cluster_term_frequencies(posts: Sequence[Post]) -> Counter[str]:
-    counts: Counter[str] = Counter()
+def _is_valid_label_phrase(phrase: str) -> bool:
+    tokens = phrase.split()
+    if not tokens:
+        return False
+    return not any(
+        len(tok) < 2 or tok.isdigit() or tok in _LABEL_FILLERS for tok in tokens
+    )
+
+
+def _humanize_hashtag(raw_tag: str) -> str | None:
+    cleaned = raw_tag.strip().lstrip("#")
+    if not cleaned:
+        return None
+    spaced = _CAMEL_BOUNDARY_RE.sub(" ", cleaned.replace("_", " ").replace("-", " "))
+    phrase = " ".join(spaced.lower().split())
+    return phrase if _is_valid_label_phrase(phrase) else None
+
+
+def _cluster_term_stats(
+    posts: Sequence[Post],
+) -> tuple[dict[str, float], Counter[str], int]:
+    weighted_tf: dict[str, float] = {}
+    doc_freq: Counter[str] = Counter()
     for post in posts:
-        counts.update(extract_phrases(sanitize_body(post.body).lower()))
-    return counts
+        sanitized = _URL_RE.sub(" ", sanitize_body(post.body))
+        # Recover original camelCase hashtag spelling from post.body since post.hashtags is lowercased.
+        body_tags = {
+            m.group(1).lower(): m.group(1) for m in _RAW_HASHTAG_RE.finditer(sanitized)
+        }
+        body_no_tags = _RAW_HASHTAG_RE.sub(" ", sanitized).lower()
+
+        post_terms: set[str] = set()
+        for phrase in extract_phrases(body_no_tags):
+            if _is_valid_label_phrase(phrase):
+                weighted_tf[phrase] = weighted_tf.get(phrase, 0.0) + 1.0
+                post_terms.add(phrase)
+
+        raw_tags = {tag.strip().lstrip("#").lower() for tag in post.hashtags} | set(
+            body_tags
+        )
+        for tag_key in raw_tags:
+            original = body_tags.get(tag_key, tag_key)
+            if (tag_phrase := _humanize_hashtag(original)) is not None:
+                weighted_tf[tag_phrase] = (
+                    weighted_tf.get(tag_phrase, 0.0) + _HASHTAG_BOOST
+                )
+                post_terms.add(tag_phrase)
+        doc_freq.update(post_terms)
+    return weighted_tf, doc_freq, len(posts)
 
 
 def _top_ctfidf_candidates(
-    cluster_tfs: Sequence[Counter[str]],
+    cluster_stats: Sequence[tuple[dict[str, float], Counter[str], int]],
 ) -> list[list[tuple[str, float]]]:
-    total_freq: Counter[str] = Counter()
-    for tf in cluster_tfs:
-        total_freq.update(tf)
+    total_freq: dict[str, float] = {}
+    for tf, _df, _size in cluster_stats:
+        for term, count in tf.items():
+            total_freq[term] = total_freq.get(term, 0.0) + count
 
-    avg_terms = sum(sum(tf.values()) for tf in cluster_tfs) / max(len(cluster_tfs), 1)
+    avg_terms = sum(sum(tf.values()) for tf, _df, _size in cluster_stats) / max(
+        len(cluster_stats), 1
+    )
     if avg_terms <= 0.0:
-        return [[] for _ in cluster_tfs]
+        return [[] for _ in cluster_stats]
 
     ranked_per_cluster: list[list[tuple[str, float]]] = []
-    for tf in cluster_tfs:
-        scored = [
-            (term, count * math.log(1.0 + avg_terms / total_freq[term]))
-            for term, count in tf.items()
-        ]
+    for tf, df, cluster_size in cluster_stats:
+        has_shared = cluster_size >= 2 and any(count >= 2 for count in df.values())
+        scored: list[tuple[str, float]] = []
+        for term, count in tf.items():
+            if has_shared and df[term] < 2:
+                continue
+            ctfidf = count * math.log(1.0 + avg_terms / total_freq[term])
+            coverage = df[term] / max(cluster_size, 1)
+            bigram_mult = _BIGRAM_BONUS if " " in term else 1.0
+            scored.append((term, ctfidf * coverage * bigram_mult))
         scored.sort(key=lambda item: (-item[1], item[0]))
         ranked_per_cluster.append(scored[:_LABEL_CANDIDATES_PER_CLUSTER])
     return ranked_per_cluster
@@ -155,6 +218,10 @@ def _embed_candidates(
     return vectors
 
 
+def _format_label_term(term: str) -> str:
+    return " ".join(_ACRONYMS.get(tok, tok.title()) for tok in term.split())
+
+
 def _pick_cluster_label(
     candidates: Sequence[tuple[str, float]],
     centroid: np.ndarray,
@@ -177,16 +244,24 @@ def _pick_cluster_label(
         ordered = list(candidates)
 
     picked: list[str] = []
-    for term, _score in ordered:
+    top_score = ordered[0][1]
+    for term, score in ordered:
         if phrases_overlap(term, picked):
             continue
+        if (
+            picked
+            and " " in picked[0]
+            and top_score > 0.0
+            and score < top_score * _SECOND_TERM_MIN_RATIO
+        ):
+            break
         picked.append(term)
         if len(picked) >= _MAX_LABEL_TERMS:
             break
 
     if not picked:
         return f"Topic {fallback_index}"
-    return " · ".join(term.title() for term in picked)
+    return " · ".join(_format_label_term(term) for term in picked)
 
 
 def _prepare_clustering_vectors(
@@ -230,8 +305,8 @@ def cluster_posts_semantically(
     if not groups:
         return []
 
-    cluster_tfs = [_cluster_term_frequencies([posts[i] for i in grp]) for grp in groups]
-    candidates_per_cluster = _top_ctfidf_candidates(cluster_tfs)
+    cluster_stats = [_cluster_term_stats([posts[i] for i in grp]) for grp in groups]
+    candidates_per_cluster = _top_ctfidf_candidates(cluster_stats)
     candidate_vectors = _embed_candidates(candidates_per_cluster, embedding_generator)
 
     clusters: list[TopicCluster] = []

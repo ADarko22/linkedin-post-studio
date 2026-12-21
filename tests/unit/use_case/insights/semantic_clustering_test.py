@@ -197,3 +197,84 @@ def test_cluster_posts_semantically_two_post_archive_uses_raw_cosine_fallback(
 
     assert len(clusters) == 1
     assert set(clusters[0].post_ids) == {p1.id, p2.id}
+
+
+def test_cluster_labels_strip_urls_fillers_numbers_and_humanize_hashtags_and_acronyms(
+    post_factory,
+) -> None:
+    p1 = post_factory(
+        body=(
+            "Back today in 2025, I find that AI requires looking at "
+            "https://lnkd.in/demo123. #SoftwareEngineering #AI"
+        ),
+        hashtags={"softwareengineering", "ai"},
+    )
+    p2 = post_factory(
+        body=(
+            "New day in 2025: AI requires https://lnkd.in/other456 "
+            "for better habits. #SoftwareEngineering #AI"
+        ),
+        hashtags={"softwareengineering", "ai"},
+    )
+    p3 = post_factory(
+        body="Kubernetes cluster autoscaling and container scheduling.",
+        hashtags={"kubernetes"},
+    )
+    p4 = post_factory(
+        body="Container scheduling reliability on Kubernetes clusters.",
+        hashtags={"kubernetes"},
+    )
+
+    clusters = cluster_posts_semantically(
+        [
+            (p1, [1.0, 0.0, 0.0]),
+            (p2, [0.99, 0.05, 0.0]),
+            (p3, [0.0, 1.0, 0.0]),
+            (p4, [0.05, 0.99, 0.0]),
+        ]
+    )
+
+    by_members = {frozenset(c.post_ids): c for c in clusters}
+    ai_label = by_members[frozenset({p1.id, p2.id})].label
+    lower_label = ai_label.lower()
+
+    for noise in (
+        "https",
+        "lnkd",
+        "2025",
+        "requires",
+        "back",
+        "day",
+        "find",
+        "new",
+        "softwareengineering",
+    ):
+        assert noise not in lower_label
+    assert "Software Engineering" in ai_label
+    assert "AI" in ai_label
+    assert "Ai" not in ai_label
+
+
+def test_cluster_labels_prefer_shared_terms_over_single_post_outliers(
+    post_factory,
+) -> None:
+    p1 = post_factory(
+        body="Mentorship culture. Sourdough sourdough sourdough sourdough sourdough."
+    )
+    p2 = post_factory(body="Mentorship and engineering feedback.")
+    p3 = post_factory(body="Database indexing and query plans.")
+    p4 = post_factory(body="Query plans and database indexing.")
+
+    clusters = cluster_posts_semantically(
+        [
+            (p1, [1.0, 0.0]),
+            (p2, [0.99, 0.05]),
+            (p3, [0.0, 1.0]),
+            (p4, [0.05, 0.99]),
+        ]
+    )
+
+    by_members = {frozenset(c.post_ids): c for c in clusters}
+    mentorship_label = by_members[frozenset({p1.id, p2.id})].label.lower()
+    assert "mentorship" in mentorship_label
+    assert "sourdough" not in mentorship_label

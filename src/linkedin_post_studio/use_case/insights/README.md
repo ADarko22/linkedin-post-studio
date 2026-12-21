@@ -57,16 +57,19 @@ Each cluster needs a concise human-readable label (1–2 non-overlapping phrases
 
 ### Step A — Class-based TF-IDF (c-TF-IDF)
 
-Following the BERTopic formulation, we treat all posts in cluster $c$ as one combined document, extract unigram/bigram content phrases (reusing the stopword and clause helpers from `use_case/trends/keyword_extractor.py`), and score each term $t$:
+Following the BERTopic formulation, we treat all posts in cluster $c$ as one combined document:
+- Strip URLs (`https://...`, `www....`), pure numeric tokens, English stopwords (`resources/lexicons/stopwords_en.txt`), and generic label fillers (`resources/lexicons/label_fillers_en.txt`).
+- Extract unigram/bigram phrases and humanized camelCase/snake_case author hashtags (e.g. `#SoftwareEngineering` → `software engineering`, boosted `1.5×`).
+- Prefer phrases shared across `>= 2` posts in the cluster, weighted by cluster coverage ($\text{df}_{t,c} / |c|$) and a `1.3×` bigram bonus, and score with c-TF-IDF:
 
 $$\text{c-TF-IDF}(t, c) = \text{tf}_{t, c} \cdot \log\!\left(1 + \frac{\bar{A}}{f_t}\right)$$
 
 where:
-- $\text{tf}_{t, c}$ is the frequency of phrase $t$ inside cluster $c$,
-- $f_t = \sum_{c'} \text{tf}_{t, c'}$ is the total frequency of $t$ across all clusters,
-- $\bar{A}$ is the average number of extracted terms per cluster.
+- $\text{tf}_{t, c}$ is the weighted frequency of phrase $t$ inside cluster $c$,
+- $f_t = \sum_{c'} \text{tf}_{t, c'}$ is the total weighted frequency of $t$ across all clusters,
+- $\bar{A}$ is the average weighted term count per cluster.
 
-This surfaces phrases that are frequent inside a cluster yet discriminative across clusters.
+Acronyms listed in `resources/lexicons/acronyms.txt` preserve canonical casing (`AI`, `LLM`, `SaaS`). Maintainers can edit any lexicon `.txt` file under `src/linkedin_post_studio/resources/lexicons/` without touching code.
 
 ### Step B — Centroid Embedding Reranking (with Pure c-TF-IDF Fallback)
 
