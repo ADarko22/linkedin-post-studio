@@ -15,6 +15,7 @@ from linkedin_post_studio.domain.trends import (
     TrendSearchTool,
     TrendSource,
 )
+from linkedin_post_studio.resources import load_word_list
 
 logger = logging.getLogger(__name__)
 
@@ -24,39 +25,8 @@ _DDG_NEWS_BACKEND = "bing,duckduckgo"
 _DDG_TEXT_BACKEND = "yahoo,duckduckgo,brave,startpage"
 _DDG_REGION = "us-en"
 
-_NON_ENGLISH_SUBDOMAINS = frozenset(
-    {
-        "arabic",
-        "ar",
-        "fr",
-        "de",
-        "es",
-        "it",
-        "pt",
-        "ru",
-        "zh",
-        "ja",
-        "ko",
-        "tr",
-        "fa",
-        "nl",
-        "pl",
-    }
-)
-_NON_ENGLISH_PATH_PREFIXES = frozenset(
-    {
-        "arabic",
-        "mundo",
-        "afrique",
-        "russian",
-        "zhongwen",
-        "persian",
-        "turkce",
-        "hindi",
-        "urdu",
-        "portuguese",
-    }
-)
+_NON_ENGLISH_SUBDOMAINS = load_word_list("non_english_subdomains.txt")
+_NON_ENGLISH_PATH_PREFIXES = load_word_list("non_english_path_prefixes.txt")
 # Reject titles containing non-Latin scripts (Arabic, Hebrew, Cyrillic, Devanagari, CJK/Kana/Hangul).
 _NON_LATIN_SCRIPT_RE = re.compile(
     r"[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF"

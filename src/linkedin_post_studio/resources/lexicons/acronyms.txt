@@ -1,0 +1,32 @@
+# Canonical casing for common technical and business acronyms in topic labels.
+# One term per line; lines starting with # are ignored.
+AI
+API
+APIs
+AWS
+CD
+CEO
+CI
+CLI
+CPU
+CTO
+DevOps
+EU
+GCP
+GPU
+GUI
+HTTP
+KPI
+KPIs
+LLM
+LLMs
+MCP
+ML
+NLP
+RAG
+ROI
+SaaS
+SDK
+SQL
+UI
+UX

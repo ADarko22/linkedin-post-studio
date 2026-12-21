@@ -18,11 +18,9 @@ from linkedin_post_studio.domain.retrieval import (
     VectorPostSearchQuery,
 )
 from linkedin_post_studio.domain.storage import PostGetQuery
+from linkedin_post_studio.resources import load_word_list
 
-_STOP_WORDS = frozenset(
-    "a an and are as at be but by for from has have i if in is it me my no not "
-    "of on or so that the this to was we with yet".split()
-)
+_STOP_WORDS = load_word_list("stopwords_en.txt")
 
 _POST_SORT_SQL: dict[PostSortField, str] = {
     PostSortField.CREATED_AT: "json_extract(doc, '$.created_at')",

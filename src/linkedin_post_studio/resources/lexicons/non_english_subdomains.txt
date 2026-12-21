@@ -1,0 +1,17 @@
+# Non-English subdomain labels rejected by DuckDuckGo English-only trend search.
+# One lowercase label per line; lines starting with # are ignored.
+arabic
+ar
+fr
+de
+es
+it
+pt
+ru
+zh
+ja
+ko
+tr
+fa
+nl
+pl

@@ -1,0 +1,12 @@
+# Non-English URL path prefixes rejected by DuckDuckGo English-only trend search.
+# One lowercase segment per line; lines starting with # are ignored.
+arabic
+mundo
+afrique
+russian
+zhongwen
+persian
+turkce
+hindi
+urdu
+portuguese
