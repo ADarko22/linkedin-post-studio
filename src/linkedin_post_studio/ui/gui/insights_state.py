@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from linkedin_post_studio.config import AppConfig
 from linkedin_post_studio.domain.insights import (
+    DEFAULT_MIN_CLUSTER_SIZE,
+    DEFAULT_SIMILARITY_THRESHOLD,
     ClusterMode,
     ClusterQuery,
     TopicCluster,
@@ -34,6 +36,8 @@ class InsightsState:
         cluster_posts_limit: int = DEFAULT_CLUSTER_POSTS_PAGE_SIZE,
         cluster_posts_page: int = 1,
         active_cluster: TopicCluster | None = None,
+        similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
+        min_cluster_size: int = DEFAULT_MIN_CLUSTER_SIZE,
     ) -> None:
         self.mode = mode
         self.filters = filters if filters is not None else PostFilterValues()
@@ -44,6 +48,8 @@ class InsightsState:
             limit=cluster_posts_limit, page=cluster_posts_page
         )
         self.active_cluster = active_cluster
+        self.similarity_threshold = similarity_threshold
+        self.min_cluster_size = min_cluster_size
 
     @property
     def cluster_limit(self) -> int:
@@ -79,6 +85,23 @@ class InsightsState:
 
     def set_mode(self, mode: ClusterMode) -> None:
         self.mode = mode
+        self._cluster_pagination.reset()
+
+    def set_semantic_params(
+        self,
+        *,
+        similarity_threshold: float | None = None,
+        min_cluster_size: int | None = None,
+    ) -> None:
+        if similarity_threshold is not None:
+            self.similarity_threshold = round(float(similarity_threshold), 2)
+        if min_cluster_size is not None:
+            self.min_cluster_size = max(2, int(min_cluster_size))
+        self._cluster_pagination.reset()
+
+    def reset_semantic_params(self) -> None:
+        self.similarity_threshold = DEFAULT_SIMILARITY_THRESHOLD
+        self.min_cluster_size = DEFAULT_MIN_CLUSTER_SIZE
         self._cluster_pagination.reset()
 
     def toggle_cluster_sort_direction(self) -> SortDirection:
@@ -145,6 +168,8 @@ class InsightsState:
             sort_direction=self.cluster_sort_direction,
             limit=self.cluster_limit,
             page=self.cluster_page,
+            similarity_threshold=self.similarity_threshold,
+            min_cluster_size=self.min_cluster_size,
         )
 
     def build_cluster_posts_query(self, cluster: TopicCluster) -> PostGetQuery:

@@ -9,6 +9,7 @@ collapsed Advanced Settings drawer; Edit mode binds controls to an isolated
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import suppress
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -50,6 +51,7 @@ from linkedin_post_studio.ui.gui.config_trends_card import (
     render_edit_trends,
     render_view_trends,
 )
+from linkedin_post_studio.ui.gui.helpers import TaskTracker
 from linkedin_post_studio.ui.gui.styles import LayoutClass, Props, ThemeColor
 
 _EMBEDDING_PRESETS = {p.model_name: p for p in EMBEDDING_MODEL_PRESETS}
@@ -84,8 +86,8 @@ _MONO_FIELDS = frozenset(
     }
 )
 _EMBEDDING_CHANGE_WARNING = (
-    "Changing the embedding model can change vector dimensions. Existing post "
-    "embeddings will need to be regenerated or re-imported for semantic search."
+    "Changing the embedding model will automatically re-embed your archive in the "
+    "background so semantic search and insights stay consistent."
 )
 _EMBEDDING_CACHE_NOTE = (
     "Local model cache folder updates automatically when you switch models."
@@ -637,6 +639,7 @@ def build_config_tab(
         secrets_path=resolve_secrets_path(),
         env_overrides=detect_env_overrides(),
     )
+    tasks = TaskTracker()
 
     with ui.column().classes(LayoutClass.CONFIG_CONTAINER):
         header_card = layout.panel_card(size="sm")
@@ -678,12 +681,50 @@ def build_config_tab(
         state.cancel_edit()
         render()
 
+    async def _reembed_archive_after_model_change() -> None:
+        if ctx.offline or body_box.is_deleted:
+            return
+        model_name = ctx.config.embedding.model_name
+        with body_box:
+            notice = ui.notification(
+                f"Re-embedding posts for {model_name}...",
+                spinner=True,
+                timeout=None,
+                type="info",
+            )
+            try:
+                updated = await layout.run_with_embedding_feedback(
+                    ctx,
+                    lambda: ctx.post_store_manager.reembed_stale_posts(model_name),
+                )
+            except Exception as exc:
+                if not body_box.is_deleted:
+                    with body_box:
+                        primitives.notify(
+                            f"Re-embedding failed: {exc}", type="negative"
+                        )
+                return
+            finally:
+                if not notice.is_deleted:
+                    with suppress(RuntimeError):
+                        notice.dismiss()
+
+        ctx.notify_posts_changed()
+        if updated > 0 and not body_box.is_deleted:
+            with body_box:
+                primitives.notify(
+                    f"Updated embeddings for {updated} post(s).", type="positive"
+                )
+
     def on_save() -> None:
+        embedding_changed = state.embedding_model_changed(ctx.config)
         result = apply_config_save(ctx, state)
         # Notify before render(): header_card.clear() deletes the Save button's
         # parent row, which invalidates ui.context.slot for subsequent ui.notify().
         primitives.notify(result.message, type=result.tone)
         render()
+        if result.ok and embedding_changed and not ctx.offline:
+            tasks.schedule(_reembed_archive_after_model_change())
 
     def on_config_changed(_cfg: AppConfig, _changed: frozenset[str]) -> None:
         state.sync_env_overrides(detect_env_overrides())
@@ -692,7 +733,12 @@ def build_config_tab(
             render()
 
     unsubscribe = ctx.subscribe_config_changed(on_config_changed)
-    layout.on_client_delete(unsubscribe)
+
+    def _cleanup() -> None:
+        unsubscribe()
+        tasks.cancel_all()
+
+    layout.on_client_delete(_cleanup)
 
     render()
     return open_edit_mode

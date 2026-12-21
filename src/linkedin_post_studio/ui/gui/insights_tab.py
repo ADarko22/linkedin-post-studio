@@ -1,13 +1,19 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
+from contextlib import suppress
 from typing import Any
 
 from nicegui import ui
 
 from linkedin_post_studio.app_context import AppContext
 from linkedin_post_studio.config import AppConfig
-from linkedin_post_studio.domain.insights import ClusterMode, TopicCluster
+from linkedin_post_studio.domain.insights import (
+    DEFAULT_MIN_CLUSTER_SIZE,
+    DEFAULT_SIMILARITY_THRESHOLD,
+    ClusterMode,
+    TopicCluster,
+)
 from linkedin_post_studio.domain.query import SortDirection
 from linkedin_post_studio.ui.gui import (
     formatting,
@@ -26,6 +32,43 @@ _MODE_OPTIONS: dict[str, str] = {
     ClusterMode.HASHTAG.value: "Hashtags",
     ClusterMode.SEMANTIC.value: "Semantic",
 }
+
+
+_MIN_SIZE_OPTIONS: dict[str, str] = {
+    "2": "2 posts",
+    "3": "3 posts",
+    "4": "4 posts",
+    "5": "5 posts",
+}
+
+
+def _render_semantic_help_popover() -> ui.button:
+    btn = primitives.icon_button(
+        "info_outline",
+        tooltip="How semantic clustering works",
+        shrink=True,
+    )
+    with btn, ui.menu().classes("p-3"):
+        with primitives.column(gap="xs", full_width=False).classes("max-w-[300px]"):
+            primitives.heading("How Semantic Clustering Works", level=2)
+            primitives.text(
+                "Posts are grouped locally by meaning using your archive's embeddings "
+                "and average-linkage clustering (UPGMA), then labeled with c-TF-IDF—"
+                "100% offline with no LLM calls.",
+                tone="muted",
+            )
+            primitives.text(
+                f"Similarity threshold (default {DEFAULT_SIMILARITY_THRESHOLD:.2f}): "
+                "Higher values create tighter, more specific topics; lower values "
+                "merge posts into broader themes.",
+                tone="muted",
+            )
+            primitives.text(
+                f"Min posts (default {DEFAULT_MIN_CLUSTER_SIZE}): "
+                "Minimum posts needed to form a topic. Isolated one-off posts are hidden.",
+                tone="muted",
+            )
+    return btn
 
 
 def _render_clusters(
@@ -123,7 +166,44 @@ def build_insights_tab(ctx: AppContext) -> None:
             state.next_cluster_posts_page()
             await load_cluster_modal_posts(state.active_cluster)
 
+    async def _heal_stale_embeddings_if_needed() -> None:
+        if state.mode != ClusterMode.SEMANTIC or ctx.offline:
+            return
+        stale_count = await run_blocking(
+            ctx.insights_service.count_stale_embeddings,
+            ctx=ctx,
+        )
+        if stale_count <= 0 or cluster_container.is_deleted:
+            return
+        with cluster_container:
+            notice = ui.notification(
+                f"Updating embeddings for {stale_count} post(s)...",
+                spinner=True,
+                timeout=None,
+                type="info",
+            )
+            try:
+                await layout.run_with_embedding_feedback(
+                    ctx,
+                    lambda: ctx.post_store_manager.reembed_stale_posts(
+                        ctx.config.embedding.model_name
+                    ),
+                )
+            except Exception as exc:
+                if not cluster_container.is_deleted:
+                    with cluster_container:
+                        primitives.notify(
+                            f"Failed to update embeddings: {exc}", type="negative"
+                        )
+            finally:
+                if not notice.is_deleted:
+                    with suppress(RuntimeError):
+                        notice.dismiss()
+
     async def load_clusters() -> None:
+        await _heal_stale_embeddings_if_needed()
+        if cluster_container.is_deleted:
+            return
         clusters = await run_blocking(
             lambda: ctx.insights_service.get_clusters(state.build_cluster_query()),
             ctx=ctx,
@@ -146,11 +226,40 @@ def build_insights_tab(ctx: AppContext) -> None:
         state.reset_cluster_page()
         await load_clusters()
 
-    def on_mode_change(e: Any) -> Awaitable[None] | None:
+    def _sync_semantic_controls_visibility() -> None:
+        is_semantic = state.mode == ClusterMode.SEMANTIC
+        semantic_controls_row.set_visibility(is_semantic)
+
+    async def on_mode_change(e: Any) -> None:
         if not e.value:
-            return None
+            return
         state.set_mode(ClusterMode(e.value))
-        return load_clusters()
+        _sync_semantic_controls_visibility()
+        await load_clusters()
+
+    async def on_threshold_change(e: Any) -> None:
+        if e.value is None or round(float(e.value), 2) == state.similarity_threshold:
+            return
+        state.set_semantic_params(similarity_threshold=float(e.value))
+        threshold_label.set_text(
+            f"Similarity threshold: {state.similarity_threshold:.2f}"
+        )
+        await load_clusters()
+
+    async def on_min_size_change(e: Any) -> None:
+        if not e.value or int(e.value) == state.min_cluster_size:
+            return
+        state.set_semantic_params(min_cluster_size=int(e.value))
+        await load_clusters()
+
+    async def on_reset_semantic_params() -> None:
+        state.reset_semantic_params()
+        threshold_slider.set_value(state.similarity_threshold)
+        threshold_label.set_text(
+            f"Similarity threshold: {state.similarity_threshold:.2f}"
+        )
+        min_size_select.set_value(str(state.min_cluster_size))
+        await load_clusters()
 
     async def on_toggle_cluster_sort() -> None:
         direction = state.toggle_cluster_sort_direction()
@@ -198,6 +307,45 @@ def build_insights_tab(ctx: AppContext) -> None:
                 on_click=load_clusters,
                 shrink=True,
             )
+            with primitives.row(
+                full_width=False, gap="xs", align="center", shrink=True
+            ) as semantic_controls_row:
+                tune_btn = primitives.button(
+                    "Tune",
+                    icon="tune",
+                    variant="outline",
+                    tooltip="Adjust semantic clustering parameters",
+                )
+                with tune_btn, ui.menu().classes("p-3"):
+                    with primitives.column(gap="sm", full_width=False).classes(
+                        "w-[250px]"
+                    ):
+                        threshold_label = primitives.text(
+                            f"Similarity threshold: {state.similarity_threshold:.2f}",
+                            tone="muted",
+                        )
+                        threshold_slider = ui.slider(
+                            min=0.05,
+                            max=0.60,
+                            step=0.05,
+                            value=state.similarity_threshold,
+                            on_change=on_threshold_change,
+                        ).props("label")
+                        min_size_select = primitives.select_input(
+                            _MIN_SIZE_OPTIONS,
+                            label="Min posts per cluster",
+                            value=str(state.min_cluster_size),
+                            width="full",
+                            compact=True,
+                        )
+                        min_size_select.on_value_change(on_min_size_change)
+                        primitives.button(
+                            "Reset defaults",
+                            variant="flat",
+                            on_click=on_reset_semantic_params,
+                        )
+                _render_semantic_help_popover()
+            _sync_semantic_controls_visibility()
 
         primitives.separator()
         cluster_container = primitives.column(scroll=True)
@@ -227,7 +375,10 @@ def build_insights_tab(ctx: AppContext) -> None:
         if db_changed or embedding_changed:
             post_modal.close()
             cluster_dialog.close()
-            tasks.schedule(load_clusters())
+            # On online embedding changes, config_tab runs background re-embedding and
+            # notifies posts_changed upon completion to avoid concurrent re-embedding.
+            if db_changed or ctx.offline:
+                tasks.schedule(load_clusters())
         elif state.active_cluster is not None:
             tasks.schedule(load_cluster_modal_posts(state.active_cluster))
 

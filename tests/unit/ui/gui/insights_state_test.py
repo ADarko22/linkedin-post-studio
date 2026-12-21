@@ -4,7 +4,12 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from linkedin_post_studio.config import AppConfig, PersistenceSettings
-from linkedin_post_studio.domain.insights import ClusterMode, TopicCluster
+from linkedin_post_studio.domain.insights import (
+    DEFAULT_MIN_CLUSTER_SIZE,
+    DEFAULT_SIMILARITY_THRESHOLD,
+    ClusterMode,
+    TopicCluster,
+)
 from linkedin_post_studio.domain.post import PostOrigin, PostStatus
 from linkedin_post_studio.domain.query import MatchMode, SortDirection
 from linkedin_post_studio.ui.gui.helpers import PostFilterValues
@@ -150,3 +155,22 @@ def test_insights_state_sync_config_handles_page_size_and_db_change() -> None:
     assert state.cluster_posts_page == 1
     assert state.active_cluster is None
     assert state.cluster_posts_limit == 25
+
+
+def test_insights_state_semantic_params_update_and_reset_page() -> None:
+    state = InsightsState(mode=ClusterMode.SEMANTIC, cluster_page=3)
+    assert state.similarity_threshold == DEFAULT_SIMILARITY_THRESHOLD
+    assert state.min_cluster_size == DEFAULT_MIN_CLUSTER_SIZE
+
+    state.set_semantic_params(similarity_threshold=0.35, min_cluster_size=3)
+    assert state.cluster_page == 1
+    query = state.build_cluster_query()
+    assert query.similarity_threshold == 0.35
+    assert query.min_cluster_size == 3
+
+    state.next_cluster_page()
+    state.reset_semantic_params()
+    assert state.cluster_page == 1
+    reset_query = state.build_cluster_query()
+    assert reset_query.similarity_threshold == DEFAULT_SIMILARITY_THRESHOLD
+    assert reset_query.min_cluster_size == DEFAULT_MIN_CLUSTER_SIZE
