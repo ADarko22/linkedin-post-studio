@@ -370,3 +370,29 @@ def test_post_hashtags_index_triggers_and_cluster_queries(post_factory, tmp_path
     ).fetchall()
     assert [r["hashtag"] for r in rows] == ["clean"]
     conn.close()
+
+
+def test_get_all_posts_filters_by_post_ids_with_pagination(
+    post_factory, in_memory_post_storage
+) -> None:
+    base_date = datetime(2026, 3, 1, tzinfo=UTC)
+    posts = [
+        post_factory(
+            created_at=base_date + timedelta(days=i),
+            updated_at=base_date + timedelta(days=i),
+        )
+        for i in range(4)
+    ]
+    for post in posts:
+        in_memory_post_storage.save(post)
+
+    target_ids = [posts[0].id, posts[2].id, posts[3].id]
+    page_1 = in_memory_post_storage.get_all(
+        PostGetQuery(post_ids=target_ids, limit=2, page=1)
+    )
+    page_2 = in_memory_post_storage.get_all(
+        PostGetQuery(post_ids=target_ids, limit=2, page=2)
+    )
+
+    assert [p.id for p in page_1] == [posts[3].id, posts[2].id]
+    assert [p.id for p in page_2] == [posts[0].id]

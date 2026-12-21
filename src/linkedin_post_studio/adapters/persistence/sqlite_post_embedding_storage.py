@@ -3,7 +3,11 @@ from uuid import UUID
 
 import numpy as np
 
-from linkedin_post_studio.domain.post import PostEmbedding
+from linkedin_post_studio.adapters.persistence.sql_builders import (
+    build_posts_with_embeddings_sql,
+)
+from linkedin_post_studio.domain.insights import ClusterQuery
+from linkedin_post_studio.domain.post import Post, PostEmbedding
 from linkedin_post_studio.domain.storage import (
     PostEmbeddingStorage,
 )
@@ -67,3 +71,18 @@ class SQLitePostEmbeddingStorage(PostEmbeddingStorage):
             created_at=row[4],
             updated_at=row[5],
         )
+
+    def get_posts_with_embeddings(
+        self, query: ClusterQuery, *, embedding_model: str | None = None
+    ) -> list[tuple[Post, list[float]]]:
+        sql, params = build_posts_with_embeddings_sql(
+            query, embedding_model=embedding_model
+        )
+        rows = self._db_connection.execute(sql, params).fetchall()
+        return [
+            (
+                Post.model_validate_json(row[0]),
+                np.frombuffer(row[1], dtype=np.float32).tolist(),
+            )
+            for row in rows
+        ]

@@ -181,6 +181,11 @@ def build_get_all_posts_sql(query: PostGetQuery) -> tuple[str, list[Any]]:
     clauses: list[str] = []
     params: list[Any] = []
 
+    if query.post_ids:
+        placeholders = ",".join("?" for _ in query.post_ids)
+        clauses.append(f"id IN ({placeholders})")
+        params.extend(str(post_id) for post_id in query.post_ids)
+
     _append_status_origin_clauses(
         clauses,
         params,
@@ -267,4 +272,35 @@ def build_hashtag_clusters_sql(query: ClusterQuery) -> tuple[str, list[Any]]:
         LIMIT ? OFFSET ?
     """.strip()
     params.extend([query.limit, offset])
+    return sql, params
+
+
+def build_posts_with_embeddings_sql(
+    query: ClusterQuery, *, embedding_model: str | None = None
+) -> tuple[str, list[Any]]:
+    clauses: list[str] = []
+    params: list[Any] = []
+
+    if embedding_model:
+        clauses.append("post_embeddings.model_name = ?")
+        params.append(embedding_model)
+
+    _append_status_origin_clauses(
+        clauses,
+        params,
+        statuses=query.statuses,
+        origins=query.origins,
+        created_from=query.created_from,
+        created_to=query.created_to,
+        doc_expr="posts.doc",
+    )
+
+    where_clause = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    sql = f"""
+        SELECT posts.doc, post_embeddings.vector
+        FROM posts
+        JOIN post_embeddings ON posts.id = post_embeddings.post_id
+        {where_clause}
+        ORDER BY posts.id ASC
+    """.strip()
     return sql, params
