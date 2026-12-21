@@ -40,13 +40,22 @@ def test_cli_insights_passes_filters_sort_and_pagination(monkeypatch) -> None:
     from linkedin_post_studio.domain.insights import ClusterMode
 
     mock_insights = MagicMock()
+    mock_insights.count_stale_embeddings.return_value = 2
     mock_insights.get_clusters.return_value = [
         TopicCluster(key="python", label="#python", count=5),
     ]
+    mock_manager = MagicMock()
+    mock_config = SimpleNamespace(
+        embedding=SimpleNamespace(model_name="BAAI/bge-base-en-v1.5")
+    )
 
     @contextmanager
     def fake_ctx(*, offline: bool = False):
-        yield SimpleNamespace(insights_service=mock_insights)
+        yield SimpleNamespace(
+            insights_service=mock_insights,
+            post_store_manager=mock_manager,
+            config=mock_config,
+        )
 
     monkeypatch.setattr(cli_app, "_app_context", fake_ctx)
 
@@ -57,6 +66,10 @@ def test_cli_insights_passes_filters_sort_and_pagination(monkeypatch) -> None:
             "insights",
             "--mode",
             "semantic",
+            "--threshold",
+            "0.30",
+            "--min-size",
+            "3",
             "--sort",
             "asc",
             "--limit",
@@ -68,8 +81,11 @@ def test_cli_insights_passes_filters_sort_and_pagination(monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "#python" in result.output
+    mock_manager.reembed_stale_posts.assert_called_once_with("BAAI/bge-base-en-v1.5")
     query = mock_insights.get_clusters.call_args.args[0]
     assert query.mode == ClusterMode.SEMANTIC
+    assert query.similarity_threshold == 0.30
+    assert query.min_cluster_size == 3
     assert query.sort_by == ClusterSortField.COUNT
     assert query.sort_direction == SortDirection.ASC
     assert query.limit == 10

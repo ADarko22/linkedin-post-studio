@@ -14,7 +14,12 @@ from rich.text import Text
 from linkedin_post_studio.app_context import AppContext, build_app_context
 from linkedin_post_studio.config import APP_NAME, ConfigurationError
 from linkedin_post_studio.domain.drafting import DraftGenerationError, DraftRequest
-from linkedin_post_studio.domain.insights import ClusterMode, ClusterQuery
+from linkedin_post_studio.domain.insights import (
+    DEFAULT_MIN_CLUSTER_SIZE,
+    DEFAULT_SIMILARITY_THRESHOLD,
+    ClusterMode,
+    ClusterQuery,
+)
 from linkedin_post_studio.domain.post_helpers import post_from_draft
 from linkedin_post_studio.domain.query import (
     ClusterSortField,
@@ -367,15 +372,38 @@ def list_posts(
     show_default=True,
     help="Page number.",
 )
+@click.option(
+    "--threshold",
+    type=click.FloatRange(min=0.0, max=1.0),
+    default=DEFAULT_SIMILARITY_THRESHOLD,
+    show_default=True,
+    help="Centered cosine similarity threshold for semantic clustering.",
+)
+@click.option(
+    "--min-size",
+    type=click.IntRange(min=2),
+    default=DEFAULT_MIN_CLUSTER_SIZE,
+    show_default=True,
+    help="Minimum posts per semantic cluster.",
+)
 def insights(
     mode: str,
     sort: str,
     limit: int,
     page: int,
+    threshold: float,
+    min_size: int,
 ) -> None:
     """Show post counts grouped by hashtag or local semantic topic clusters."""
     cluster_mode = ClusterMode(mode.lower())
     with _app_context() as app:
+        if cluster_mode == ClusterMode.SEMANTIC:
+            stale = app.insights_service.count_stale_embeddings()
+            if stale > 0:
+                console.print(f"[dim]Updating embeddings for {stale} post(s)...[/dim]")
+                app.post_store_manager.reembed_stale_posts(
+                    app.config.embedding.model_name
+                )
         clusters = app.insights_service.get_clusters(
             ClusterQuery(
                 mode=cluster_mode,
@@ -383,6 +411,8 @@ def insights(
                 sort_direction=SortDirection(sort.lower()),
                 limit=limit,
                 page=page,
+                similarity_threshold=threshold,
+                min_cluster_size=min_size,
             )
         )
         render_topic_clusters(console, clusters, mode=cluster_mode)
