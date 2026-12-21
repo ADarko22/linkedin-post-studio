@@ -8,12 +8,7 @@ from nicegui import ui
 
 from linkedin_post_studio.app_context import AppContext
 from linkedin_post_studio.config import AppConfig
-from linkedin_post_studio.domain.insights import (
-    DEFAULT_MIN_CLUSTER_SIZE,
-    DEFAULT_SIMILARITY_THRESHOLD,
-    ClusterMode,
-    TopicCluster,
-)
+from linkedin_post_studio.domain.insights import ClusterMode, TopicCluster
 from linkedin_post_studio.domain.query import SortDirection
 from linkedin_post_studio.ui.gui import (
     formatting,
@@ -45,27 +40,21 @@ _MIN_SIZE_OPTIONS: dict[str, str] = {
 def _render_semantic_help_popover() -> ui.button:
     btn = primitives.icon_button(
         "info_outline",
-        tooltip="How semantic clustering works",
+        tooltip="About topic groups",
         shrink=True,
     )
-    with btn, ui.menu().classes("p-3"):
-        with primitives.column(gap="xs", full_width=False).classes("max-w-[300px]"):
-            primitives.heading("How Semantic Clustering Works", level=2)
+    with btn, layout.filter_menu(size="sm", anchor="left"):
+        with primitives.column(gap="sm"):
+            primitives.heading("Discover your content pillars", level=2)
             primitives.text(
-                "Posts are grouped locally by meaning using your archive's embeddings "
-                "and average-linkage clustering (UPGMA), then labeled with c-TF-IDF—"
-                "100% offline with no LLM calls.",
+                "Groups posts that talk about similar ideas—even when they don't "
+                "share hashtags—so you can see what you write about most and spot gaps.",
                 tone="muted",
             )
+            primitives.heading("Tuning similarity", level=2)
             primitives.text(
-                f"Similarity threshold (default {DEFAULT_SIMILARITY_THRESHOLD:.2f}): "
-                "Higher values create tighter, more specific topics; lower values "
-                "merge posts into broader themes.",
-                tone="muted",
-            )
-            primitives.text(
-                f"Min posts (default {DEFAULT_MIN_CLUSTER_SIZE}): "
-                "Minimum posts needed to form a topic. Isolated one-off posts are hidden.",
+                "Slide higher to split broad themes into tighter, more specific "
+                "sub-topics; slide lower to merge related posts into bigger umbrella themes.",
                 tone="muted",
             )
     return btn
@@ -241,9 +230,7 @@ def build_insights_tab(ctx: AppContext) -> None:
         if e.value is None or round(float(e.value), 2) == state.similarity_threshold:
             return
         state.set_semantic_params(similarity_threshold=float(e.value))
-        threshold_label.set_text(
-            f"Similarity threshold: {state.similarity_threshold:.2f}"
-        )
+        threshold_label.set_text(f"{state.similarity_threshold:.2f}")
         await load_clusters()
 
     async def on_min_size_change(e: Any) -> None:
@@ -255,9 +242,7 @@ def build_insights_tab(ctx: AppContext) -> None:
     async def on_reset_semantic_params() -> None:
         state.reset_semantic_params()
         threshold_slider.set_value(state.similarity_threshold)
-        threshold_label.set_text(
-            f"Similarity threshold: {state.similarity_threshold:.2f}"
-        )
+        threshold_label.set_text(f"{state.similarity_threshold:.2f}")
         min_size_select.set_value(str(state.min_cluster_size))
         await load_clusters()
 
@@ -310,40 +295,46 @@ def build_insights_tab(ctx: AppContext) -> None:
             with primitives.row(
                 full_width=False, gap="xs", align="center", shrink=True
             ) as semantic_controls_row:
-                tune_btn = primitives.button(
-                    "Tune",
-                    icon="tune",
-                    variant="outline",
-                    tooltip="Adjust semantic clustering parameters",
+                tune_btn = primitives.icon_button(
+                    "tune",
+                    tooltip="Clustering settings",
+                    shrink=True,
                 )
-                with tune_btn, ui.menu().classes("p-3"):
-                    with primitives.column(gap="sm", full_width=False).classes(
-                        "w-[250px]"
-                    ):
-                        threshold_label = primitives.text(
-                            f"Similarity threshold: {state.similarity_threshold:.2f}",
-                            tone="muted",
-                        )
-                        threshold_slider = ui.slider(
-                            min=0.05,
-                            max=0.60,
-                            step=0.05,
-                            value=state.similarity_threshold,
-                            on_change=on_threshold_change,
-                        ).props("label")
-                        min_size_select = primitives.select_input(
-                            _MIN_SIZE_OPTIONS,
-                            label="Min posts per cluster",
-                            value=str(state.min_cluster_size),
-                            width="full",
-                            compact=True,
-                        )
-                        min_size_select.on_value_change(on_min_size_change)
-                        primitives.button(
-                            "Reset defaults",
-                            variant="flat",
-                            on_click=on_reset_semantic_params,
-                        )
+                with tune_btn, layout.filter_menu(size="sm", anchor="left"):
+                    with primitives.column(gap="md"):
+                        with primitives.column(gap="xs"):
+                            with primitives.row(justify="between", align="center"):
+                                primitives.heading("Similarity", level=2)
+                                threshold_label = primitives.text(
+                                    f"{state.similarity_threshold:.2f}",
+                                    tone="mono",
+                                )
+                            threshold_slider = ui.slider(
+                                min=0.05,
+                                max=0.60,
+                                step=0.05,
+                                value=state.similarity_threshold,
+                                on_change=on_threshold_change,
+                            ).classes("w-full")
+                            with primitives.row(justify="between"):
+                                primitives.text("Broader", tone="muted")
+                                primitives.text("Narrower", tone="muted")
+                        with primitives.column(gap="xs"):
+                            primitives.heading("Min posts", level=2)
+                            min_size_select = primitives.select_input(
+                                _MIN_SIZE_OPTIONS,
+                                value=str(state.min_cluster_size),
+                                width="full",
+                                compact=True,
+                            )
+                            min_size_select.on_value_change(on_min_size_change)
+                        primitives.separator()
+                        with primitives.row(justify="end"):
+                            primitives.button(
+                                "Reset",
+                                variant="flat",
+                                on_click=on_reset_semantic_params,
+                            )
                 _render_semantic_help_popover()
             _sync_semantic_controls_visibility()
 

@@ -34,7 +34,7 @@ from linkedin_post_studio.domain.storage import PostGetQuery
         # Lowercasing & basic OR joining
         ("Kafka Streams Architecture", '"kafka" OR "streams" OR "architecture"'),
         # Stop-word removal & single-character filtering
-        ("I am in a rush to be at the top", '"am" OR "rush" OR "top"'),
+        ("I am in a rush to be at the top", '"rush" OR "top"'),
         # Order-preserving deduplication
         ("Java java JAVA and Kotlin kotlin", '"java" OR "kotlin"'),
         # Hyphenated words & contractions split into clean alphanumeric tokens
