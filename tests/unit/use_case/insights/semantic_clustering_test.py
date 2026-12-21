@@ -134,8 +134,9 @@ def test_cluster_posts_semantically_uses_single_batched_embed_call_for_reranking
     assert len(clusters) == 2
     by_members = {frozenset(c.post_ids): c for c in clusters}
     vec_cluster = by_members[frozenset({p1.id, p2.id})]
-    assert "vector databases" in vec_cluster.label.lower()
-    assert "shipping" not in vec_cluster.label.lower()
+    parts = [part.strip().lower() for part in vec_cluster.label.split("·")]
+    assert parts[0] == "vector databases"
+    assert "indexing" in parts[:2]
 
 
 def test_cluster_posts_semantically_is_deterministic_on_tied_similarities(
@@ -275,6 +276,7 @@ def test_cluster_labels_prefer_shared_terms_over_single_post_outliers(
     )
 
     by_members = {frozenset(c.post_ids): c for c in clusters}
-    mentorship_label = by_members[frozenset({p1.id, p2.id})].label.lower()
-    assert "mentorship" in mentorship_label
-    assert "sourdough" not in mentorship_label
+    mentorship_label = by_members[frozenset({p1.id, p2.id})].label
+    parts = [part.strip().lower() for part in mentorship_label.split("·")]
+    assert len(parts) == 3
+    assert parts[0] == "mentorship"

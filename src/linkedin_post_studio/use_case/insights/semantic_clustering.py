@@ -23,11 +23,12 @@ from linkedin_post_studio.use_case.trends.keyword_extractor import (
 )
 
 _RAW_PAIR_THRESHOLD = 0.58
-_LABEL_CANDIDATES_PER_CLUSTER = 15
-_MAX_LABEL_TERMS = 2
+_LABEL_CANDIDATES_PER_CLUSTER = 20
+_MAX_LABEL_TERMS = 3
 _HASHTAG_BOOST = 1.5
 _BIGRAM_BONUS = 1.3
-_SECOND_TERM_MIN_RATIO = 0.70
+_CTFIDF_WEIGHT = 0.40
+_CENTROID_WEIGHT = 0.60
 
 _URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 _RAW_HASHTAG_RE = re.compile(r"(?<!\w)#([A-Za-z0-9][A-Za-z0-9_-]*)")
@@ -180,11 +181,8 @@ def _top_ctfidf_candidates(
 
     ranked_per_cluster: list[list[tuple[str, float]]] = []
     for tf, df, cluster_size in cluster_stats:
-        has_shared = cluster_size >= 2 and any(count >= 2 for count in df.values())
         scored: list[tuple[str, float]] = []
         for term, count in tf.items():
-            if has_shared and df[term] < 2:
-                continue
             ctfidf = count * math.log(1.0 + avg_terms / total_freq[term])
             coverage = df[term] / max(cluster_size, 1)
             bigram_mult = _BIGRAM_BONUS if " " in term else 1.0
@@ -237,24 +235,17 @@ def _pick_cluster_label(
         for term, ctfidf in candidates:
             vec = candidate_vectors.get(term)
             sim = max(0.0, float(np.dot(vec, centroid))) if vec is not None else 0.0
-            reranked.append((term, (ctfidf / max_ctfidf) * sim))
+            blended = _CTFIDF_WEIGHT * (ctfidf / max_ctfidf) + _CENTROID_WEIGHT * sim
+            reranked.append((term, blended))
         reranked.sort(key=lambda item: (-item[1], item[0]))
         ordered = reranked
     else:
         ordered = list(candidates)
 
     picked: list[str] = []
-    top_score = ordered[0][1]
-    for term, score in ordered:
+    for term, _score in ordered:
         if phrases_overlap(term, picked):
             continue
-        if (
-            picked
-            and " " in picked[0]
-            and top_score > 0.0
-            and score < top_score * _SECOND_TERM_MIN_RATIO
-        ):
-            break
         picked.append(term)
         if len(picked) >= _MAX_LABEL_TERMS:
             break
