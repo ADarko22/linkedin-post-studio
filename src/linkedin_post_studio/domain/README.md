@@ -8,7 +8,8 @@ external implementation details.
 ### 1. [post.py](post.py) & [post_helpers.py](post_helpers.py)
 
 Defines the `Post` class, representing a LinkedIn post, alongside pure domain helper functions in `post_helpers.py`
-(`apply_post_body_edit`, `split_body_urls`, `toggle_unicode_style`, `extract_hashtags`, `post_from_draft`).
+(`create_post`, `sanitize_body`, `apply_post_body_edit`, `split_body_urls`, `markdown_to_unicode`,
+`toggle_unicode_style`, `extract_hashtags`, `post_from_draft`).
 
 | Attribute      | Description                                                                                           |
 |----------------|-------------------------------------------------------------------------------------------------------|
@@ -23,6 +24,7 @@ Defines the `PostEmbedding` class, presenting the embedding of a `Post`.
 |---------------------|----------------------------------------------------------------------|
 | **post_id**         | The `id` of the post referenced.                                     |
 | **embedding_model** | The name of the embedding model used for creating the embedding.     |
+| **dimensions**      | Vector dimensionality (must match `len(vector)`).                    |
 | **vector**          | The embedding vector, i.e. an array of float.                        |
 | **Metadata**        | Additional information associated with the post, such as timestamps. |
 
@@ -30,7 +32,8 @@ Defines the `PostEmbedding` class, presenting the embedding of a `Post`.
 
 ### 2. [drafting.py](drafting.py)
 
-Defines the drafting models (`DraftContext`, `DraftRequest`, `Draft`, `VoiceSelection`, `KnowledgeSelection`)—including
+Defines the drafting models (`DraftContext`, `DraftRequest`, `Draft`, `VoiceSelection`, `VoiceTuning`,
+`KnowledgeSelection`, `KnowledgeStance`), the `DraftGenerationError` exception—including
 `DraftContext.trend_items: list[TrendItem]` for optional grounded trend context—and the `DraftWriter` protocol, which
 abstracts transforming the user's idea into a LinkedIn post draft.
 
@@ -46,8 +49,11 @@ Defines standardized query filters, sorting primitives, and extensible topic clu
   future multi-value attributes.
 - **`SortDirection` (`asc` | `desc`)**, **`PostSortField`**, **`ClusterSortField`**: Standardized sorting across storage
   and analytics queries.
-- **`ClusterMode` (`hashtag` | `semantic`)**, **`TopicCluster`**, **`ClusterQuery`**: Extensible offline analytics
-  models for grouping posts into navigable topic clusters.
+- **`PostGetQuery`**, **`HashtagQuery`**, **`normalize_hashtag`**, **`normalize_hashtags`**: Paginated post retrieval
+  (supporting `post_ids`, origins, statuses, hashtags, and date ranges) and hashtag prefix queries.
+- **`ClusterMode` (`hashtag` | `semantic`)**, **`TopicCluster`** (including `post_ids: tuple[UUID, ...]`), and
+  **`ClusterQuery`** (including `similarity_threshold` and `min_cluster_size`): Offline analytics models for grouping
+  posts into navigable topic clusters.
 
 ### 4. [storage.py](storage.py)
 
@@ -64,11 +70,13 @@ Defines the `PostStorage` protocol for CRUD and analytics operations on `Post` o
 
 Defines the `PostEmbeddingStorage` protocol for CRUD operations on `PostEmbedding` objects.
 
-| Method                 | Input           | Output                  | Description                                               |
-|------------------------|-----------------|-------------------------|-----------------------------------------------------------|
-| `save(post_embedding)` | `PostEmbedding` | `None`                  | Saves a post embedding to storage.                        |
-| `delete(post_id)`      | `UUID`          | `None`                  | Deletes the post embedding by post ID.                    |
-| `get(post_id)`         | `UUID`          | `PostEmbedding \| None` | Retrieves a post embedding by post ID, or returns `None`. |
+| Method                                                       | Input                                  | Output                           | Description                                                                   |
+|--------------------------------------------------------------|----------------------------------------|----------------------------------|-------------------------------------------------------------------------------|
+| `save(post_embedding)`                                       | `PostEmbedding`                        | `None`                           | Saves a post embedding to storage.                                            |
+| `delete(post_id)`                                            | `UUID`                                 | `None`                           | Deletes the post embedding by post ID.                                        |
+| `get(post_id)`                                               | `UUID`                                 | `PostEmbedding \| None`          | Retrieves a post embedding by post ID, or returns `None`.                     |
+| `get_posts_with_embeddings(query, *, embedding_model=None)`  | `ClusterQuery`, optional `str`         | `list[tuple[Post, list[float]]]` | Loads filtered `(Post, vector)` pairs for semantic clustering.                |
+| `get_posts_needing_embedding(embedding_model)`               | `str`                                  | `list[Post]`                     | Returns posts missing an embedding or embedded under a different model.       |
 
 ### 5. [retrieval.py](retrieval.py)
 
@@ -85,10 +93,11 @@ semantic/vector searches.
 Defines the `EmbeddingGenerator` protocol for building embedding vectors from `Post` objects or raw text, to be used for
 semantic search.
 
-| Method            | Input  | Output          | Description                                               |
-|-------------------|--------|-----------------|-----------------------------------------------------------|
-| `generate(Post)`  | `Post` | `PostEmbedding` | Generates a dense vector embedding for a `Post` object.   |
-| `embed_text(str)` | `str`  | `TextEmbedding` | Generates a dense vector embedding for an arbitrary text. |
+| Method                         | Input           | Output                | Description                                                      |
+|--------------------------------|-----------------|-----------------------|------------------------------------------------------------------|
+| `generate(Post)`               | `Post`          | `PostEmbedding`       | Generates a dense vector embedding for a `Post` object.          |
+| `embed_text(str)`              | `str`           | `TextEmbedding`       | Generates a dense vector embedding for an arbitrary text.        |
+| `embed_texts(Sequence[str])`   | `Sequence[str]` | `list[TextEmbedding]` | Batch-embeds multiple texts in a single forward pass.            |
 
 ### 7. [trends.py](trends.py)
 
@@ -110,4 +119,4 @@ Defines two protocols separating raw search execution from agentic research synt
 | Protocol          | Method                                                          | Description                                                                   |
 |-------------------|-----------------------------------------------------------------|-------------------------------------------------------------------------------|
 | `TrendSearchTool` | `search(request: TrendResearchRequest) -> TrendResearchResult`  | Fetches raw `TrendItem` results and any per-source warnings from sources.     |
-| `TrendResearcher` | `research(request: TrendResearchRequest) -> TrendResearchResult` | Researches a topic using configured sources and proposes curated `TrendItem`s. |
+| `TrendResearcher` | `research(request, *, cancel_event=None, partial_items=None) -> TrendResearchResult` | Researches a topic using configured sources (with optional cancellation & streaming partial hits) and proposes curated `TrendItem`s. |

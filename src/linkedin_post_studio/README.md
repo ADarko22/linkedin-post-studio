@@ -26,7 +26,7 @@ C4Container
 
     Container_Boundary(storage_b, "Storage Adapter") {
         ComponentDb(storage, "SqlitePostStorage", "SQLite")
-        ComponentDb(embedding_storage, "SqlitePostEmbeddingStorage", "SQLite")
+        ComponentDb(embedding_storage, "SQLitePostEmbeddingStorage", "SQLite")
         ComponentDb(uow, "SqliteUnitOfWork", "SQLite")
     }
 
@@ -49,8 +49,7 @@ C4Container
 
 The Use Case for drafting a `Post` with an AI Writer.
 
-- `DraftService` orchestrates writing of a `Draft` or a `Post` via the `DraftWriter` (i.e. `CrewaiDraftWriter`), and the
-  consistent saving of the generated `Post` via `PostStoreManagementService`.
+- `DraftService` orchestrates writing a `Draft` via the `DraftWriter` protocol (e.g. `CrewaiDraftWriter`). Callers (CLI/GUI) convert accepted drafts to `Post` objects via `post_from_draft(...)` and persist them through `PostStoreManagementService`.
 
 ```mermaid
 C4Container
@@ -58,30 +57,19 @@ C4Container
         Component(drafter, "DraftService", "Use Case")
     }
 
-    Container_Boundary(post_manager_b, "Post Manager") {
-        Component(post_store_manager, "PostStoreManagementService", "Use Case")
-    }
-
     System_Boundary(domain_b, "Domain") {
-        Component(post_m, "Post", "Data Model")
-        Component(retriever_p, "PostRetriever", "Protocol")
+        Component(draft_req_m, "DraftRequest", "Data Model")
+        Component(draft_m, "Draft", "Data Model")
         Component(writer_p, "DraftWriter", "Protocol")
     }
 
-    Container_Boundary(storage_b, "Storage Adapter") {
-        ComponentDb(retriever, "SqlitePostRetriever", "SQLite")
-    }
-
-    Container_Boundary(workflow_b, "AI Workflow ADapter") {
+    Container_Boundary(workflow_b, "AI Workflow Adapter") {
         Component(writer, "CrewaiDraftWriter", "CrewAI")
     }
 
     Rel_R(drafter, writer_p, "uses")
-    Rel_R(drafter, post_store_manager, "uses")
-    Rel_R(drafter, retriever_p, "uses")
     Rel_L(writer, writer_p, "implements")
-    Rel_L(retriever, retriever_p, "implements")
-    UpdateLayoutConfig($c4ShapeInRow="1", $c4BoundaryInRow="5")
+    UpdateLayoutConfig($c4ShapeInRow="1", $c4BoundaryInRow="3")
 ```
 
 - `DraftContextService` orchestrates `Post` retrieval to build the right `DraftContext`.
@@ -105,7 +93,7 @@ C4Container
     }
 
     Container_Boundary(embedding_b, "Embedding Adapter") {
-        ComponentDb(embedder, "PyTorchEmbeddingGenerator", "PyTorch")
+        Component(embedder, "PyTorchEmbeddingGenerator", "PyTorch")
     }
 
     Rel_R(context_builder, retriever_p, "uses")
@@ -143,15 +131,19 @@ C4Component
     UpdateLayoutConfig($c4ShapeInRow="1", $c4BoundaryInRow="3")
 ```
 
-_Note: visualize it on  [mermaid.ai](https://mermaid.ai/live) if the Markdown render doesn't work._
+### Trends Research & Insights Components
+
+- **Trends Research** ([`use_case/trends/README.md`](use_case/trends/README.md)): `TrendResearchService` coordinates `CrewaiTrendResearcher` (backed by `DuckDuckGoSearchTool`) and `EmbeddingGenerator` to extract keywords, run grounded multi-area web research, and rank synthesized `TrendItem` briefs.
+- **Insights** ([`use_case/insights/README.md`](use_case/insights/README.md)): `InsightsService` serves both hashtag clusters (via `PostStorage`) and local semantic topic clusters (via `PostEmbeddingStorage` + pure-`numpy` mean-centered UPGMA and weighted c-TF-IDF / centroid labeling).
+
+_Note: visualize it on [mermaid.ai](https://mermaid.ai/live) if the Markdown render doesn't work._
 
 ## Operational Flows
 
 ### Drafting a post from an idea
 
 Prompting the "idea" message to the [`DraftService`](use_case/drafting/draft_service.py) to generate a draft of a
-LinkedIn [
-`Post`](domain/post.py).
+LinkedIn [`Post`](domain/post.py).
 
 ```mermaid
 flowchart TD
@@ -161,12 +153,12 @@ flowchart TD
         B ---> DraftContext
     end
 
-    subgraph  GraphB["Phase 2: Synchronous Ingestion (Automated)"]
+    subgraph GraphB["Phase 2: Draft Generation"]
         direction LR
         C[Write an idea] -- use with DraftContext --> D[DraftService]
         D[DraftService] -- generates --> Draft
     end
-    
+
     GraphA --> GraphB
 ```
 
