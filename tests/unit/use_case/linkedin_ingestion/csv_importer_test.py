@@ -49,19 +49,21 @@ def test_commit_posts_persists_only_selected_subset_and_commit_delegates() -> No
         "2026-03-16 10:00:00,https://www.linkedin.com/feed/update/urn%3Ali%3Ashare%3A7519088365242253312,Second\n"
     )
     manager = MagicMock()
+    manager.save_posts.side_effect = lambda posts: len(posts)
     importer = CsvImporter(parser=CsvParser(), post_store_manager=manager)
     prepared = importer.prepare_text(raw_csv)
     assert len(prepared.posts) == 2
 
     empty_result = importer.commit_posts([])
     assert empty_result.committed_count == 0
-    manager.save_post.assert_not_called()
+    manager.save_posts.assert_called_once_with([])
 
+    manager.reset_mock()
     subset_result = importer.commit_posts([prepared.posts[1]])
     assert subset_result.committed_count == 1
-    manager.save_post.assert_called_once_with(prepared.posts[1])
+    manager.save_posts.assert_called_once_with([prepared.posts[1]])
 
     manager.reset_mock()
     full_result = importer.commit(prepared)
     assert full_result.committed_count == 2
-    assert manager.save_post.call_count == 2
+    manager.save_posts.assert_called_once_with(prepared.posts)

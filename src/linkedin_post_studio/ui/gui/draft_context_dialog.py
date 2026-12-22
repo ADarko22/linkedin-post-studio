@@ -188,12 +188,12 @@ class _ArchiveRolePane:
             return
         self._render_search_results(self._last_matches)
 
-    def sync_open_search(self) -> None:
+    def sync_open_search(self, *, force: bool = False) -> None:
         """Ensure any active search query reflects current role state."""
         query = (self._search_input.value or "").strip()
         if not query:
             return
-        if query == self._last_query:
+        if not force and query == self._last_query:
             self._render_search_results(self._last_matches)
             return
         self._cancel_search_timer()
@@ -362,6 +362,10 @@ class DraftContextDialog:
     def clear_search(self) -> None:
         for pane in self._archive_panes.values():
             pane.clear_search()
+
+    def refresh_open_search(self) -> None:
+        for pane in self._archive_panes.values():
+            pane.sync_open_search(force=True)
 
     def refresh(self) -> None:
         for pane in self._archive_panes.values():

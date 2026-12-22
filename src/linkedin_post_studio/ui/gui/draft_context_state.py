@@ -462,6 +462,47 @@ class DraftContextState:
                 )
             self.set_items(role, kept + auto)
 
+    def sync_stored_posts(self, stored_by_id: Mapping[UUID, Post | None]) -> bool:
+        """Refresh edited post bodies and drop confirmed-deleted (None) posts from Voice/Knowledge."""
+        changed = False
+        for role in ("voice", "knowledge"):
+            role_changed = False
+            updated: list[ContextItem] = []
+            for item in self.items_for(role):
+                if item.post.id not in stored_by_id:
+                    updated.append(item)
+                    continue
+                latest = stored_by_id[item.post.id]
+                if latest is None:
+                    role_changed = True
+                    continue
+                if latest != item.post:
+                    updated.append(
+                        ContextItem(
+                            post=latest,
+                            role=item.role,
+                            source=item.source,
+                            selected=item.selected,
+                            tuning=item.tuning,
+                            stance=item.stance,
+                        )
+                    )
+                    role_changed = True
+                else:
+                    updated.append(item)
+            if role_changed:
+                self.set_items(role, updated)
+                changed = True
+        if changed:
+            relevant = dict(self.context.relevant_posts)
+            for pid, latest in stored_by_id.items():
+                if latest is None:
+                    relevant.pop(pid, None)
+                elif pid in relevant:
+                    relevant[pid] = latest
+            self.context = self.context.model_copy(update={"relevant_posts": relevant})
+        return changed
+
     def build_draft_context(self, target_word_count: int) -> DraftContext:
         relevant: dict[UUID, Post] = dict(self.context.relevant_posts)
         for item in self.voice + self.knowledge:

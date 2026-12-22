@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
@@ -50,6 +51,17 @@ class PostStoreManagementService:
         with self._unit_of_work:
             self._post_storage.save(post)
             self._embedding_storage.save(post_embedding)
+
+    def save_posts(self, posts: Sequence[Post]) -> int:
+        """Generate embeddings outside the transaction, then persist all posts atomically."""
+        if not posts:
+            return 0
+        pairs = [(post, self._embedding_generator.generate(post)) for post in posts]
+        with self._unit_of_work:
+            for post, post_embedding in pairs:
+                self._post_storage.save(post)
+                self._embedding_storage.save(post_embedding)
+        return len(pairs)
 
     def delete_post(self, post_id: UUID):
         with self._unit_of_work:

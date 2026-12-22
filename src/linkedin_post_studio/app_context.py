@@ -124,10 +124,12 @@ class AppContext:
 
     @property
     def db_connection(self) -> sqlite3.Connection:
-        # Note: for a long-lived server with concurrent requests (i.e. mcp) should become a per-thread connection
-        if self._db_connection is None:
-            self._db_connection = create_sqlite_connection(settings=self.config.storage)
-        return self._db_connection
+        with self._task_lock:
+            if self._db_connection is None:
+                self._db_connection = create_sqlite_connection(
+                    settings=self.config.storage
+                )
+            return self._db_connection
 
     @cached_property
     def unit_of_work(self) -> SqliteUnitOfWork:

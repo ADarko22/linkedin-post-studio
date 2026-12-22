@@ -24,7 +24,7 @@ from linkedin_post_studio.ui.gui.draft_history_state import (
     DraftHistoryState,
 )
 from linkedin_post_studio.ui.gui.formatting import ORIGIN_LABELS, STATUS_LABELS
-from linkedin_post_studio.ui.gui.helpers import run_blocking
+from linkedin_post_studio.ui.gui.helpers import TaskTracker, run_blocking
 from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor
 from linkedin_post_studio.use_case.trends.keyword_extractor import (
     extract_trend_keywords,
@@ -440,8 +440,37 @@ def build_draft_tab(
             active_db_path = new_cfg.storage.db_path
             ctx_dialog.clear_search()
 
-    unsubscribe = ctx.subscribe_config_changed(on_config_changed)
-    layout.on_client_delete(unsubscribe)
+    tasks = TaskTracker()
+
+    async def _sync_posts_after_change() -> None:
+        if ctx_chip.is_deleted:
+            return
+        ids = {item.post.id for item in ctx_state.voice + ctx_state.knowledge}
+        if ids:
+            stored = await run_blocking(
+                lambda: {pid: ctx.post_storage.get(pid) for pid in ids},
+                ctx=ctx,
+            )
+            if ctx_chip.is_deleted:
+                return
+            if ctx_state.sync_stored_posts(stored):
+                ctx_dialog.refresh()
+        ctx_dialog.refresh_open_search()
+
+    def on_posts_changed() -> None:
+        if ctx_chip.is_deleted:
+            return
+        tasks.schedule(_sync_posts_after_change())
+
+    unsubscribe_config = ctx.subscribe_config_changed(on_config_changed)
+    unsubscribe_posts = ctx.subscribe_posts_changed(on_posts_changed)
+
+    def _cleanup() -> None:
+        unsubscribe_config()
+        unsubscribe_posts()
+        tasks.cancel_all()
+
+    layout.on_client_delete(_cleanup)
 
     def _on_editor_change() -> None:
         draft_session.draft_text = editor.value or ""

@@ -684,6 +684,23 @@ def test_trend_area_selector_options_orders_auto_curated_and_custom() -> None:
     assert options == ["Auto", "Technology", "Energy"]
 
 
+def test_sync_stored_posts_updates_edited_and_drops_deleted() -> None:
+    p1 = _make_post(101, body="Original body 1")
+    p2 = _make_post(102, body="Original body 2")
+    p3 = _make_post(103, body="Newly added body 3")
+    state = DraftContextState(voice_limit=3, knowledge_limit=3)
+    state.add_manual(p1, "voice")
+    state.add_manual(p2, "knowledge")
+    state.add_manual(p3, "knowledge")
+
+    p1_edited = p1.model_copy(update={"body": "Updated body 1"})
+    # p3 omitted from queried snapshot -> must be preserved; p2=None -> dropped.
+    assert state.sync_stored_posts({p1.id: p1_edited, p2.id: None}) is True
+    assert [item.post.body for item in state.voice] == ["Updated body 1"]
+    assert [item.post.id for item in state.knowledge] == [p3.id]
+    assert state.sync_stored_posts({p1.id: p1_edited}) is False
+
+
 def test_draft_context_state_module_has_no_ui_or_adapter_imports() -> None:
     assert draft_context_state.__file__ is not None
     module_path = Path(draft_context_state.__file__)

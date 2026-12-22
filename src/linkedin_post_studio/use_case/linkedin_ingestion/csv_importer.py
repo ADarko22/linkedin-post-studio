@@ -55,11 +55,9 @@ class CsvImporter:
         return process_parser_result(parser_result)
 
     def commit_posts(self, posts: Sequence[Post]) -> CsvImporterCommitResult:
-        """Persist an explicit sequence of prepared posts to application storage."""
-        for post in posts:
-            self.post_store_manager.save_post(post)
-
-        return CsvImporterCommitResult(committed_count=len(posts))
+        """Persist an explicit sequence of prepared posts atomically to application storage."""
+        committed = self.post_store_manager.save_posts(posts)
+        return CsvImporterCommitResult(committed_count=committed)
 
     def commit(
         self, prepare_result: CsvImporterPrepareResult
