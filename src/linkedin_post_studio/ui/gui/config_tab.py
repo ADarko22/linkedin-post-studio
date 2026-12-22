@@ -309,9 +309,7 @@ def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
 
 
 def _render_api_key_help_popover() -> None:
-    btn = primitives.icon_button(
-        "info_outline", tooltip="Where to generate LLM API keys"
-    )
+    btn = primitives.icon_button("info_outline")
     with btn, ui.menu().classes("p-3"):
         with primitives.column(gap="xs", full_width=False).classes("min-w-[230px]"):
             primitives.heading("Get an LLM API Key", level=2)
@@ -327,7 +325,7 @@ def _render_api_key_help_popover() -> None:
 
 
 def _render_local_model_help_popover() -> None:
-    btn = primitives.icon_button("memory", tooltip="How to use local models (Ollama)")
+    btn = primitives.icon_button("memory")
     with btn, ui.menu().classes("p-3"):
         with primitives.column(gap="xs", full_width=False).classes("max-w-[280px]"):
             primitives.heading("Local Models (Ollama)", level=2)
@@ -373,14 +371,12 @@ def _render_header(
                         "Hide Secrets" if state.reveal_secrets else "Show Secrets",
                         icon="visibility_off" if state.reveal_secrets else "visibility",
                         variant="flat",
-                        tooltip="Toggle secrets visibility",
                         on_click=on_toggle_secrets,
                     )
                     primitives.button(
                         "Edit",
                         icon="edit",
                         variant="primary",
-                        tooltip="Edit configuration",
                         on_click=on_edit,
                     )
                 else:
@@ -388,14 +384,12 @@ def _render_header(
                         "Cancel",
                         icon="close",
                         variant="outline",
-                        tooltip="Discard changes",
                         on_click=on_cancel,
                     )
                     primitives.button(
                         "Save",
                         icon="check",
                         variant="primary",
-                        tooltip="Save & Apply",
                         on_click=on_save,
                     )
 

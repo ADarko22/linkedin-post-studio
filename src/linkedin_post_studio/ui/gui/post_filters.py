@@ -170,7 +170,6 @@ class PostFilterMenuButton:
         self.button = primitives.icon_button(
             "filter_list",
             color=ThemeColor.PRIMARY if values.has_active else ThemeColor.MUTED,
-            tooltip="Filters",
         )
 
         async def _notify_change() -> None:
@@ -223,14 +222,12 @@ class PostTableHeader:
                 with primitives.post_cell("words"):
                     _, self._words_icon = primitives.table_sort_trigger(
                         "Words",
-                        tooltip="Sort by word count",
                         on_click=lambda: self._handle_sort(PostSortField.WORD_COUNT),
                     )
 
                 with primitives.post_cell("date"):
                     _, self._date_icon = primitives.table_sort_trigger(
                         "Date",
-                        tooltip="Sort by created date",
                         on_click=lambda: self._handle_sort(PostSortField.CREATED_AT),
                     )
                     self._date_filter_btn = primitives.icon_button(
@@ -241,7 +238,6 @@ class PostTableHeader:
                             if filters.has_date_filter
                             else ThemeColor.MUTED
                         ),
-                        tooltip="Filter by date range",
                     )
                     with self._date_filter_btn, layout.filter_menu(size="sm") as d_menu:
                         date_section = _DateRangeFilterSection(
@@ -259,7 +255,6 @@ class PostTableHeader:
                             if filters.has_origin_status_filter
                             else ThemeColor.MUTED
                         ),
-                        tooltip="Filter by origin & status",
                     )
                     with self._os_filter_btn, layout.filter_menu(size="sm") as os_menu:
                         os_section = _OriginStatusFilterSection(

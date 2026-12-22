@@ -55,7 +55,6 @@ class TrendReaderModal:
             with header.actions_row:
                 primitives.icon_button(
                     "content_copy",
-                    tooltip="Copy brief to clipboard",
                     on_click=self._copy_brief,
                 )
             self._title = header.title_label

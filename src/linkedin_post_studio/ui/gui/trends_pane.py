@@ -103,7 +103,6 @@ class TrendsPane:
                     # Hide active sources behind an info popover so the workspace stays uncluttered.
                     sources_btn = primitives.icon_button(
                         "info_outline",
-                        tooltip="Active trend sources",
                         shrink=True,
                     )
                     with sources_btn, ui.menu().classes("p-3"):
@@ -118,9 +117,6 @@ class TrendsPane:
                     ui.element("button")
                     .props("type=button")
                     .classes(LayoutClass.CTX_TRIGGER)
-                    .tooltip(
-                        "Time window for trend sources (Any time includes older coverage)"
-                    )
                 ):
                     primitives.icon("schedule", size="xs", color=ThemeColor.PRIMARY)
                     self._freshness_lbl = ui.label("").classes("text-xs")
@@ -131,7 +127,6 @@ class TrendsPane:
                         ).classes("min-w-[140px]")
                 self._clear_btn = primitives.icon_button(
                     "delete_sweep",
-                    tooltip="Clear all trend results",
                     shrink=True,
                     on_click=self._on_clear_trends,
                 )
@@ -139,7 +134,6 @@ class TrendsPane:
                     "Research with AI",
                     icon="auto_awesome",
                     variant="primary",
-                    tooltip="Search and synthesize trends with AI",
                     on_click=self._on_research,
                 ).classes(f"{LayoutClass.SHRINK_0} {LayoutClass.BTN_AI}")
 
@@ -156,19 +150,16 @@ class TrendsPane:
                 label="Area",
                 value=AUTO_TREND_AREA,
                 width="lg",
-                tooltip="Auto picks matching sources, or target one area for new topics",
             )
             self._add_keyword_btn = primitives.icon_button(
                 "add",
                 color=ThemeColor.PRIMARY,
-                tooltip="Add topic",
                 shrink=True,
                 on_click=self._commit_keyword_input,
             )
             self._extract_btn = primitives.icon_button(
                 "auto_awesome",
                 color=ThemeColor.PRIMARY,
-                tooltip="Extract topics from Idea",
                 shrink=True,
                 on_click=lambda: self._on_extract_keywords(manual=True),
             )
@@ -247,7 +238,6 @@ class TrendsPane:
                 .props("type=button")
                 .classes(LayoutClass.TOPIC_AREA_BTN)
             )
-            area_btn.tooltip("Click to change target area")
             with area_btn:
                 area_lbl = ui.label(kw.category or AUTO_TREND_AREA)
                 primitives.icon("expand_more", size="13px")
@@ -278,7 +268,6 @@ class TrendsPane:
                 "close",
                 size="xs",
                 color=ThemeColor.MUTED,
-                tooltip="Remove topic",
                 on_click=lambda _, t=kw.text: self._on_remove_keyword(t),
             )
 
@@ -347,11 +336,10 @@ class TrendsPane:
                                 "open_in_new",
                                 size="18px",
                                 color=ThemeColor.PRIMARY,
-                            ).tooltip("Open primary source")
+                            )
                     primitives.icon_button(
                         "delete",
                         color=ThemeColor.NEGATIVE,
-                        tooltip="Remove",
                         shrink=True,
                         on_click=lambda _, t=entry: self._on_remove(t),
                     )

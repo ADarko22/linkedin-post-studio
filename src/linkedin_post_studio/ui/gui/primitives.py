@@ -214,7 +214,6 @@ def button(
     dense: bool = True,
     unelevated: bool = True,
     on_click: Callable[..., Any] | None = None,
-    tooltip: str | None = None,
 ) -> ui.button:
     resolved_color = color if color is not None else _BUTTON_COLOR_MAP[variant]
     btn = ui.button(label, icon=icon, color=resolved_color, on_click=on_click)
@@ -232,8 +231,6 @@ def button(
         classes.append(_SOFT_BUTTON_CLASS_MAP[variant])
     if classes:
         btn.classes(" ".join(classes))
-    if tooltip:
-        btn.tooltip(tooltip)
     return btn
 
 
@@ -243,14 +240,11 @@ def icon_button(
     color: str = ThemeColor.MUTED,
     size: str = "sm",
     on_click: Callable[..., Any] | None = None,
-    tooltip: str | None = None,
     shrink: bool = False,
 ) -> ui.button:
     btn = ui.button("", icon=icon, on_click=on_click).props(
         f"{Props.FLAT_DENSE} {Props.ROUND} size={size} color={color}"
     )
-    if tooltip:
-        btn.tooltip(tooltip)
     if shrink:
         btn.classes(LayoutClass.SHRINK_0)
     return btn
@@ -374,7 +368,6 @@ def select_input(
     width: str = "auto",
     compact: bool = False,
     disabled: bool = False,
-    tooltip: str | None = None,
 ) -> ui.select:
     props = [Props.OUTLINED_DENSE]
     if use_chips:
@@ -402,8 +395,6 @@ def select_input(
         sel.classes(" ".join(classes))
     if disabled:
         sel.disable()
-    if tooltip:
-        sel.tooltip(tooltip)
     return sel
 
 
@@ -498,12 +489,9 @@ def table_header_label(value: str, *, grow: bool = False) -> ui.label:
 def table_sort_trigger(
     label: str,
     *,
-    tooltip: str | None = None,
     on_click: Callable[..., Any],
 ) -> tuple[ui.element, ui.icon]:
     trigger = ui.element("div").classes(LayoutClass.TABLE_SORT_TRIGGER)
-    if tooltip:
-        trigger.tooltip(tooltip)
     trigger.on("click", on_click)
     with trigger:
         ui.label(label)
@@ -526,11 +514,8 @@ def cluster_grid() -> ui.element:
     return ui.element("div").classes(LayoutClass.CLUSTER_GRID)
 
 
-def cluster_card(*, tooltip: str | None = None) -> ui.element:
-    card = ui.element("div").classes(LayoutClass.CLUSTER_CARD)
-    if tooltip:
-        card.tooltip(tooltip)
-    return card
+def cluster_card() -> ui.element:
+    return ui.element("div").classes(LayoutClass.CLUSTER_CARD)
 
 
 def cluster_circle(

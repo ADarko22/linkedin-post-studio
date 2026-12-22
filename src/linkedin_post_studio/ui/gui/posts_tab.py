@@ -121,14 +121,12 @@ def build_posts_tab(ctx: AppContext) -> None:
                 "Add Post",
                 icon="add",
                 variant="outline",
-                tooltip="Paste a post manually",
                 on_click=add_post_modal.open,
             )
             primitives.button(
                 "Import",
                 icon="upload_file",
                 variant="outline",
-                tooltip="Import posts from LinkedIn Shares.csv",
                 on_click=import_modal.open,
             )
 

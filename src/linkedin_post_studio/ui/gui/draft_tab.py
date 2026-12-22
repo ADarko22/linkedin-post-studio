@@ -170,9 +170,6 @@ def build_draft_tab(
                         .props("type=button")
                         .classes(LayoutClass.CTX_TRIGGER)
                     )
-                    ctx_btn.tooltip(
-                        "Open Draft Context Studio (Voice, Knowledge & Trends)"
-                    )
                     with ctx_btn:
                         primitives.icon("tune", size="16px", color=ThemeColor.PRIMARY)
                         ui.label("Draft Context").classes(
@@ -227,13 +224,11 @@ def build_draft_tab(
                             "Context",
                             icon="library_books",
                             variant="outline",
-                            tooltip="Suggest Voice & Knowledge posts from archive",
                         )
                         gen_btn = primitives.button(
                             "Generate with AI",
                             icon="auto_awesome",
                             variant="primary",
-                            tooltip="Generate LinkedIn post draft with AI",
                         ).classes(LayoutClass.BTN_AI)
 
             with layout.panel_card(size="fill"):
@@ -246,7 +241,6 @@ def build_draft_tab(
                         icon="restart_alt",
                         variant="flat",
                         size="sm",
-                        tooltip="Start a new draft (clears idea, draft, context & history)",
                     ).classes(LayoutClass.SHRINK_0)
 
                 history_row = primitives.row(wrap=True, gap="xs", shrink=True)
@@ -271,7 +265,6 @@ def build_draft_tab(
                             "Use as Idea",
                             icon="north_west",
                             variant="flat",
-                            tooltip="Copy draft to Idea",
                         )
                         use_idea_btn.set_enabled(False)
                         editor_toolbar.formatting_toolbar(editor)
@@ -280,7 +273,6 @@ def build_draft_tab(
                             "Save",
                             icon="save",
                             variant="primary",
-                            tooltip="Save post to archive",
                         )
                         save_btn.set_enabled(False)
 

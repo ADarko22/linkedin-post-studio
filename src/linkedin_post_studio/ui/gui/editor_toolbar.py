@@ -56,18 +56,15 @@ def formatting_toolbar(
     with primitives.row(full_width=False, gap="xs", shrink=True) as toolbar:
         primitives.icon_button(
             "format_bold",
-            tooltip="Bold (Unicode)",
             on_click=lambda: _apply_style("bold"),
         )
         primitives.icon_button(
             "format_italic",
-            tooltip="Italic (Unicode)",
             on_click=lambda: _apply_style("italic"),
         )
         if include_copy:
             primitives.icon_button(
                 "content_copy",
-                tooltip="Copy to clipboard",
                 on_click=_copy_editor,
             )
     return toolbar

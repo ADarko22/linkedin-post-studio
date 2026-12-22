@@ -73,7 +73,6 @@ class HashtagDropdownFilter:
                 )
                 self._clear_btn = primitives.icon_button(
                     "deselect",
-                    tooltip="Deselect all hashtags",
                     shrink=True,
                     on_click=self._on_clear_click,
                 )

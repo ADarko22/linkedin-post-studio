@@ -23,7 +23,6 @@ def render_context_mode_picker(
     current: ContextModeOption,
     *,
     on_select: Callable[[ContextModeOption], None],
-    tooltip: str | None = None,
 ) -> None:
     """Render a mode trigger pill, inline plain-English hint, and descriptive popover.
 
@@ -45,8 +44,6 @@ def render_context_mode_picker(
             else LayoutClass.MODE_TRIGGER
         )
         trigger = ui.element("button").props("type=button").classes(trigger_cls)
-        if tooltip:
-            trigger.tooltip(tooltip)
 
         with trigger:
             trigger_icon = primitives.icon(current.icon, size="15px")

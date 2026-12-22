@@ -110,7 +110,6 @@ class _ArchiveRolePane:
                     icon="auto_awesome",
                     variant="outline",
                     size="sm",
-                    tooltip=f"Suggest {spec.label} candidates from your current Idea",
                 ).classes(LayoutClass.SHRINK_0)
                 extract_btn.on_click(
                     lambda: self._on_extract_from_idea(self._role, extract_btn)
@@ -148,11 +147,6 @@ class _ArchiveRolePane:
                 return
 
             options = mode_options_for_role(self._role)
-            picker_tooltip = (
-                "Choose how this example shapes the draft's style"
-                if self._role == "voice"
-                else "Choose how the draft should relate to this post"
-            )
             for item in items:
                 manual = item.source == "manual"
 
@@ -165,7 +159,6 @@ class _ArchiveRolePane:
                     primitives.icon_button(
                         "delete",
                         color=ThemeColor.NEGATIVE,
-                        tooltip="Remove",
                         shrink=True,
                         on_click=lambda _, t=target: self._on_remove_item(t),
                     )
@@ -173,7 +166,6 @@ class _ArchiveRolePane:
                 def _footer(
                     target: ContextItem = item,
                     opts: tuple[ContextModeOption, ...] = options,
-                    tip: str = picker_tooltip,
                 ) -> None:
                     def _on_mode_select(chosen: ContextModeOption) -> None:
                         set_item_mode(target, chosen.value)
@@ -182,7 +174,6 @@ class _ArchiveRolePane:
                         opts,
                         mode_option_for_item(target),
                         on_select=_on_mode_select,
-                        tooltip=tip,
                     )
 
                 post_cards.context_post_card(

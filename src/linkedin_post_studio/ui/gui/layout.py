@@ -277,7 +277,6 @@ def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavig
                     tab_widgets = []
                     for spec in tabs:
                         tab_w = ui.tab(spec.label, icon=spec.icon)
-                        tab_w.tooltip(spec.label)
                         tab_widgets.append(tab_w)
 
                 header_activity_pill = ui.element("div").classes(
@@ -288,9 +287,7 @@ def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavig
                     ui.spinner("dots", size="14px", color=ThemeColor.PRIMARY)
                     header_activity_lbl = ui.label("")
 
-                theme_btn = primitives.icon_button(
-                    "light_mode", tooltip="Toggle dark / light theme"
-                )
+                theme_btn = primitives.icon_button("light_mode")
 
                 def _toggle_theme() -> None:
                     dark.toggle()
@@ -300,10 +297,8 @@ def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavig
 
                 theme_btn.on_click(_toggle_theme)
 
-                with (
-                    ui.link("", GITHUB_REPO_URL, new_tab=True)
-                    .classes("lips-star-btn")
-                    .tooltip("Star LinkedIn Post Studio on GitHub")
+                with ui.link("", GITHUB_REPO_URL, new_tab=True).classes(
+                    "lips-star-btn"
                 ):
                     primitives.icon("star_outline", size="xs", color=ThemeColor.WARNING)
                     ui.label("Star").classes("text-xs font-medium")
@@ -498,13 +493,9 @@ def pagination_bar(
     on_next: Callable[..., Any],
 ) -> PaginationBar:
     with primitives.row(full_width=False, shrink=True, gap="xs", no_wrap=True):
-        prev_btn = primitives.icon_button(
-            "chevron_left", tooltip="Previous page", on_click=on_prev
-        )
+        prev_btn = primitives.icon_button("chevron_left", on_click=on_prev)
         page_label = primitives.text(initial_text, tone="mono", shrink=True)
-        next_btn = primitives.icon_button(
-            "chevron_right", tooltip="Next page", on_click=on_next
-        )
+        next_btn = primitives.icon_button("chevron_right", on_click=on_next)
     return PaginationBar(label=page_label, prev_btn=prev_btn, next_btn=next_btn)
 
 

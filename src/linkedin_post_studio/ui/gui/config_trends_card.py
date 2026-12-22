@@ -86,7 +86,6 @@ def _render_trend_source_row(
             compact=True,
             disabled=locked,
         )
-        cb.tooltip("Enable or disable source")
         cb.on_value_change(
             lambda e, i=idx: state.update_trend_source(i, "enabled", bool(e.value))
         )
@@ -131,7 +130,6 @@ def _render_trend_source_row(
         del_btn = primitives.icon_button(
             "delete",
             color=ThemeColor.NEGATIVE,
-            tooltip="Remove source",
             shrink=True,
             on_click=on_remove,
         )
@@ -170,7 +168,6 @@ def render_edit_trends(state: ConfigState) -> None:
                 "Add source",
                 icon="add",
                 variant="outline",
-                tooltip="Add a web domain source",
             )
             if sources_locked:
                 add_btn.disable()

@@ -56,7 +56,6 @@ class PostReaderModal:
             with header.actions_row:
                 primitives.icon_button(
                     "content_copy",
-                    tooltip="Copy to clipboard",
                     on_click=_copy_post,
                 )
             assert header.meta_label is not None

@@ -40,7 +40,6 @@ _MIN_SIZE_OPTIONS: dict[str, str] = {
 def _render_semantic_help_popover() -> ui.button:
     btn = primitives.icon_button(
         "info_outline",
-        tooltip="About topic groups",
         shrink=True,
     )
     with btn, layout.filter_menu(size="sm", anchor="left"):
@@ -110,7 +109,6 @@ def _build_semantic_tune_popover(
 
     tune_btn = primitives.icon_button(
         "tune",
-        tooltip="Clustering settings",
         shrink=True,
     )
     with tune_btn, layout.filter_menu(size="sm", anchor="left"):
@@ -312,11 +310,6 @@ def build_insights_tab(ctx: AppContext) -> None:
             cluster_sort_btn,
             "arrow_upward" if direction == SortDirection.ASC else "arrow_downward",
         )
-        cluster_sort_btn.tooltip(
-            "Cluster order: ascending count"
-            if direction == SortDirection.ASC
-            else "Cluster order: descending count"
-        )
         await load_clusters()
 
     async def on_clusters_prev() -> None:
@@ -341,13 +334,11 @@ def build_insights_tab(ctx: AppContext) -> None:
             )
             cluster_sort_btn = primitives.icon_button(
                 "arrow_downward",
-                tooltip="Cluster order: descending count",
                 on_click=on_toggle_cluster_sort,
                 shrink=True,
             )
             primitives.icon_button(
                 "refresh",
-                tooltip="Refresh clusters",
                 on_click=load_clusters,
                 shrink=True,
             )

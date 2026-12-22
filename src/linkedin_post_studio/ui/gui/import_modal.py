@@ -99,7 +99,6 @@ class ImportPostsModal:
                             "Back",
                             icon="arrow_back",
                             variant="flat",
-                            tooltip="Back to file selection",
                         )
                         self._import_btn = primitives.button(
                             "Import", icon="check", variant="positive"
