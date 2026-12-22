@@ -213,12 +213,12 @@ def build_get_all_posts_sql(query: PostGetQuery) -> tuple[str, list[Any]]:
 
 def build_hashtags_sql(query: HashtagQuery) -> tuple[str, tuple[str, int, int]]:
     sql = """
-          SELECT DISTINCT hashtag
-          FROM post_hashtags
-          WHERE LOWER(hashtag) LIKE ?
-          ORDER BY hashtag ASC
-          LIMIT ? OFFSET ? \
-          """
+        SELECT DISTINCT hashtag
+        FROM post_hashtags
+        WHERE LOWER(hashtag) LIKE ?
+        ORDER BY hashtag ASC
+        LIMIT ? OFFSET ?
+    """.strip()
     normalized = (query.hashtag_text or "").strip().lstrip("#").lower()
     pattern = f"{normalized}%"
     offset = (query.page - 1) * query.limit
@@ -227,7 +227,6 @@ def build_hashtags_sql(query: HashtagQuery) -> tuple[str, tuple[str, int, int]]:
 
 
 def build_hashtag_clusters_sql(query: ClusterQuery) -> tuple[str, list[Any]]:
-    # todo handle other cluster mode and remove this if
     if query.mode != ClusterMode.HASHTAG:
         raise ValueError(f"Unsupported cluster mode for SQL builder: {query.mode}")
     if query.limit < 1 or query.page < 1:

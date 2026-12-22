@@ -127,9 +127,9 @@ def build_insights_tab(ctx: AppContext) -> None:
             f"{cluster.label} · {cluster.count} post(s)"
         )
         cluster_posts_pagination.sync(
-            state.cluster_posts_page,
-            can_prev=state.can_go_prev_cluster_posts(),
-            can_next=state.can_go_next_cluster_posts(len(posts)),
+            state.posts_pages.page,
+            can_prev=state.posts_pages.can_go_prev(),
+            can_next=state.posts_pages.can_go_next(len(posts)),
         )
         post_cards.render_post_list(
             cluster_posts_box,
@@ -140,17 +140,17 @@ def build_insights_tab(ctx: AppContext) -> None:
 
     async def open_cluster_modal(cluster: TopicCluster) -> None:
         state.active_cluster = cluster
-        state.reset_cluster_posts_page()
+        state.posts_pages.reset()
         cluster_dialog.open()
         await load_cluster_modal_posts(cluster)
 
     async def on_cluster_posts_prev() -> None:
-        if state.active_cluster is not None and state.prev_cluster_posts_page():
+        if state.active_cluster is not None and state.posts_pages.prev():
             await load_cluster_modal_posts(state.active_cluster)
 
     async def on_cluster_posts_next() -> None:
         if state.active_cluster is not None:
-            state.next_cluster_posts_page()
+            state.posts_pages.next()
             await load_cluster_modal_posts(state.active_cluster)
 
     async def _heal_stale_embeddings_if_needed() -> None:
@@ -199,9 +199,9 @@ def build_insights_tab(ctx: AppContext) -> None:
             return
         cluster_count_label.set_text(f"{len(clusters)} cluster(s)")
         cluster_pagination.sync(
-            state.cluster_page,
-            can_prev=state.can_go_prev_clusters(),
-            can_next=state.can_go_next_clusters(len(clusters)),
+            state.cluster_pages.page,
+            can_prev=state.cluster_pages.can_go_prev(),
+            can_next=state.cluster_pages.can_go_next(len(clusters)),
         )
         _render_clusters(
             cluster_container,
@@ -210,7 +210,7 @@ def build_insights_tab(ctx: AppContext) -> None:
         )
 
     async def on_filters_changed() -> None:
-        state.reset_cluster_page()
+        state.cluster_pages.reset()
         await load_clusters()
 
     def _sync_semantic_controls_visibility() -> None:
@@ -258,11 +258,11 @@ def build_insights_tab(ctx: AppContext) -> None:
         await load_clusters()
 
     async def on_clusters_prev() -> None:
-        if state.prev_cluster_page():
+        if state.cluster_pages.prev():
             await load_clusters()
 
     async def on_clusters_next() -> None:
-        state.next_cluster_page()
+        state.cluster_pages.next()
         await load_clusters()
 
     with layout.page_container(), layout.panel_card(size="fill"):
@@ -343,7 +343,7 @@ def build_insights_tab(ctx: AppContext) -> None:
         with primitives.row(justify="between", shrink=True):
             cluster_count_label = primitives.text("0 cluster(s)", tone="muted")
             cluster_pagination = layout.pagination_bar(
-                f"Page {state.cluster_page}",
+                f"Page {state.cluster_pages.page}",
                 on_clusters_prev,
                 on_clusters_next,
             )

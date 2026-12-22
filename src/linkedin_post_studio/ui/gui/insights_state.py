@@ -43,49 +43,17 @@ class InsightsState:
         self.filters = filters if filters is not None else PostFilterValues()
         self.cluster_sort_by = cluster_sort_by
         self.cluster_sort_direction = cluster_sort_direction
-        self._cluster_pagination = PageCursor(limit=cluster_limit, page=cluster_page)
-        self._posts_pagination = PageCursor(
+        self.cluster_pages = PageCursor(limit=cluster_limit, page=cluster_page)
+        self.posts_pages = PageCursor(
             limit=cluster_posts_limit, page=cluster_posts_page
         )
         self.active_cluster = active_cluster
         self.similarity_threshold = similarity_threshold
         self.min_cluster_size = min_cluster_size
 
-    @property
-    def cluster_limit(self) -> int:
-        return self._cluster_pagination.limit
-
-    @cluster_limit.setter
-    def cluster_limit(self, value: int) -> None:
-        self._cluster_pagination.limit = value
-
-    @property
-    def cluster_page(self) -> int:
-        return self._cluster_pagination.page
-
-    @cluster_page.setter
-    def cluster_page(self, value: int) -> None:
-        self._cluster_pagination.page = value
-
-    @property
-    def cluster_posts_limit(self) -> int:
-        return self._posts_pagination.limit
-
-    @cluster_posts_limit.setter
-    def cluster_posts_limit(self, value: int) -> None:
-        self._posts_pagination.limit = value
-
-    @property
-    def cluster_posts_page(self) -> int:
-        return self._posts_pagination.page
-
-    @cluster_posts_page.setter
-    def cluster_posts_page(self, value: int) -> None:
-        self._posts_pagination.page = value
-
     def set_mode(self, mode: ClusterMode) -> None:
         self.mode = mode
-        self._cluster_pagination.reset()
+        self.cluster_pages.reset()
 
     def set_semantic_params(
         self,
@@ -97,12 +65,12 @@ class InsightsState:
             self.similarity_threshold = round(float(similarity_threshold), 2)
         if min_cluster_size is not None:
             self.min_cluster_size = max(2, int(min_cluster_size))
-        self._cluster_pagination.reset()
+        self.cluster_pages.reset()
 
     def reset_semantic_params(self) -> None:
         self.similarity_threshold = DEFAULT_SIMILARITY_THRESHOLD
         self.min_cluster_size = DEFAULT_MIN_CLUSTER_SIZE
-        self._cluster_pagination.reset()
+        self.cluster_pages.reset()
 
     def toggle_cluster_sort_direction(self) -> SortDirection:
         self.cluster_sort_direction = (
@@ -110,49 +78,19 @@ class InsightsState:
             if self.cluster_sort_direction == SortDirection.DESC
             else SortDirection.DESC
         )
-        self._cluster_pagination.reset()
+        self.cluster_pages.reset()
         return self.cluster_sort_direction
-
-    def reset_cluster_page(self) -> None:
-        self._cluster_pagination.reset()
-
-    def can_go_prev_clusters(self) -> bool:
-        return self._cluster_pagination.can_go_prev()
-
-    def can_go_next_clusters(self, current_result_count: int) -> bool:
-        return self._cluster_pagination.can_go_next(current_result_count)
-
-    def prev_cluster_page(self) -> bool:
-        return self._cluster_pagination.prev()
-
-    def next_cluster_page(self) -> None:
-        self._cluster_pagination.next()
-
-    def reset_cluster_posts_page(self) -> None:
-        self._posts_pagination.reset()
-
-    def can_go_prev_cluster_posts(self) -> bool:
-        return self._posts_pagination.can_go_prev()
-
-    def can_go_next_cluster_posts(self, current_result_count: int) -> bool:
-        return self._posts_pagination.can_go_next(current_result_count)
-
-    def prev_cluster_posts_page(self) -> bool:
-        return self._posts_pagination.prev()
-
-    def next_cluster_posts_page(self) -> None:
-        self._posts_pagination.next()
 
     def sync_config(self, cfg: AppConfig, *, db_changed: bool = False) -> bool:
         """Apply updated storage config; return True when view data needs refreshing."""
         new_limit = max(1, int(cfg.storage.post_get_all_page_size))
-        limit_changed = new_limit != self.cluster_posts_limit
+        limit_changed = new_limit != self.posts_pages.limit
         if not limit_changed and not db_changed:
             return False
-        self.cluster_posts_limit = new_limit
-        self.reset_cluster_posts_page()
+        self.posts_pages.limit = new_limit
+        self.posts_pages.reset()
         if db_changed:
-            self.reset_cluster_page()
+            self.cluster_pages.reset()
             self.active_cluster = None
         return True
 
@@ -166,8 +104,8 @@ class InsightsState:
             created_to=created_to,
             sort_by=self.cluster_sort_by,
             sort_direction=self.cluster_sort_direction,
-            limit=self.cluster_limit,
-            page=self.cluster_page,
+            limit=self.cluster_pages.limit,
+            page=self.cluster_pages.page,
             similarity_threshold=self.similarity_threshold,
             min_cluster_size=self.min_cluster_size,
         )
@@ -178,8 +116,8 @@ class InsightsState:
                 post_ids=list(cluster.post_ids),
                 sort_by=PostSortField.CREATED_AT,
                 sort_direction=SortDirection.DESC,
-                limit=self.cluster_posts_limit,
-                page=self.cluster_posts_page,
+                limit=self.posts_pages.limit,
+                page=self.posts_pages.page,
             )
 
         created_from, created_to = self.filters.to_date_bounds()
@@ -194,6 +132,6 @@ class InsightsState:
             created_to=created_to,
             sort_by=PostSortField.CREATED_AT,
             sort_direction=SortDirection.DESC,
-            limit=self.cluster_posts_limit,
-            page=self.cluster_posts_page,
+            limit=self.posts_pages.limit,
+            page=self.posts_pages.page,
         )

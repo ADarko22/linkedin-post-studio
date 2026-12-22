@@ -40,14 +40,14 @@ def test_posts_state_pagination_and_query() -> None:
             date_to="2026-03-31",
         ),
     )
-    assert state.can_go_prev() is False
-    assert state.prev_page() is False
-    assert state.can_go_next(10) is True
-    assert state.can_go_next(9) is False
+    assert state.pagination.can_go_prev() is False
+    assert state.pagination.prev() is False
+    assert state.pagination.can_go_next(10) is True
+    assert state.pagination.can_go_next(9) is False
 
-    state.next_page()
-    assert state.page == 2
-    assert state.can_go_prev() is True
+    state.pagination.next()
+    assert state.pagination.page == 2
+    assert state.pagination.can_go_prev() is True
 
     query = state.build_query()
     assert query.page == 2
@@ -57,8 +57,8 @@ def test_posts_state_pagination_and_query() -> None:
     assert query.created_from == datetime(2026, 3, 1, tzinfo=UTC)
     assert query.created_to == datetime(2026, 3, 31, 23, 59, 59, 999999, tzinfo=UTC)
 
-    state.reset_page()
-    assert state.page == 1
+    state.pagination.reset()
+    assert state.pagination.page == 1
 
 
 def test_posts_state_filter_posts_matches_body_and_hashtags() -> None:
@@ -81,12 +81,12 @@ def test_posts_state_toggle_sort_resets_page_and_updates_query() -> None:
     assert state.sort_direction == SortDirection.DESC
 
     state.toggle_sort(PostSortField.CREATED_AT)
-    assert state.page == 1
+    assert state.pagination.page == 1
     assert state.sort_direction == SortDirection.ASC
 
-    state.next_page()
+    state.pagination.next()
     state.toggle_sort(PostSortField.WORD_COUNT)
-    assert state.page == 1
+    assert state.pagination.page == 1
     assert state.sort_by == PostSortField.WORD_COUNT
     assert state.sort_direction == SortDirection.DESC
 
@@ -102,33 +102,33 @@ def test_posts_state_hashtag_selection_mode_and_clear() -> None:
     state.set_hashtag_selected("python", True)
     state.set_hashtag_selected("ai", True)
     assert state.hashtags.values == ["python", "ai"]
-    assert state.page == 1
+    assert state.pagination.page == 1
 
-    state.next_page()
+    state.pagination.next()
     state.set_hashtag_match_mode(MatchMode.AND)
     assert state.hashtags.match_mode == MatchMode.AND
-    assert state.page == 1
+    assert state.pagination.page == 1
 
     # No-op mode change preserves page
-    state.next_page()
+    state.pagination.next()
     state.set_hashtag_match_mode(MatchMode.AND)
-    assert state.page == 2
+    assert state.pagination.page == 2
 
     state.set_hashtag_selected("python", False)
     assert state.hashtags.values == ["ai"]
-    assert state.page == 1
+    assert state.pagination.page == 1
 
-    state.next_page()
+    state.pagination.next()
     state.clear_hashtags()
     assert state.hashtags.values == []
     assert state.hashtags.match_mode == MatchMode.AND
-    assert state.page == 1
+    assert state.pagination.page == 1
     assert state.build_query().hashtags == state.hashtags
 
     # Clearing when already empty is a no-op on page
-    state.next_page()
+    state.pagination.next()
     state.clear_hashtags()
-    assert state.page == 2
+    assert state.pagination.page == 2
 
 
 def test_posts_state_set_limit_defaults_and_clamps() -> None:
@@ -161,24 +161,24 @@ def test_page_cursor_and_filter_date_bounds() -> None:
 def test_posts_state_sync_config_handles_page_size_and_db_change() -> None:
     state = PostsState(limit=10, page=3)
     state.set_hashtag_selected("python", True)
-    state.next_page()
-    assert state.page == 2
+    state.pagination.next()
+    assert state.pagination.page == 2
 
     same_cfg = AppConfig(storage=PersistenceSettings(post_get_all_page_size=10))
     assert state.sync_config(same_cfg) is False
-    assert state.limit == 10
-    assert state.page == 2
+    assert state.pagination.limit == 10
+    assert state.pagination.page == 2
     assert state.hashtags.values == ["python"]
 
     resized_cfg = AppConfig(storage=PersistenceSettings(post_get_all_page_size=25))
     assert state.sync_config(resized_cfg) is True
-    assert state.limit == 25
-    assert state.page == 1
+    assert state.pagination.limit == 25
+    assert state.pagination.page == 1
     assert state.hashtags.values == ["python"]
 
-    state.next_page()
-    assert state.page == 2
+    state.pagination.next()
+    assert state.pagination.page == 2
     assert state.sync_config(resized_cfg, db_changed=True) is True
-    assert state.limit == 25
-    assert state.page == 1
+    assert state.pagination.limit == 25
+    assert state.pagination.page == 1
     assert state.hashtags.values == []

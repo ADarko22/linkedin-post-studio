@@ -47,9 +47,9 @@ def build_posts_tab(ctx: AppContext) -> None:
 
         count_label.set_text(f"{len(filtered)} post(s)")
         pagination.sync(
-            state.page,
-            can_prev=state.can_go_prev(),
-            can_next=state.can_go_next(len(filtered)),
+            state.pagination.page,
+            can_prev=state.pagination.can_go_prev(),
+            can_next=state.pagination.can_go_next(len(filtered)),
         )
         post_cards.render_post_list(
             list_container,
@@ -63,7 +63,7 @@ def build_posts_tab(ctx: AppContext) -> None:
     add_post_modal = post_modals.AddPostModal(ctx)
 
     async def on_filter_or_search() -> None:
-        state.reset_page()
+        state.pagination.reset()
         await load_page()
 
     async def on_sort(field: PostSortField) -> None:
@@ -71,11 +71,11 @@ def build_posts_tab(ctx: AppContext) -> None:
         await load_page()
 
     async def on_prev() -> None:
-        if state.prev_page():
+        if state.pagination.prev():
             await load_page()
 
     async def on_next() -> None:
-        state.next_page()
+        state.pagination.next()
         await load_page()
 
     async def fetch_hashtags_page(query: HashtagQuery) -> list[str]:
@@ -148,14 +148,14 @@ def build_posts_tab(ctx: AppContext) -> None:
             ):
                 page_size_input = primitives.number_input(
                     "Rows",
-                    value=state.limit,
+                    value=state.pagination.limit,
                     min_val=MIN_PAGE_SIZE,
                     max_val=MAX_PAGE_SIZE,
                     step=1,
                     width="xs",
                 )
                 pagination = layout.pagination_bar(
-                    f"Page {state.page}", on_prev, on_next
+                    f"Page {state.pagination.page}", on_prev, on_next
                 )
 
     def _sync_page_size_input(value: int) -> None:
@@ -191,14 +191,14 @@ def build_posts_tab(ctx: AppContext) -> None:
             hashtag_menu.sync_summary(state.hashtags)
             post_modal.close()
             import_modal.close()
-        if page_size_input.value != state.limit:
-            _sync_page_size_input(state.limit)
+        if page_size_input.value != state.pagination.limit:
+            _sync_page_size_input(state.pagination.limit)
         tasks.schedule(load_page())
 
     def on_posts_changed() -> None:
         if any(w.is_deleted for w in (list_container, page_size_input)):
             return
-        state.reset_page()
+        state.pagination.reset()
         hashtag_menu.sync_config(
             ctx.config.storage.post_get_all_page_size,
             reset=True,

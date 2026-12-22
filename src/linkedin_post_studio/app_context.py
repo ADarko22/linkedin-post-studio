@@ -236,12 +236,9 @@ class AppContext:
             with self._task_lock:
                 self._active_tasks -= 1
 
-    def subscribe_config_changed(
-        self, callback: ConfigChangeCallback
-    ) -> Callable[[], None]:
-        """Register a listener notified after config reloads; returns an idempotent unsubscribe closure."""
+    def _subscribe[T](self, listeners: list[T], callback: T) -> Callable[[], None]:
         with self._task_lock:
-            self._config_listeners.append(callback)
+            listeners.append(callback)
         active = True
 
         def unsubscribe() -> None:
@@ -251,32 +248,23 @@ class AppContext:
                     return
                 active = False
                 try:
-                    self._config_listeners.remove(callback)
+                    listeners.remove(callback)
                 except ValueError:
                     pass
 
         return unsubscribe
+
+    def subscribe_config_changed(
+        self, callback: ConfigChangeCallback
+    ) -> Callable[[], None]:
+        """Register a listener notified after config reloads; returns an idempotent unsubscribe closure."""
+        return self._subscribe(self._config_listeners, callback)
 
     def subscribe_posts_changed(
         self, callback: PostsChangeCallback
     ) -> Callable[[], None]:
         """Register a listener notified when stored posts change; returns an idempotent unsubscribe closure."""
-        with self._task_lock:
-            self._posts_listeners.append(callback)
-        active = True
-
-        def unsubscribe() -> None:
-            nonlocal active
-            with self._task_lock:
-                if not active:
-                    return
-                active = False
-                try:
-                    self._posts_listeners.remove(callback)
-                except ValueError:
-                    pass
-
-        return unsubscribe
+        return self._subscribe(self._posts_listeners, callback)
 
     def notify_posts_changed(self) -> None:
         """Notify all registered listeners that stored posts were created, updated, or deleted."""

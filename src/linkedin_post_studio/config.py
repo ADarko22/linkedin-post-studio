@@ -274,6 +274,16 @@ def load_config_from_toml_text(raw_text: str) -> AppConfig:
         _TOML_OVERRIDE.reset(token)
 
 
+def _reject_blank_path(value: Any, field_name: str) -> Any:
+    # Reject blank strings before pathlib turns "" into Path(".").
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError(f"{field_name} cannot be blank.")
+        return stripped
+    return value
+
+
 class PersistenceSettings(BaseModel):
     db_path: Path = Field(default=APP_DIR / "archive.db")
     post_get_all_page_size: int = Field(default=10, ge=1, le=200)
@@ -281,13 +291,7 @@ class PersistenceSettings(BaseModel):
     @field_validator("db_path", mode="before")
     @classmethod
     def _validate_db_path_not_blank(cls, value: Any) -> Any:
-        # Reject blank strings before pathlib turns "" into Path(".").
-        if isinstance(value, str):
-            stripped = value.strip()
-            if not stripped:
-                raise ValueError("db_path cannot be blank.")
-            return stripped
-        return value
+        return _reject_blank_path(value, "db_path")
 
 
 class EmbeddingSettings(BaseModel):
@@ -462,13 +466,7 @@ class LoggingSettings(BaseModel):
     @field_validator("file_path", mode="before")
     @classmethod
     def _validate_file_path_not_blank(cls, value: Any) -> Any:
-        # Reject blank strings before pathlib turns "" into Path(".").
-        if isinstance(value, str):
-            stripped = value.strip()
-            if not stripped:
-                raise ValueError("file_path cannot be blank.")
-            return stripped
-        return value
+        return _reject_blank_path(value, "file_path")
 
 
 class AppConfig(BaseSettings):
