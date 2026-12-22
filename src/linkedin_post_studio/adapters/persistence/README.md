@@ -4,11 +4,19 @@ This directory contains the application's persistence layer, responsible for sto
 
 ## Main Components
 
+### [database.py](database.py)
+
+Creates and closes SQLite connections (`create_sqlite_connection`, `close_sqlite_connection`), enables
+`PRAGMA foreign_keys = ON`, initializes the schema (`posts`, `post_embeddings`, `post_hashtags`, `posts_fts`), and
+installs synchronization triggers.
+
 ### [SqlitePostStorage](sqlite_post_storage.py)
 
-The `SqlitePostStorage` implements `PostStorage` (`get`, `save`, `delete`, `get_all`, and `get_hashtag_clusters`) using SQLite.
+The `SqlitePostStorage` implements `PostStorage` (`get`, `save`, `delete`, `get_all`, `get_clusters`, and
+`get_hashtags`) using SQLite.
 
-Each post is stored as a complete JSON document, keyed by its post ID, into the `posts` table.
+Each post is stored as a complete JSON document in the `posts` table (keyed by post `id`), alongside a `sanitized_body`
+column populated via `sanitize_body` and indexed by FTS5 triggers.
 
 #### Normalized Hashtag Index (`post_hashtags` & `idx_hashtag_post`)
 
@@ -16,20 +24,20 @@ To support fast multi-hashtag `AND`/`OR` filtering and topic count aggregations 
 
 * **Index Table:** `post_hashtags (post_id TEXT, hashtag TEXT)` with composite primary key `(post_id, hashtag)`, foreign key `ON DELETE CASCADE` to `posts(id)`, and covering index `idx_hashtag_post` on `(hashtag, post_id)`.
 * **Trigger Synchronization:** `AFTER INSERT`, `AFTER UPDATE`, and `AFTER DELETE` triggers on `posts` extract and normalize `$.hashtags` via `json_each` so `post_hashtags` stays automatically synchronized.
-* **Startup Migration:** Existing databases without `post_hashtags` are automatically backfilled on connection initialization.
 
-### [sqlite_post_embedding_storage.py](sqlite_post_embedding_storage.py)
+### [SQLitePostEmbeddingStorage](sqlite_post_embedding_storage.py)
 
-The `SQLitePostEmbeddingStorage` implements `PostEmbeddingStorage` using SQLite to perform CRUD operations on
+The `SQLitePostEmbeddingStorage` implements `PostEmbeddingStorage` using SQLite to perform CRUD operations (`save`,
+`delete`, `get`) and semantic analytics queries (`get_posts_with_embeddings`, `get_posts_needing_embedding`) on
 `PostEmbedding` objects.
 
-Each embedding is stored with metadata about the embedding model, and keyed by the referenced post ID, into the
-`posts_embeddings` table.
+Each embedding is stored with its model metadata (`model_name`, `dimensions`, `float32` vector BLOB), keyed by the
+referenced post ID, in the `post_embeddings` table.
 
 ### [SqlitePostRetriever](sqlite_post_retrieval.py)
 
-The `SqlitePostRetriever` implements `PostSearchQuery` using SQLite to retrieve `Post` objects by Full-Text Search and
-Semantic Search.
+The `SqlitePostRetriever` implements `PostRetriever` using SQLite to retrieve `Post` objects via Full-Text Search
+(`FullTextPostSearchQuery`) and Semantic Search (`VectorPostSearchQuery`).
 
 #### FTS5 - Full-Text Search
 
@@ -62,11 +70,14 @@ indexes, because `posts` stores the `Post` objects as a JSON document. Full-Text
 
 
 * **Query & Hydration:**
-    * `MATCH` evaluates sanitized `OR`-joined tokens against `posts_fts`
-      (see [FTS5 Query Syntax](https://sqlite.org/fts5.html#full_text_query_syntax)).
-    * Orders by `bm25(posts_fts)`, more negative means stronger match, (
-      see [bm25() Auxiliary Function](https://sqlite.org/fts5.html#the_bm25_function))
-    * Joins back to `posts` on `rowid` to filter metadata (`status`, `origin`) and deserialize `doc`.
+    * `prepare_fts_expression` tokenizes the query, strips English stopwords loaded from
+      [`resources/lexicons/stopwords_en.txt`](../../resources/lexicons/stopwords_en.txt), and joins terms with `OR`.
+    * `MATCH` evaluates the expression against `posts_fts` (which indexes `sanitized_body` and `hashtags`;
+      see [FTS5 Query Syntax](https://sqlite.org/fts5.html#full_text_query_syntax)).
+    * Orders by `bm25(posts_fts)` (more negative means stronger match;
+      see [bm25() Auxiliary Function](https://sqlite.org/fts5.html#the_bm25_function)).
+    * Joins back to `posts` on `rowid` to filter metadata (`status`, `origin`, and `hashtags` via `post_hashtags`) and
+      deserialize `doc`.
 
 _Use [Shadow Tables &`fts5vocab`](https://sqlite.org/fts5.html#the_fts5vocab_virtual_table_module) to inspect the
 underlying inverted index vocabulary and term frequencies._
@@ -81,15 +92,19 @@ The **cosine similarity** is computed using a Matrix to Vector product with [num
 
 - Each of the N post embedding vectors is converted to a numpy.ndarray of D `float32`.
 - These arrays are stacked to form a 2D array of `NxD`.
-- Cosine Similarity is computed as: `M * V / (|M| * |V|)`. Where M is `NxD`, V is `Dx1`, and the denominator is product
-  of the respective [Euclidean Norm](https://en.wikipedia.org/wiki/Norm_(mathematics)).
-    - Before performing the multiplications `M` is filtered to remove the rows having Euclidean Norm equals to zero.
-    - The resulting `Nx1` array contains the scores of each post embedding w.r.t. the search embedding.
+- Cosine Similarity is computed as: `M * V / (|M| * |V|)`, where `M` is `N × D`, `V` is `D × 1`, and the denominator
+  is the product of the respective [Euclidean Norms](https://en.wikipedia.org/wiki/Norm_(mathematics)).
+    - Zero-norm rows in `M` are masked (`valid_mask = row_norms > 0.0`) and assigned score `0.0` (preserving row index
+      alignment); if `|V|` is close to `0.0`, all scores are returned as `0.0`.
+    - The resulting `N × 1` array contains the scores of each post embedding w.r.t. the search embedding.
 - These scores are sorted in descending order and their sorted indexes are used to identify the best matching posts.
 
 ### [sql_builders.py](sql_builders.py)
 
-Pure functions for building the search queries with advanced filtering.
+Pure functions for building parameterized SQL queries (`build_full_text_search_sql`, `build_embedding_search_sql`,
+`build_get_all_posts_sql`, `build_hashtags_sql`, `build_hashtag_clusters_sql`, `build_posts_with_embeddings_sql`, and
+`build_posts_needing_embedding_sql`), loading English FTS stopwords from
+[`resources/lexicons/stopwords_en.txt`](../../resources/lexicons/stopwords_en.txt).
 
 ### [sqllite_unit_of_work.py](sqllite_unit_of_work.py)
 

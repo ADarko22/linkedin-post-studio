@@ -12,21 +12,25 @@ sources.
 
 | Method                                                         | Description                                                                                                                                                            |
 |----------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `search(request: TrendResearchRequest) -> TrendResearchResult` | Queries each source with `site:<target> <query>` using `ddgs.news` (`backend="bing,duckduckgo"`, `region="wt-wt"`) first, falling back to `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`, `region="wt-wt"`) when no on-domain news hits are returned; populates `published_at`, deduplicates by URL, and collects warnings. |
+| `search(request: TrendResearchRequest) -> TrendResearchResult` | Queries each source with `site:<target> <query>` using `ddgs.news` (`backend="bing,duckduckgo"`, `region="us-en"`) first, falling back to `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`, `region="us-en"`) when no on-domain English news hits are returned; populates `published_at` and `category`, deduplicates by URL, and collects warnings. |
 
 An optional `client_factory` constructor argument (defaulting to `DDGS`) allows injecting a fake client in unit tests
 without live network calls.
 
-#### Search Backends, Fallback, Region, & Hostname Verification
+#### Search Backends, Fallback, English Filter & Hostname Verification
 
 - **News-First with Text Fallback**: `ddgs.news` (`backend="bing,duckduckgo"`) reliably returns fresh, dated
   (`date` → `TrendItem.published_at`) articles for `site:<domain>` queries across news publications. When `news()`
-  returns no on-domain hits or fails (for example on personal blogs or non-news sites), `_search_source` falls back
+  returns no qualifying hits or fails (for example on personal blogs or non-news sites), `_search_source` falls back
   once to `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`), normalizing both `url` (news) and `href` (text).
-- **Global Region (`region="wt-wt"`)**: Avoids US-biased defaults so European and international publications return
-  consistent results.
+- **English-First Region (`region="us-en"`) & Language Guard (`_is_english_hit`)**: Requests English-language results
+  from DuckDuckGo and filters out non-English hits by rejecting:
+  - non-English subdomains from [`resources/lexicons/non_english_subdomains.txt`](../../resources/lexicons/non_english_subdomains.txt),
+  - non-English leading URL path prefixes from [`resources/lexicons/non_english_path_prefixes.txt`](../../resources/lexicons/non_english_path_prefixes.txt),
+  - titles containing non-Latin scripts (Cyrillic, Hebrew, Arabic, Devanagari, CJK/Kana/Hangul).
 - **Hostname Verification (`_matches_domain`)**: Drops off-domain results whose parsed URL hostname does not match the
-  configured source domain (exact match or subdomain, normalizing leading `www.`).
+  configured source domain (exact match or subdomain, normalizing leading `www.`). Each accepted `TrendItem` also
+  inherits `category = source.category.strip()`.
 
 #### Recency Mapping (`recency_days` -> `timelimit`)
 
@@ -43,11 +47,11 @@ DuckDuckGo's `timelimit` parameter uses coarse buckets, mapped from `request.rec
 #### URL Deduplication & Generic Warnings
 
 - **Deduplication**: Tracks `seen_urls` across all sources in a single `search()` call and skips hits with missing
-  `title`, missing `url`/`href`, an off-domain host, or a previously seen URL.
+  `title`, missing `url`/`href`, an off-domain host, a non-English URL/title, or a previously seen URL.
 - **Per-Source Fault Isolation**: Each backend attempt is wrapped in a single generic `try ... except Exception`. If
   `news()` fails, the fallback `text()` attempt still runs cleanly; only if both attempts fail is a plain warning
   (`"<source.name>: could not fetch results."`) appended to `TrendResearchResult.warnings` so remaining sources still
-  complete normally.
+  complete normally. If **all** selected sources fail, per-source warnings collapse into a single connectivity message.
 
 ## Swapping Search Tool Adapters
 

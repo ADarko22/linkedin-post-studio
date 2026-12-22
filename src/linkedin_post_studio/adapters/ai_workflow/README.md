@@ -96,9 +96,10 @@ package.
 The `build_llm` factory method builds a `BaseLLM` based on the `LlmSettings` from [config.py](../../config.py), taking an
 optional `env_var_hint` (default `"WRITER_LLM__API_KEY"`, passed as `"RESEARCHER_LLM__API_KEY"` for the researcher) so
 missing-key `ConfigurationError` hints point to the right variable. Local providers with `requires_api_key=False` (such
-as `ollama/<model>`) omit the API key and pass `resolved_base_url` (defaulting to `http://localhost:11434`). A custom
-`PromptEchoLLM` class, which extends `BaseLLM`, is provided as an 'offline' option, useful for development and debugging
-what prompts would be sent to an 'online' LLM.
+as `ollama/<model>`) omit the API key and pass `resolved_base_url` (defaulting to `http://localhost:11434`). It enforces
+`DEFAULT_LLM_TIMEOUT_SEC = 60` and handles provider-specific CrewAI kwargs (translating `max_tokens` → `max_output_tokens`
+and `timeout` → `client_params.http_options.timeout` in milliseconds for Gemini). A custom `PromptEchoLLM` class, which
+extends `BaseLLM`, is provided as an 'offline' option for development and debugging.
 
 #### The [llm_errors.py](llm_errors.py)
 
@@ -120,9 +121,9 @@ never reach CLI or GUI output.
 
 The `CrewaiTrendResearcher` class implements the `TrendResearcher` contract using CrewAI to run grounded web research.
 
-| Method                                                            | Description                                                                                                                                    |
-|-------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| `research(request: TrendResearchRequest) -> TrendResearchResult`  | Returns an immediate preview in `offline=True` mode; otherwise runs `ResearcherCrew` to synthesize Trend Briefs (`title`, `category`, `summary`, `details`, `key_takeaways`, `linkedin_angle`, `evidence`), enforces exact tool-URL grounding and canonicalizes `source_name`/`category` against `CrewaiSearchTool.seen_hits`, caps output to `max_results`, and attaches tool warnings. |
+| Method                                                                                     | Description                                                                                                                                    |
+|--------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
+| `research(request, *, cancel_event=None, partial_items=None) -> TrendResearchResult`       | Returns an immediate preview in `offline=True` mode; otherwise runs `ResearcherCrew` to synthesize Trend Briefs (`title`, `category`, `summary`, `details`, `key_takeaways`, `linkedin_angle`, `evidence`), supports cooperative cancellation via `cancel_event` and streaming hits into `partial_items`, enforces exact tool-URL grounding and canonicalizes `source_name`/`category` against `CrewaiSearchTool.seen_hits`, caps output to `max_results`, and attaches tool warnings. |
 
 Any crew/LLM failure is translated via `format_llm_error(..., operation="Trend research")` into a `TrendResearchError`.
 
@@ -141,9 +142,10 @@ The `WriterCrew` class defines and orchestrates the CrewAI agent and task respon
 `ResearcherCrew` orchestrates the trend research workflow, paired with `CrewaiSearchTool` (`search_trend_sources`), a
 CrewAI `BaseTool` bridge around the domain `TrendSearchTool` that caps tool invocations (`max_calls=3` by default),
 supports optional per-call `source_names` filtering (matching configured source names or area labels shown in
-`<sources>`, falling back to all configured sources when omitted or unmatched), records every returned raw hit in
-`seen_hits` for strict URL grounding and authoritative source/area canonicalization, formats search hits with explicit
-`Source` / `Area` fields for the agent, and collects per-source warnings without duplicates.
+`<sources>`, falling back to all configured sources when omitted or unmatched), short-circuits cleanly when
+`cancel_event` is set, incrementally records returned raw hits into `seen_hits` (and optional `partial_items`) for
+strict URL grounding and authoritative source/area canonicalization, formats search hits with explicit `Source` / `Area`
+fields for the agent, and collects per-source warnings without duplicates.
 
 - **Agent:** Configures the `trend_researcher` agent with `tools=[search_tool]`, `max_iter=4`, and the injected LLM.
 - **Task:** Defines the `research_trends` task bound in code to `trend_researcher()` with
