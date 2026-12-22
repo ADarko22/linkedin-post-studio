@@ -74,9 +74,10 @@ class TrendReaderModal:
             self._dialog = dialog
             header = layout.modal_header("Trend Brief", on_close=dialog.close)
             self._title = header.title_label
+            self._title.classes(LayoutClass.SELECTABLE)
             self._meta_row = primitives.row(gap="sm", shrink=True, wrap=True)
             with primitives.scroll_box(height="xl"):
-                self._body = primitives.column(gap="md")
+                self._body = primitives.column(gap="lg").classes(LayoutClass.SELECTABLE)
             self._footer = primitives.row(justify="end", shrink=True)
 
     def open(self, item: TrendItem) -> None:
@@ -112,28 +113,44 @@ class TrendReaderModal:
         summary = item.summary.strip()
         details = item.details.strip()
         if summary or details:
-            with primitives.column(gap="xs"):
-                ui.label("TREND ANALYSIS").classes(LayoutClass.FILTER_SECTION_LABEL)
+            with primitives.column(gap="sm"):
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    primitives.icon(
+                        "trending_up", size="16px", color=ThemeColor.PRIMARY
+                    )
+                    ui.label("TREND ANALYSIS").classes(LayoutClass.FILTER_SECTION_LABEL)
                 if summary:
-                    primitives.text(summary, tone="body")
+                    ui.label(summary).classes(LayoutClass.BRIEF_LEAD)
                 if details and details != summary:
-                    primitives.text(details, tone="prose")
+                    ui.label(details).classes(LayoutClass.BRIEF_PROSE)
         else:
             primitives.text("No analysis provided.", tone="muted")
 
         takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
         if takeaways:
-            with primitives.column(gap="xs"):
-                ui.label("KEY TAKEAWAYS").classes(LayoutClass.FILTER_SECTION_LABEL)
+            with ui.element("div").classes(LayoutClass.BRIEF_TAKEAWAYS):
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    primitives.icon(
+                        "fact_check", size="16px", color=ThemeColor.POSITIVE
+                    )
+                    ui.label("KEY TAKEAWAYS").classes(LayoutClass.FILTER_SECTION_LABEL)
                 for point in takeaways:
-                    primitives.text(f"• {point}", tone="body")
+                    with primitives.row(align="start", gap="sm", no_wrap=True):
+                        primitives.icon(
+                            "check_circle_outline",
+                            size="15px",
+                            color=ThemeColor.POSITIVE,
+                        ).classes("mt-0.5 shrink-0")
+                        primitives.text(point, tone="body").classes(
+                            LayoutClass.GROW_FLEX
+                        )
 
         if angle := item.linkedin_angle.strip():
             with ui.element("div").classes(LayoutClass.ANGLE_BOX):
                 with primitives.row(full_width=False, gap="xs", shrink=True):
-                    primitives.icon("lightbulb", size="16px", color=ThemeColor.PRIMARY)
+                    primitives.icon("lightbulb", size="16px", color=ThemeColor.WARNING)
                     ui.label("LINKEDIN ANGLE").classes(LayoutClass.FILTER_SECTION_LABEL)
-                primitives.text(angle, tone="body")
+                ui.label(angle).classes(LayoutClass.BRIEF_LEAD)
 
         evidence_links = [
             (ev, ev_url) for ev in item.evidence if (ev_url := _safe_http_url(ev.url))
@@ -141,16 +158,27 @@ class TrendReaderModal:
         primary_url = _safe_http_url(item.url)
         if evidence_links:
             with primitives.column(gap="xs"):
-                ui.label(f"BACKING SOURCES ({len(evidence_links)})").classes(
-                    LayoutClass.FILTER_SECTION_LABEL
-                )
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    primitives.icon("link", size="16px", color=ThemeColor.PRIMARY)
+                    ui.label(f"BACKING SOURCES ({len(evidence_links)})").classes(
+                        LayoutClass.FILTER_SECTION_LABEL
+                    )
                 for ev, ev_url in evidence_links:
-                    with primitives.row(
-                        justify="between", align="center", gap="sm", wrap=True
+                    with (
+                        ui.element("div").classes(LayoutClass.BRIEF_SOURCE_ROW),
+                        primitives.row(
+                            justify="between", align="center", gap="sm", wrap=True
+                        ),
                     ):
-                        ui.link(
-                            ev.title.strip() or ev_url, ev_url, new_tab=True
-                        ).classes(f"{LayoutClass.LINK} {LayoutClass.GROW_FLEX}")
+                        with primitives.row(
+                            full_width=False, gap="xs", no_wrap=True
+                        ).classes(LayoutClass.GROW_FLEX):
+                            primitives.icon(
+                                "open_in_new", size="14px", color=ThemeColor.PRIMARY
+                            ).classes("shrink-0")
+                            ui.link(
+                                ev.title.strip() or ev_url, ev_url, new_tab=True
+                            ).classes(f"{LayoutClass.LINK} {LayoutClass.GROW_FLEX}")
                         with primitives.row(
                             full_width=False, gap="xs", shrink=True, no_wrap=True
                         ):
@@ -160,10 +188,13 @@ class TrendReaderModal:
                                 primitives.text(ev_date, tone="muted", shrink=True)
         elif primary_url:
             with primitives.column(gap="xs"):
-                ui.label("SOURCE").classes(LayoutClass.FILTER_SECTION_LABEL)
-                ui.link(primary_url, primary_url, new_tab=True).classes(
-                    f"{LayoutClass.LINK} {LayoutClass.BREAK_ALL}"
-                )
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    primitives.icon("link", size="16px", color=ThemeColor.PRIMARY)
+                    ui.label("SOURCE").classes(LayoutClass.FILTER_SECTION_LABEL)
+                with ui.element("div").classes(LayoutClass.BRIEF_SOURCE_ROW):
+                    ui.link(primary_url, primary_url, new_tab=True).classes(
+                        f"{LayoutClass.LINK} {LayoutClass.BREAK_ALL}"
+                    )
 
 
 class TrendsPane:

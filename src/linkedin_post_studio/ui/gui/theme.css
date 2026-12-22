@@ -677,11 +677,55 @@ body {
   background: var(--lips-area-bg) !important;
 }
 .lips-angle-box {
-  background: var(--lips-btn-soft-bg);
-  border: 1px solid var(--lips-border-hover);
-  border-left: 3px solid var(--q-primary);
+  background: var(--lips-warn-bg);
+  border: 1px solid var(--lips-warn-border);
+  border-left: 3px solid var(--q-warning);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+/* Explicit text selectability for reader modals (including macOS WKWebView/pywebview) */
+.lips-selectable,
+.lips-selectable * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+.lips-selectable {
+  cursor: text;
+}
+.lips-selectable a,
+.lips-selectable button {
+  cursor: pointer;
+}
+.lips-brief-lead {
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--lips-text);
+  overflow-wrap: anywhere;
+}
+.lips-brief-prose {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--lips-text-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.lips-brief-takeaways {
+  background: var(--lips-surface-subtle);
+  border: 1px solid var(--lips-border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.lips-brief-source-row {
+  padding: 8px 11px;
   border-radius: 8px;
-  padding: 10px 12px;
+  border: 1px solid var(--lips-border);
+  background: var(--lips-surface-subtle);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.lips-brief-source-row:hover {
+  border-color: var(--lips-border-hover);
+  background: var(--lips-hover);
 }
 .lips-ctx-trigger {
   display: inline-flex;
