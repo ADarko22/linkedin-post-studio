@@ -49,8 +49,16 @@ def rerank_by_word_count_proximity(
     word_count_by_id: dict[UUID, int],
     target_word_count: int,
 ) -> list[tuple[UUID, float]]:
-    """
-    Re-ranks by word-count proximity: ids closer to the target word count retain a higher fraction of their score.
+    """Re-rank candidates by multiplying each score with a word-count proximity factor.
+
+    Posts closer to ``target_word_count`` retain a larger fraction of their base score:
+
+        factor(w) = 1 / (1 + |w - target| / target)
+
+    Example (target_word_count = 200):
+        - Post A (200 words, base score 0.80): factor = 1 / (1 + 0)   = 1.00 -> 0.80
+        - Post B (400 words, base score 0.90): factor = 1 / (1 + 1.0) = 0.50 -> 0.45
+        -> Post A outranks Post B because its length matches the desired style.
     """
     rescored_ids = [
         (
@@ -68,6 +76,7 @@ def rerank_by_word_count_proximity(
 
 
 def _length_factor(word_count: int, target_word_count: int) -> float:
+    """Return a smooth decay factor in (0, 1] peaking at 1.0 when word_count == target."""
     if target_word_count <= 0:
         return 1.0
     denominator = 1 + abs(word_count - target_word_count) / target_word_count

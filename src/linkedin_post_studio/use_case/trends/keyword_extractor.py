@@ -86,7 +86,21 @@ def extract_trend_keywords(
     *,
     max_keywords: int = 4,
 ) -> list[str]:
-    """Extract top semantic keywords/keyphrases from an idea or draft for trend search."""
+    """Extract top semantic keywords/keyphrases from an idea or draft (KeyBERT-style).
+
+    Pipeline:
+        1. Short single-sentence topics (<= 8 words) bypass extraction unchanged.
+        2. Candidate generation extracts explicit ``#hashtags`` (prioritized first) plus
+           unigrams and bigrams from each punctuation-delimited clause, excluding stopwords.
+        3. One batch ``embed_texts([doc, *candidates])`` call embeds the full text and
+           all candidates; each candidate is scored by cosine similarity to ``doc``.
+        4. Greedy selection picks up to ``max_keywords`` highest-scoring phrases while
+           skipping candidates that share any word with an already-picked phrase.
+
+    Example:
+        Input:  "Teams shipping coding agents in production need better evals and guardrails."
+        Output: ["coding agents", "production", "evals", "guardrails"]
+    """
     cleaned = sanitize_body(text).strip()
     if not cleaned or max_keywords <= 0:
         return []
