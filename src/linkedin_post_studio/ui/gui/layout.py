@@ -193,8 +193,59 @@ class PaginationBar:
         self.next_btn.set_enabled(can_next)
 
 
+_SELECTION_COPY_MENU_HTML = """
+<script>
+(() => {
+  if (window.__lipsCopyMenuInit) return;
+  window.__lipsCopyMenuInit = true;
+  let menu = null;
+  const hide = () => { if (menu) { menu.remove(); menu = null; } };
+  const getSelectedText = () => {
+    const active = document.activeElement;
+    if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) {
+      const s = active.selectionStart, e = active.selectionEnd;
+      if (typeof s === 'number' && typeof e === 'number' && e > s) {
+        return active.value.slice(s, e);
+      }
+    }
+    return (window.getSelection() || '').toString();
+  };
+  document.addEventListener('contextmenu', (ev) => {
+    hide();
+    const text = getSelectedText();
+    if (!text || !text.trim()) return;
+    ev.preventDefault();
+    menu = document.createElement('div');
+    menu.className = 'lips-context-menu';
+    menu.style.left = Math.min(ev.clientX, window.innerWidth - 130) + 'px';
+    menu.style.top = Math.min(ev.clientY, window.innerHeight - 48) + 'px';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lips-context-menu-btn';
+    btn.textContent = 'Copy';
+    btn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => document.execCommand('copy'));
+      } else {
+        document.execCommand('copy');
+      }
+      hide();
+    });
+    menu.appendChild(btn);
+    document.body.appendChild(menu);
+  });
+  document.addEventListener('mousedown', (ev) => { if (menu && !menu.contains(ev.target)) hide(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') hide(); });
+  window.addEventListener('scroll', hide, true);
+})();
+</script>
+"""
+
+
 def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavigator:
     ui.add_css(styles.GLOBAL_CSS)
+    ui.add_body_html(_SELECTION_COPY_MENU_HTML)
     ui.colors(
         primary=styles.COLOR_PRIMARY,
         secondary=styles.COLOR_SECONDARY,
