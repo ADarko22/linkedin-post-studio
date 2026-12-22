@@ -33,9 +33,6 @@
   --lips-area-fg: #526074;
   --lips-area-bg: rgba(107, 127, 166, 0.08);
   --lips-area-border: rgba(107, 127, 166, 0.28);
-  --lips-area-auto-fg: #526074;
-  --lips-area-auto-bg: rgba(107, 127, 166, 0.08);
-  --lips-area-auto-border: rgba(107, 127, 166, 0.28);
   --lips-area-business-fg: #9A6B22;
   --lips-area-business-bg: rgba(201, 155, 68, 0.11);
   --lips-area-business-border: rgba(201, 155, 68, 0.36);
@@ -89,9 +86,6 @@ body.body--dark {
   --lips-area-fg: #A7B7CF;
   --lips-area-bg: rgba(124, 147, 184, 0.14);
   --lips-area-border: rgba(124, 147, 184, 0.34);
-  --lips-area-auto-fg: #A7B7CF;
-  --lips-area-auto-bg: rgba(124, 147, 184, 0.14);
-  --lips-area-auto-border: rgba(124, 147, 184, 0.34);
   --lips-area-business-fg: #E3BD78;
   --lips-area-business-bg: rgba(201, 155, 68, 0.15);
   --lips-area-business-border: rgba(201, 155, 68, 0.38);
@@ -120,6 +114,8 @@ body {
   font-weight: 300;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  user-select: text;
+  -webkit-user-select: text;
   overflow: hidden;
 }
 
@@ -255,6 +251,7 @@ body {
   font-weight: 300;
   line-height: 1.65;
   color: var(--lips-text-secondary);
+  overflow-wrap: anywhere;
 }
 .lips-text-preview {
   font-size: 13px;
@@ -299,7 +296,8 @@ body {
   border-color: var(--lips-border-strong);
   background: var(--lips-surface-subtle);
 }
-.lips-pill-published {
+.lips-pill-published,
+.lips-pill-ready {
   color: var(--lips-pill-pub-text);
   border-color: var(--lips-pill-pub-border);
   background: var(--lips-pill-pub-bg);
@@ -308,11 +306,6 @@ body {
   color: var(--lips-pill-draft-text);
   border-color: var(--lips-pill-draft-border);
   background: var(--lips-pill-draft-bg);
-}
-.lips-pill-ready {
-  color: var(--lips-pill-pub-text);
-  border-color: var(--lips-pill-pub-border);
-  background: var(--lips-pill-pub-bg);
 }
 .lips-pill-warning {
   color: var(--lips-warning-fg);
@@ -364,18 +357,6 @@ body {
   border-radius: 6px;
 }
 
-.lips-toml-editor .q-field__inner,
-.lips-toml-editor .q-field__control,
-.lips-toml-editor .q-field__control-container,
-.lips-toml-editor textarea {
-  height: 100% !important;
-}
-.lips-toml-editor textarea {
-  overflow-y: auto !important;
-  font-family: var(--lips-font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-}
 .lips-fill-textarea .q-field__inner,
 .lips-fill-textarea .q-field__control,
 .lips-fill-textarea .q-field__control-container,
@@ -433,10 +414,6 @@ body {
   border-color: var(--q-primary);
   background: var(--lips-btn-soft-bg);
   box-shadow: 0 0 0 4px var(--lips-btn-soft-bg);
-}
-.lips-cluster-circle-active {
-  border: 2px solid var(--q-primary);
-  background: var(--lips-btn-soft-bg);
 }
 .lips-cluster-sm {
   width: 50px;
@@ -602,11 +579,6 @@ body {
 .lips-card-unchecked:focus-within {
   opacity: 0.86;
 }
-.lips-area-auto {
-  --lips-area-fg: var(--lips-area-auto-fg);
-  --lips-area-bg: var(--lips-area-auto-bg);
-  --lips-area-border: var(--lips-area-auto-border);
-}
 .lips-area-business {
   --lips-area-fg: var(--lips-area-business-fg);
   --lips-area-bg: var(--lips-area-business-bg);
@@ -694,31 +666,11 @@ body {
   border-radius: 10px;
   padding: 12px 14px;
 }
-/* Explicit text selectability for reader modals (including macOS WKWebView/pywebview) */
-.lips-selectable,
-.lips-selectable * {
-  user-select: text !important;
-  -webkit-user-select: text !important;
-}
-.lips-selectable {
-  cursor: text;
-}
-.lips-selectable a,
-.lips-selectable button {
-  cursor: pointer;
-}
 .lips-brief-lead {
   font-size: 14.5px;
   font-weight: 500;
   line-height: 1.55;
   color: var(--lips-text);
-  overflow-wrap: anywhere;
-}
-.lips-brief-prose {
-  font-size: 13.5px;
-  line-height: 1.65;
-  color: var(--lips-text-secondary);
-  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 .lips-brief-takeaways {

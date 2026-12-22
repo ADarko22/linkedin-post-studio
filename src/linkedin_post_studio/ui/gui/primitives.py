@@ -340,7 +340,6 @@ def textarea(
     value: str = "",
     rows: int | None = None,
     autogrow: bool = False,
-    toml: bool = False,
     fill: bool = False,
     height: str | None = None,
 ) -> ui.textarea:
@@ -349,9 +348,7 @@ def textarea(
         props.append(f"rows={rows}")
     if autogrow:
         props.append(Props.AUTOGROW)
-    if toml:
-        cls = LayoutClass.TOML_EDITOR
-    elif height is not None:
+    if height is not None:
         cls = LayoutClass.EDITOR_HEIGHTS.get(height, LayoutClass.EDITOR_HEIGHTS["md"])
     elif fill:
         cls = LayoutClass.FILL_TEXTAREA
@@ -570,3 +567,12 @@ def notify(
         **kwargs,
     )
     ui.notify(message, **options)
+
+
+def copy_to_clipboard(text: str) -> None:
+    """Copy non-empty text to the clipboard with consistent toast feedback."""
+    if not text.strip():
+        notify("Nothing to copy.", type="warning")
+        return
+    ui.clipboard.write(text)
+    notify("Copied to clipboard.", type="positive")

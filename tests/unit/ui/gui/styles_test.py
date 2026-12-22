@@ -92,7 +92,7 @@ def test_area_color_class_maps_all_curated_areas_auto_and_custom_to_defined_css(
         seen_curated.add(cls)
 
     assert len(seen_curated) == len(TREND_SOURCE_CATEGORIES)
-    assert area_color_class("") == area_color_class("Auto")
-    assert area_color_class("Other") == area_color_class("Auto")
-    assert area_color_class("Auto") in defined_classes
+    assert area_color_class("") == ""
+    assert area_color_class("Auto") == ""
+    assert area_color_class("Other") == ""
     assert area_color_class("Custom Niche") in defined_classes

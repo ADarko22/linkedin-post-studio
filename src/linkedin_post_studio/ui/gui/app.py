@@ -157,6 +157,10 @@ def main() -> None:
         )
         reload = False
     native = should_use_native_window(reload=reload)
+    if native:
+        # pywebview defaults to text_select=False globally, blocking text selection
+        # across readable surfaces in the native macOS window.
+        app.native.window_args["text_select"] = True
     # Bind strictly to localhost so the unauthenticated config UI stays off the LAN.
     # NiceGUI forces native=True whenever window_size is truthy, so pass None in browser mode.
     ui.run(

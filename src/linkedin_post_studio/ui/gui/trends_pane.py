@@ -72,15 +72,40 @@ class TrendReaderModal:
     def __init__(self) -> None:
         with layout.modal_dialog("lg", blur="blur(3px)") as (dialog, _):
             self._dialog = dialog
+            self._current_item: TrendItem | None = None
             header = layout.modal_header("Trend Brief", on_close=dialog.close)
+            with header.actions_row:
+                primitives.icon_button(
+                    "content_copy",
+                    tooltip="Copy brief to clipboard",
+                    on_click=self._copy_brief,
+                )
             self._title = header.title_label
-            self._title.classes(LayoutClass.SELECTABLE)
             self._meta_row = primitives.row(gap="sm", shrink=True, wrap=True)
             with primitives.scroll_box(height="xl"):
-                self._body = primitives.column(gap="lg").classes(LayoutClass.SELECTABLE)
+                self._body = primitives.column(gap="lg")
             self._footer = primitives.row(justify="end", shrink=True)
 
+    def _copy_brief(self) -> None:
+        item = self._current_item
+        if item is None:
+            primitives.copy_to_clipboard("")
+            return
+        parts = [item.title]
+        if item.summary.strip():
+            parts.append(item.summary.strip())
+        if item.details.strip() and item.details.strip() != item.summary.strip():
+            parts.append(item.details.strip())
+        if takeaways := [pt.strip() for pt in item.key_takeaways if pt.strip()]:
+            parts.append("\n".join(f"• {pt}" for pt in takeaways))
+        if item.linkedin_angle.strip():
+            parts.append(f"LinkedIn angle: {item.linkedin_angle.strip()}")
+        if url := _safe_http_url(item.url):
+            parts.append(url)
+        primitives.copy_to_clipboard("\n\n".join(parts))
+
     def open(self, item: TrendItem) -> None:
+        self._current_item = item
         self._title.set_text(item.title)
         self._meta_row.clear()
         with self._meta_row:
@@ -122,7 +147,7 @@ class TrendReaderModal:
                 if summary:
                     ui.label(summary).classes(LayoutClass.BRIEF_LEAD)
                 if details and details != summary:
-                    ui.label(details).classes(LayoutClass.BRIEF_PROSE)
+                    primitives.text(details, tone="prose")
         else:
             primitives.text("No analysis provided.", tone="muted")
 

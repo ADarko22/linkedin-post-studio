@@ -18,7 +18,7 @@ from linkedin_post_studio.ui.gui.formatting import (
     status_badge_color,
 )
 from linkedin_post_studio.ui.gui.helpers import resolve_post_timestamp, run_blocking
-from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor
+from linkedin_post_studio.ui.gui.styles import ThemeColor
 
 
 class PostReaderModal:
@@ -37,11 +37,9 @@ class PostReaderModal:
         self._current_post: Post | None = None
 
         def _copy_post() -> None:
-            if self._current_post is None or not self._current_post.body.strip():
-                primitives.notify("Nothing to copy.", type="warning")
-                return
-            ui.clipboard.write(self._current_post.body)
-            primitives.notify("Copied to clipboard.", type="positive")
+            primitives.copy_to_clipboard(
+                self._current_post.body if self._current_post is not None else ""
+            )
 
         with layout.modal_dialog(size, blur=blur) as (dialog, _):
             self.dialog = dialog
@@ -65,14 +63,10 @@ class PostReaderModal:
             self._meta: ui.label = header.meta_label
             self._badge: ui.badge | None = header.badge
 
-            self._tags = primitives.text("", tone="tags").classes(
-                LayoutClass.SELECTABLE
-            )
+            self._tags = primitives.text("", tone="tags")
             self._body_scroll = primitives.scroll_box(height=body_height)
             with self._body_scroll:
-                self._body = primitives.formatted_text("", tone="prose").classes(
-                    LayoutClass.SELECTABLE
-                )
+                self._body = primitives.formatted_text("", tone="prose")
 
             self._edit_box: ui.column | None = None
             self._editor: ui.textarea | None = None

@@ -51,12 +51,7 @@ def formatting_toolbar(
         )
 
     def _copy_editor() -> None:
-        text = str(editor.value or "")
-        if not text.strip():
-            primitives.notify("Nothing to copy.", type="warning")
-            return
-        ui.clipboard.write(text)
-        primitives.notify("Copied to clipboard.", type="positive")
+        primitives.copy_to_clipboard(str(editor.value or ""))
 
     with primitives.row(full_width=False, gap="xs", shrink=True) as toolbar:
         primitives.icon_button(

@@ -43,7 +43,6 @@ class Props:
     OPTIONS_DENSE = "options-dense"
     FLAT_DENSE = "flat dense"
     OUTLINED_DENSE = "outlined dense"
-    OUTLINE_DENSE = "outline dense"
     TABS_HEADER = "dense no-caps active-color=primary indicator-color=primary"
     CSV_UPLOAD = "accept=.csv flat bordered"
     TOGGLE_SOFT = "dense unelevated no-caps size=sm"
@@ -131,7 +130,6 @@ class LayoutClass:
     TEXT_PROSE = "lips-text-prose whitespace-pre-line break-words"
     TEXT_PREVIEW = "lips-text-preview truncate"
     TEXT_PREVIEW_WRAP = "lips-text-preview whitespace-normal overflow-visible"
-    TOML_EDITOR = "w-full flex-1 min-h-0 lips-toml-editor"
     FILL_TEXTAREA = "w-full flex-1 min-h-0 lips-fill-textarea"
     EDITOR_HEIGHTS: dict[str, str] = {
         "sm": "w-full h-64 min-h-40 lips-fill-textarea",
@@ -164,7 +162,6 @@ class LayoutClass:
     )
     CLUSTER_CARD = "lips-cluster-card"
     CLUSTER_CIRCLE = "lips-cluster-circle"
-    CLUSTER_CIRCLE_ACTIVE = "lips-cluster-circle lips-cluster-circle-active"
     CLUSTER_SIZES: dict[str, str] = {
         "sm": "lips-cluster-sm",
         "md": "lips-cluster-md",
@@ -249,9 +246,7 @@ class LayoutClass:
     TOPIC_AREA_BTN = "lips-topic-area-btn shrink-0"
     TREND_CARD_SELECTED = "lips-trend-card-selected"
     ANGLE_BOX = "lips-angle-box w-full flex flex-col gap-1.5"
-    SELECTABLE = "lips-selectable"
     BRIEF_LEAD = "lips-brief-lead"
-    BRIEF_PROSE = "lips-brief-prose"
     BRIEF_TAKEAWAYS = "lips-brief-takeaways w-full flex flex-col gap-2"
     BRIEF_SOURCE_ROW = "lips-brief-source-row w-full"
     AI_ACTIVITY_BAR = "lips-ai-activity-bar shrink-0"
@@ -262,9 +257,9 @@ class LayoutClass:
 
 
 _AREA_COLOR_MAP: dict[str, str] = {
-    "": "lips-area-auto",
-    "auto": "lips-area-auto",
-    "other": "lips-area-auto",
+    "": "",
+    "auto": "",
+    "other": "",
     "business & finance": "lips-area-business",
     "technology": "lips-area-tech",
     "politics": "lips-area-politics",
