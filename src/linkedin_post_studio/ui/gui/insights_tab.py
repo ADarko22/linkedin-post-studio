@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import suppress
 from typing import Any
 
 from nicegui import ui
@@ -160,32 +159,13 @@ def build_insights_tab(ctx: AppContext) -> None:
             ctx.insights_service.count_stale_embeddings,
             ctx=ctx,
         )
-        if stale_count <= 0 or cluster_container.is_deleted:
+        if stale_count <= 0:
             return
-        with cluster_container:
-            notice = ui.notification(
-                f"Updating embeddings for {stale_count} post(s)...",
-                spinner=True,
-                timeout=None,
-                type="info",
-            )
-            try:
-                await layout.run_with_embedding_feedback(
-                    ctx,
-                    lambda: ctx.post_store_manager.reembed_stale_posts(
-                        ctx.config.embedding.model_name
-                    ),
-                )
-            except Exception as exc:
-                if not cluster_container.is_deleted:
-                    with cluster_container:
-                        primitives.notify(
-                            f"Failed to update embeddings: {exc}", type="negative"
-                        )
-            finally:
-                if not notice.is_deleted:
-                    with suppress(RuntimeError):
-                        notice.dismiss()
+        await layout.reembed_stale_posts_with_feedback(
+            ctx,
+            cluster_container,
+            message=f"Updating embeddings for {stale_count} post(s)...",
+        )
 
     async def load_clusters() -> None:
         await _heal_stale_embeddings_if_needed()

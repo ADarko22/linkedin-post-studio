@@ -12,6 +12,7 @@ from linkedin_post_studio.domain.storage import PostGetQuery
 from linkedin_post_studio.ui.gui.helpers import (
     PageCursor,
     PostFilterValues,
+    filter_posts_by_text,
     toggle_post_sort,
 )
 
@@ -108,12 +109,4 @@ class PostsState:
         )
 
     def filter_posts(self, posts: list[Post]) -> list[Post]:
-        needle = self.search_term.strip().lower()
-        if not needle:
-            return posts
-        return [
-            p
-            for p in posts
-            if needle in p.body.lower()
-            or any(needle in tag.lower() for tag in p.hashtags)
-        ]
+        return filter_posts_by_text(posts, self.search_term)

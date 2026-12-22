@@ -9,7 +9,6 @@ collapsed Advanced Settings drawer; Edit mode binds controls to an isolated
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import suppress
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -30,6 +29,7 @@ from linkedin_post_studio.ui.gui import layout, primitives
 from linkedin_post_studio.ui.gui.config_fields import (
     field_block,
     render_env_badge,
+    render_kv_row,
     render_number_field,
     render_select_field,
     render_text_field,
@@ -185,16 +185,13 @@ def _render_kv_rows(
     cfg: AppConfig, state: ConfigState, rows: tuple[tuple[str, str], ...]
 ) -> None:
     for label, field_key in rows:
-        with ui.row().classes(LayoutClass.KV_ROW):
-            with primitives.row(full_width=False, gap="xs", wrap=True):
-                ui.label(label).classes(LayoutClass.KV_KEY)
-                render_env_badge(state, field_key)
-            val_cls = (
-                LayoutClass.KV_VAL_MONO
-                if field_key in _MONO_FIELDS
-                else LayoutClass.KV_VAL
-            )
-            ui.label(_display_value(cfg, state, field_key)).classes(val_cls)
+        render_kv_row(
+            state,
+            label,
+            field_key,
+            _display_value(cfg, state, field_key),
+            mono=field_key in _MONO_FIELDS,
+        )
 
 
 def _render_view_mode(ctx: AppContext, state: ConfigState) -> None:
@@ -682,33 +679,14 @@ def build_config_tab(
         render()
 
     async def _reembed_archive_after_model_change() -> None:
-        if ctx.offline or body_box.is_deleted:
+        updated = await layout.reembed_stale_posts_with_feedback(
+            ctx,
+            body_box,
+            message=f"Re-embedding posts for {ctx.config.embedding.model_name}...",
+            error_prefix="Re-embedding failed",
+        )
+        if updated is None:
             return
-        model_name = ctx.config.embedding.model_name
-        with body_box:
-            notice = ui.notification(
-                f"Re-embedding posts for {model_name}...",
-                spinner=True,
-                timeout=None,
-                type="info",
-            )
-            try:
-                updated = await layout.run_with_embedding_feedback(
-                    ctx,
-                    lambda: ctx.post_store_manager.reembed_stale_posts(model_name),
-                )
-            except Exception as exc:
-                if not body_box.is_deleted:
-                    with body_box:
-                        primitives.notify(
-                            f"Re-embedding failed: {exc}", type="negative"
-                        )
-                return
-            finally:
-                if not notice.is_deleted:
-                    with suppress(RuntimeError):
-                        notice.dismiss()
-
         ctx.notify_posts_changed()
         if updated > 0 and not body_box.is_deleted:
             with body_box:

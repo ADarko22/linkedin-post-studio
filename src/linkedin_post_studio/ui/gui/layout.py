@@ -305,6 +305,32 @@ def warning_banner(
     return banner, label
 
 
+def api_key_warning_banner(
+    message: str,
+    on_open_settings: Callable[[], None] | None,
+) -> ui.row:
+    """Warning banner with an optional 'Configure API Key' action button."""
+    banner, _ = warning_banner(message)
+    if on_open_settings is not None:
+        with banner:
+            primitives.button(
+                "Configure API Key",
+                icon="settings",
+                variant="outline",
+                size="sm",
+                on_click=on_open_settings,
+            ).classes(LayoutClass.SHRINK_0)
+    return banner
+
+
+def studio_empty_state(icon: str, title: str, hint: str) -> None:
+    """Centered empty-state box used inside studio drawer panes."""
+    with ui.element("div").classes(LayoutClass.STUDIO_EMPTY_BOX):
+        primitives.icon(icon, size="28px", color=ThemeColor.MUTED)
+        primitives.heading(title, level=2)
+        primitives.text(hint, tone="muted")
+
+
 def pagination_bar(
     initial_text: str,
     on_prev: Callable[..., Any],
@@ -363,6 +389,40 @@ async def run_with_embedding_feedback[T](ctx: AppContext, fn: Callable[[], T]) -
             # Client may have disconnected while the background download was running.
             with suppress(RuntimeError):
                 notification.dismiss()
+
+
+async def reembed_stale_posts_with_feedback(
+    ctx: AppContext,
+    container: ui.element,
+    *,
+    message: str,
+    error_prefix: str = "Failed to update embeddings",
+) -> int | None:
+    """Re-embed stale posts with a spinner notification; returns updated count or None on failure."""
+    if ctx.offline or container.is_deleted:
+        return None
+    with container:
+        notice = ui.notification(
+            message,
+            spinner=True,
+            timeout=None,
+            type="info",
+        )
+        try:
+            return await run_with_embedding_feedback(
+                ctx,
+                lambda: ctx.post_store_manager.reembed_stale_posts(
+                    ctx.config.embedding.model_name
+                ),
+            )
+        except Exception as exc:
+            if not container.is_deleted:
+                primitives.notify(f"{error_prefix}: {exc}", type="negative")
+            return None
+        finally:
+            if not notice.is_deleted:
+                with suppress(RuntimeError):
+                    notice.dismiss()
 
 
 _FILTER_MENU_SIZE_MAP: dict[FilterMenuSize, str] = {

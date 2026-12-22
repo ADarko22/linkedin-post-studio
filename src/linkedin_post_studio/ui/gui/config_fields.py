@@ -18,6 +18,21 @@ def render_env_badge(state: ConfigState, field_key: str) -> None:
         ui.label(badge_text).classes(LayoutClass.ENV_LOCK_BADGE)
 
 
+def render_kv_row(
+    state: ConfigState,
+    label: str,
+    field_key: str,
+    value: str,
+    *,
+    mono: bool = False,
+) -> None:
+    with ui.row().classes(LayoutClass.KV_ROW):
+        with primitives.row(full_width=False, gap="xs", wrap=True):
+            ui.label(label).classes(LayoutClass.KV_KEY)
+            render_env_badge(state, field_key)
+        ui.label(value).classes(LayoutClass.KV_VAL_MONO if mono else LayoutClass.KV_VAL)
+
+
 @contextmanager
 def field_block(state: ConfigState, field_key: str) -> Iterator[bool]:
     """Wrap an edit control with its env-lock badge above and validation error below."""

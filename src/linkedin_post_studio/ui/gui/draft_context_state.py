@@ -20,6 +20,7 @@ from linkedin_post_studio.ui.gui.draft_history_state import (
     DEFAULT_TARGET_WORDS,
     DraftHistoryState,
 )
+from linkedin_post_studio.ui.gui.helpers import filter_posts_by_text
 from linkedin_post_studio.use_case.trends.keyword_extractor import build_search_query
 
 MAX_SEARCH = 15
@@ -555,11 +556,4 @@ def _trim_selected(items: list[ContextItem], limit: int) -> None:
 
 
 def filter_search_matches(posts: list[Post], query: str) -> list[Post]:
-    needle = query.strip().lower()
-    if not needle:
-        return []
-    return [
-        p
-        for p in posts
-        if needle in p.body.lower() or any(needle in tag.lower() for tag in p.hashtags)
-    ][:MAX_SEARCH]
+    return filter_posts_by_text(posts, query, limit=MAX_SEARCH, empty_returns_all=False)

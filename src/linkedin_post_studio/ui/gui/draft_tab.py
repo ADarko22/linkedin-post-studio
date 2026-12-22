@@ -57,18 +57,10 @@ def build_draft_tab(
             ctx_btn.classes(remove=LayoutClass.CTX_TRIGGER_ACTIVE)
 
     with layout.page_container():
-        api_key_banner, _ = layout.warning_banner(
-            "No LLM API key configured. Add your API key in Configuration to generate drafts."
+        api_key_banner = layout.api_key_warning_banner(
+            "No LLM API key configured. Add your API key in Configuration to generate drafts.",
+            on_open_settings,
         )
-        if on_open_settings is not None:
-            with api_key_banner:
-                primitives.button(
-                    "Configure API Key",
-                    icon="settings",
-                    variant="outline",
-                    size="sm",
-                    on_click=on_open_settings,
-                ).classes(LayoutClass.SHRINK_0)
         api_key_banner.set_visibility(
             not ctx.config.writer_llm.is_configured and not ctx.offline
         )

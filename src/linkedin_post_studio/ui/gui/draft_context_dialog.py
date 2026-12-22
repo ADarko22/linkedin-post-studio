@@ -129,12 +129,9 @@ class _ArchiveRolePane:
         self._cards_box.clear()
         with self._cards_box:
             if not items:
-                with ui.element("div").classes(LayoutClass.STUDIO_EMPTY_BOX):
-                    primitives.icon(
-                        self._spec.icon, size="28px", color=ThemeColor.MUTED
-                    )
-                    primitives.heading(self._spec.empty_title, level=2)
-                    primitives.text(self._spec.empty_hint, tone="muted")
+                layout.studio_empty_state(
+                    self._spec.icon, self._spec.empty_title, self._spec.empty_hint
+                )
                 return
 
             options = mode_options_for_role(self._role)

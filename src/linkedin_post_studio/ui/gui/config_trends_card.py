@@ -14,6 +14,7 @@ from linkedin_post_studio.ui.gui import layout, primitives
 from linkedin_post_studio.ui.gui.config_fields import (
     field_block,
     render_env_badge,
+    render_kv_row,
     render_number_field,
 )
 from linkedin_post_studio.ui.gui.config_state import (
@@ -43,11 +44,7 @@ def render_view_trends(ctx: AppContext, state: ConfigState) -> None:
                 freshness_label(ctx.config.trends.recency_days),
             ),
         ):
-            with ui.row().classes(LayoutClass.KV_ROW):
-                with primitives.row(full_width=False, gap="xs", wrap=True):
-                    ui.label(label).classes(LayoutClass.KV_KEY)
-                    render_env_badge(state, field_key)
-                ui.label(value).classes(LayoutClass.KV_VAL)
+            render_kv_row(state, label, field_key, value)
 
         with primitives.column(gap="sm"):
             with primitives.row(full_width=False, gap="xs", wrap=True):

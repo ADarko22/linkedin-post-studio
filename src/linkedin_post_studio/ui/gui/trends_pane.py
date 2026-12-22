@@ -242,18 +242,10 @@ class TrendsPane:
                         on_click=self._on_research,
                     ).classes(f"{LayoutClass.SHRINK_0} {LayoutClass.BTN_AI}")
 
-            self._api_key_banner, _ = layout.warning_banner(
-                "No AI Researcher API key configured. Add your key in Configuration to run trend research."
+            self._api_key_banner = layout.api_key_warning_banner(
+                "No AI Researcher API key configured. Add your key in Configuration to run trend research.",
+                on_open_settings,
             )
-            if on_open_settings is not None:
-                with self._api_key_banner:
-                    primitives.button(
-                        "Configure API Key",
-                        icon="settings",
-                        variant="outline",
-                        size="sm",
-                        on_click=on_open_settings,
-                    ).classes(LayoutClass.SHRINK_0)
 
             with primitives.row(gap="xs", shrink=True, no_wrap=True):
                 self._keyword_input = primitives.text_input(
@@ -435,12 +427,9 @@ class TrendsPane:
         self._cards_box.clear()
         with self._cards_box:
             if not self._state.trends:
-                with ui.element("div").classes(LayoutClass.STUDIO_EMPTY_BOX):
-                    primitives.icon(
-                        self._spec.icon, size="28px", color=ThemeColor.MUTED
-                    )
-                    primitives.heading(self._spec.empty_title, level=2)
-                    primitives.text(self._spec.empty_hint, tone="muted")
+                layout.studio_empty_state(
+                    self._spec.icon, self._spec.empty_title, self._spec.empty_hint
+                )
                 return
 
             for entry in self._state.trends:

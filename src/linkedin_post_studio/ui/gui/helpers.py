@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from linkedin_post_studio.domain.post import PostOrigin, PostStatus
+from linkedin_post_studio.domain.post import Post, PostOrigin, PostStatus
 from linkedin_post_studio.domain.post_helpers import (
     toggle_unicode_style,
 )
@@ -170,6 +170,26 @@ class PostFilterValues:
             parse_filter_date(self.date_from),
             parse_filter_date(self.date_to, end_of_day=True),
         )
+
+
+def filter_posts_by_text(
+    posts: list[Post],
+    query: str,
+    *,
+    limit: int | None = None,
+    empty_returns_all: bool = True,
+) -> list[Post]:
+    needle = query.strip().lower()
+    if not needle:
+        if not empty_returns_all:
+            return []
+        return posts[:limit] if limit is not None else posts
+    matches = [
+        p
+        for p in posts
+        if needle in p.body.lower() or any(needle in tag.lower() for tag in p.hashtags)
+    ]
+    return matches[:limit] if limit is not None else matches
 
 
 def find_textarea_js(editor_id: int) -> str:
