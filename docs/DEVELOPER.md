@@ -4,7 +4,7 @@
 
 ## Architecture Overview
 
-LinkedIn Post Studio follows a **Hexagonal (Ports & Adapters)** layout: core domain models and protocols have zero dependencies on CrewAI, LLM SDKs, SQLite, DuckDuckGo, NiceGUI, or Click.
+LinkedIn Post Studio follows a **Hexagonal (Ports & Adapters)** layout: core domain models and protocols have zero dependencies on CrewAI, LLM SDKs, SQLite, Google News RSS, NiceGUI, or Click.
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
     CLI["ui/cli (Click + Rich)"] --> UC
     UC --> DOM["domain/ (Models & Protocols)"]
     AI["adapters/ai_workflow (CrewAI)"] -.implements.-> DOM
-    WEB["adapters/web_research (ddgs)"] -.implements.-> DOM
+    WEB["adapters/web_research (Google News RSS)"] -.implements.-> DOM
     EMB["adapters/embedding (Sentence-Transformers)"] -.implements.-> DOM
     DB["adapters/persistence (SQLite + FTS5)"] -.implements.-> DOM
     CFG["config.py + config_store.py + app_context.py"] --> GUI
@@ -37,7 +37,7 @@ Detailed C4 component diagrams live in [src/linkedin_post_studio/README.md](../s
 | `use_case/post_management/` | Atomic post + embedding writes, deletes, and batch stale re-embedding (`PostStoreManagementService`). | Coordinates `PostStorage` + `PostEmbeddingStorage` inside `UnitOfWork`, including `reembed_stale_posts(embedding_model)`. | Pure Python | [post_management/README.md](../src/linkedin_post_studio/use_case/post_management/README.md) |
 | `use_case/linkedin_ingestion/` | LinkedIn `Shares.csv` parsing, mapping, and batch import. | Two-step preview & commit; normalizes Unicode/CSV quote artifacts via `sanitize_body`. | stdlib `csv` | [linkedin_ingestion/README.md](../src/linkedin_post_studio/use_case/linkedin_ingestion/README.md) |
 | `adapters/ai_workflow/` | `WriterCrew` (`CrewaiDraftWriter`) and `ResearcherCrew` (`CrewaiTrendResearcher`), LLM factory, prompt formatting, and error redaction. | Raw provider errors are translated and redacted in `llm_errors.py` (no keys or raw JSON in UI/CLI). `CrewaiSearchTool` caps searches at 3 calls and records authoritative `seen_hits` so `source_name`, `category`, `published_at`, and URLs are deterministically grounded. | CrewAI (Gemini, OpenAI, Anthropic, Ollama) | [ai_workflow/README.md](../src/linkedin_post_studio/adapters/ai_workflow/README.md) |
-| `adapters/web_research/` | Keyless web search (`DuckDuckGoSearchTool`). | `ddgs.news` primary (`bing,duckduckgo`) with `ddgs.text` fallback (`yahoo,duckduckgo,brave,startpage`), strict `site:<domain>` + `urlsplit` host filtering, `recency_days=0` → `timelimit=None`. | `ddgs` | [web_research/README.md](../src/linkedin_post_studio/adapters/web_research/README.md) |
+| `adapters/web_research/` | Keyless web search (`GoogleNewsRssSearchTool`). | Pure-stdlib Google News RSS (`en-US`), domain-OR batching (up to 6 domains/request), bounded hit cap (max 20), recency-relaxation retry, `<source url>` attribution, and English-only filtering. | stdlib `urllib` + `xml.etree` | [web_research/README.md](../src/linkedin_post_studio/adapters/web_research/README.md) |
 | `adapters/embedding/` | Local dense embeddings (`PyTorchEmbeddingGenerator`). | Default `BAAI/bge-base-en-v1.5` (~440 MB, 768-d; `bge-large` available as preset); batched `embed_texts`; auto-detects `cuda`/`mps`/`cpu`. | `sentence-transformers`, PyTorch, NumPy | [embedding/README.md](../src/linkedin_post_studio/adapters/embedding/README.md) |
 | `adapters/persistence/` | SQLite storage, FTS5 full-text search, cosine vector retrieval, and hashtag clustering. | Strict `model_name` + `dimensions` filtering on embeddings; WAL + FK constraints; triggers keep FTS5 synchronized. | SQLite3, NumPy | [persistence/README.md](../src/linkedin_post_studio/adapters/persistence/README.md) |
 | `ui/gui/` | Native desktop studio (`lips-gui`, powered by NiceGUI + `pywebview`): Draft workspace, Context Studio (Voice/Knowledge/Trends with Stop button), Posts (Add/Import/Edit/Delete), Insights, Config. | Thin NiceGUI views backed by NiceGUI-free `*_state.py` / `helpers.py` modules for unit testing. Standalone native window by default (browser fallback via `LIPS_BROWSER=1`), localhost-only (`127.0.0.1`), `GuiDraftSession` reload persistence, bundled `assets/{logo.png,app.icns,app.ico}`, light & blue-grey dark themes. | NiceGUI, `pywebview` | [gui/README.md](../src/linkedin_post_studio/ui/gui/README.md) |

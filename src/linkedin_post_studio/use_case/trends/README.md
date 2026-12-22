@@ -17,8 +17,8 @@ sequenceDiagram
     participant Researcher as TrendResearcher
     participant Bridge as CrewaiSearchTool
     participant Tool as TrendSearchTool
-    participant DDG as DuckDuckGo
-    Note over User, DDG: Research Trends Operation
+    participant GNews as Google News RSS
+    Note over User, GNews: Research Trends Operation
     User ->> Service: research(query, source_names, categories, max_results, recency_days)
     activate Service
     Note over Service: Validate query & resolve enabled/named/area-filtered sources
@@ -30,13 +30,13 @@ sequenceDiagram
         Note over Bridge: Narrow to topic-matching sources (name/area)
         Bridge ->> Tool: search(TrendResearchRequest)
         activate Tool
-        loop For each selected TrendSource
-            Tool ->> DDG: news("site:<domain> <query>", timelimit, max_results) -> fallback text(...)
-            activate DDG
-            DDG -->> Tool: dated search hits (or error -> warning)
-            deactivate DDG
+        loop For each domain batch (up to 6 domains)
+            Tool ->> GNews: RSS "(site:d1 OR site:d2 ...) <query> when:<N>d"
+            activate GNews
+            GNews -->> Tool: Google-ranked dated XML items
+            deactivate GNews
         end
-        Note over Tool: Deduplicate hits by URL
+        Note over Tool: Filter English, map sources, cap hits (recency retry if 0)
         Tool -->> Bridge: TrendResearchResult
         deactivate Tool
         Bridge -->> Researcher: formatted hits (collects warnings)
@@ -66,7 +66,7 @@ sequenceDiagram
 
 Long ideas or multi-sentence drafts make poor literal search queries. `keyword_extractor.py` implements lightweight,
 local [KeyBERT](https://maartengr.github.io/KeyBERT/)-style keyword extraction (zero LLM calls) and builds targeted
-[DuckDuckGo Search Syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/) queries:
+`OR`-joined topic queries:
 
 | Function                                                                                                            | Description                                                                                                                                                                                                                                   |
 |---------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -77,8 +77,8 @@ local [KeyBERT](https://maartengr.github.io/KeyBERT/)-style keyword extraction (
 ### Semantic Relevance Ranking ([ranking.py](ranking.py))
 
 Search engines return raw hits in inconsistent order across multiple sources and queries. Because ranking lives in the
-use-case layer rather than inside a single search adapter, it works identically for `DuckDuckGoSearchTool` and any
-future search backend (RSS, Algolia, Brave API, Tavily).
+use-case layer rather than inside a single search adapter, it works identically for `GoogleNewsRssSearchTool` and any
+future search backend.
 
 | Function                                                                                                                 | Description                                                                                                                                                                                 |
 |--------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -86,39 +86,21 @@ future search backend (RSS, Algolia, Brave API, Tavily).
 
 ### Curated Area-Labeled Sources
 
-Each `TrendSource` includes an optional `category` label (curated macro-areas in `config.py`: `Business & Finance`,
-`Technology`, `Politics`, `Science`, `Sports`, `Culture & Lifestyle`, plus any user-defined area). All **13** default
-English-first presets are free (no paywall) and live-verified via `ddgs.news`:
-- **Enabled by default (5):** `CNBC`, `Ars Technica`, `TechCrunch`, `Politico Europe`, `The Guardian`.
-- **Toggleable presets (8):** `AP News`, `EU-Startups`, `Tech.eu`, `BBC News`, `Phys.org`, `ScienceDaily`, `ESPN`, `NPR`.
+Each `TrendSource` in `[[trends.sources]]` defines a trusted publication/domain (`name`, `target`, `category`, `kind`,
+`enabled`) across curated macro-areas (`Business & Finance`, `Technology`, `Politics`, `Science`, `Sports`,
+`Culture & Lifestyle`, plus any custom area). All **15** default English-first presets are free (no paywall) and
+live-verified on Google News RSS:
+- **Enabled by default (6):** `CNBC`, `Ars Technica`, `TechCrunch`, `The New Stack`, `Politico Europe`, `The Guardian`.
+- **Toggleable presets (9):** `AP News`, `EU-Startups`, `VentureBeat`, `Tech.eu`, `BBC News`, `Phys.org`, `ScienceDaily`, `ESPN`, `NPR`.
 
 Custom sources added by the user persist in `config.toml` until changed.
 
 ## Types of Trend Search
 
-Trend sources are modeled cleanly via `TrendSourceKind` so new source types can be added incrementally without changing
-the core research workflow.
-
-### Implemented
-
-- **Web Domain Search (`web_domain`)**: Queries each configured domain using the `site:<domain> <query>` search operator
-  and an optional recency time window (`d`, `w`, `m`, `y`, or `None` when `recency_days=0` for any time) via keyless
-  `ddgs.news` (`backend="bing,duckduckgo"`, `region="us-en"`) with `ddgs.text`
-  (`backend="yahoo,duckduckgo,brave,startpage"`) fallback, hostname verification, and English-only filtering (rejecting
-  non-English subdomains/path prefixes from `resources/lexicons/` and non-Latin script titles).
-  - Learn more: [DuckDuckGo Search Syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/),
-    [`ddgs` on PyPI](https://pypi.org/project/ddgs/).
-
-### Planned Source Types
-
-The source types below are **planned for future incremental iterations** (not yet implemented):
-
-| Source Type                                           | How It Will Work                                                                      | Learning Resources                                                                                                                                                                        |
-|-------------------------------------------------------|---------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **RSS & Atom Feeds**                                  | Poll publication syndication feeds directly for fresh articles without search latency | [RSS 2.0 Specification](https://www.rssboard.org/rss-specification), [Atom Syndication Format (RFC 4287)](https://datatracker.ietf.org/doc/html/rfc4287), [`feedparser` Docs](https://feedparser.readthedocs.io/) |
-| **Hacker News API**                                   | Dedicated Algolia API adapter with points/comment ranking                             | [Hacker News Search API (Algolia)](https://hn.algolia.com/api)                                                                                                                            |
-| **Reddit Subreddits**                                 | Pull topical community threads from curated subreddits via feed endpoints             | [Reddit RSS Feeds Guide](https://www.reddit.com/wiki/rss/)                                                                                                                                |
-| **Dedicated Search API Providers (`TrendSearchTool`)** | Swap `DuckDuckGoSearchTool` for an API-backed search adapter implementing `TrendSearchTool` | [Tavily Search API](https://docs.tavily.com/), [Brave Search API](https://brave.com/search/api/)                                                                                          |
+| Search Type | Status | What It Does | User Interaction |
+|---|---|---|---|
+| **Web Domain Search (`web_domain`)** | **Implemented** | Searches your configured publications (`[[trends.sources]]`) via keyless, pure-stdlib **Google News RSS** (`en-US`, domain-OR batching, bounded hit cap, automatic recency-relaxation fallback, English-only filter) so the AI Researcher can synthesize grounded Trend Briefs. | On-demand: enter an idea or topic chips and click **Research**. |
+| **RSS & Atom Feeds (`rss_feed`)** | **Planned** | Polls publication feeds directly to surface fresh stories by category without requiring a search query. | Proactive: browse clickable "Trending Now" chips by area and attach them as draft context. |
 
 ### Integrations
 
@@ -146,8 +128,8 @@ The source types below are **planned for future incremental iterations** (not ye
       implementation of the `TrendResearcher` contract.
 3. [TrendSearchTool](../../domain/trends.py) (from domain): the tool protocol used to fetch raw `TrendItem` candidates
    from configured sources.
-    - [DuckDuckGoSearchTool](../../adapters/web_research/ddg_search_tool.py) (from `web_research`): the `web_domain`
-      implementation backed by `ddgs`.
+    - [GoogleNewsRssSearchTool](../../adapters/web_research/google_news_rss_tool.py) (from `web_research`): the
+      keyless, pure-stdlib `web_domain` implementation backed by Google News RSS.
 4. [EmbeddingGenerator](../../domain/embedding.py) (from domain): provides batched `embed_texts` embeddings used by
    [keyword_extractor.py](keyword_extractor.py) for semantic candidate ranking and by [ranking.py](ranking.py) for
    engine-agnostic trend relevance ranking.

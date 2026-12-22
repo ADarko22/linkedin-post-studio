@@ -1,4 +1,4 @@
-# Non-English subdomain labels rejected by DuckDuckGo English-only trend search.
+# Non-English subdomain labels rejected by English-only trend search.
 # One lowercase label per line; lines starting with # are ignored.
 arabic
 ar

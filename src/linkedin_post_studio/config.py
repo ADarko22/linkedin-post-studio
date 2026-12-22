@@ -343,85 +343,27 @@ TREND_SOURCE_CATEGORIES: tuple[str, ...] = (
     "Culture & Lifestyle",
 )
 
-DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = (
-    TrendSource(
-        name="CNBC",
-        target="cnbc.com",
-        category=_CAT_BUSINESS,
-        enabled=True,
-    ),
-    TrendSource(
-        name="AP News",
-        target="apnews.com",
-        category=_CAT_BUSINESS,
-        enabled=False,
-    ),
-    TrendSource(
-        name="EU-Startups",
-        target="eu-startups.com",
-        category=_CAT_BUSINESS,
-        enabled=False,
-    ),
-    TrendSource(
-        name="Ars Technica",
-        target="arstechnica.com",
-        category="Technology",
-        enabled=True,
-    ),
-    TrendSource(
-        name="TechCrunch",
-        target="techcrunch.com",
-        category="Technology",
-        enabled=True,
-    ),
-    TrendSource(
-        name="Tech.eu",
-        target="tech.eu",
-        category="Technology",
-        enabled=False,
-    ),
-    TrendSource(
-        name="Politico Europe",
-        target="politico.eu",
-        category="Politics",
-        enabled=True,
-    ),
-    TrendSource(
-        name="BBC News",
-        target="bbc.com",
-        category="Politics",
-        enabled=False,
-    ),
-    TrendSource(
-        name="Phys.org",
-        target="phys.org",
-        category="Science",
-        enabled=False,
-    ),
-    TrendSource(
-        name="ScienceDaily",
-        target="sciencedaily.com",
-        category="Science",
-        enabled=False,
-    ),
-    TrendSource(
-        name="ESPN",
-        target="espn.com",
-        category="Sports",
-        enabled=False,
-    ),
-    TrendSource(
-        name="The Guardian",
-        target="theguardian.com",
-        category="Culture & Lifestyle",
-        enabled=True,
-    ),
-    TrendSource(
-        name="NPR",
-        target="npr.org",
-        category="Culture & Lifestyle",
-        enabled=False,
-    ),
+_DEFAULT_TREND_SOURCE_ROWS: tuple[tuple[str, str, str, bool], ...] = (
+    ("CNBC", "cnbc.com", _CAT_BUSINESS, True),
+    ("AP News", "apnews.com", _CAT_BUSINESS, False),
+    ("EU-Startups", "eu-startups.com", _CAT_BUSINESS, False),
+    ("Ars Technica", "arstechnica.com", "Technology", True),
+    ("TechCrunch", "techcrunch.com", "Technology", True),
+    ("The New Stack", "thenewstack.io", "Technology", True),
+    ("VentureBeat", "venturebeat.com", "Technology", False),
+    ("Tech.eu", "tech.eu", "Technology", False),
+    ("Politico Europe", "politico.eu", "Politics", True),
+    ("BBC News", "bbc.com", "Politics", False),
+    ("Phys.org", "phys.org", "Science", False),
+    ("ScienceDaily", "sciencedaily.com", "Science", False),
+    ("ESPN", "espn.com", "Sports", False),
+    ("The Guardian", "theguardian.com", "Culture & Lifestyle", True),
+    ("NPR", "npr.org", "Culture & Lifestyle", False),
+)
+
+DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = tuple(
+    TrendSource(name=name, target=target, category=category, enabled=enabled)
+    for name, target, category, enabled in _DEFAULT_TREND_SOURCE_ROWS
 )
 
 

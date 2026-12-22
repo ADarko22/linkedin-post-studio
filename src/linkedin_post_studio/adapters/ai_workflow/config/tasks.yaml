@@ -89,10 +89,10 @@ research_trends:
 
     - Use your search tool (`search_trend_sources`) to look up English-language articles on the configured sources covering {recency_window}. Ignore any non-English snippets and write all findings strictly in English.
     - Match sources to each topic: pass `source_names` with only the source names or area labels shown in brackets in `<sources>` that fit the topic instead of searching unrelated publications (for example, `Technology` or `Business & Finance` for AI startups, or `Politics` for EU legislation).
-    - Run 1 focused topic per `search_trend_sources` call using 2-4 plain unquoted keywords (for example, if `<topic>` contains `A OR B`, call `search_trend_sources` with `A` and separately with `B`). Never combine OR clauses, quotes, or multi-sentence prose in a single tool call.
+    - Run 1 focused topic per `search_trend_sources` call using 2-3 plain unquoted keywords across distinct angles of `<topic>` (for example, if `<topic>` contains `A OR B`, call `search_trend_sources` with `A` and separately with `B`). Never combine OR clauses, quotes, or multi-sentence prose in a single tool call.
     - If a search returns no hits, broaden the keywords for that topic and retry once, then stop and synthesize your findings.
     - Prioritize concrete, high-signal developments (product launches, data points, benchmarks, funding/earnings, policy shifts) over generic listicles or PR fluff.
-    - SYNTHESIZE TRENDS (DO NOT JUST COPY NEWS HEADLINES): Group related findings into up to {max_results} clear, distinct **Trend Briefs** relevant to the user's topic. For each trend brief provide:
+    - SYNTHESIZE TRENDS (DO NOT JUST COPY NEWS HEADLINES): Group related findings across publications into up to {max_results} clear, distinct **Trend Briefs** relevant to the user's topic. Never fabricate statistics, dates, or claims not supported by the returned hits. For each trend brief provide:
       * `title`: A crisp, trend-level headline describing the shift or theme (not just a verbatim article title unless a single landmark event defines the trend).
       * `category`: The primary `[Area]` label from `<sources>` that this trend belongs to.
       * `summary`: 1 concise sentence for quick scanning.

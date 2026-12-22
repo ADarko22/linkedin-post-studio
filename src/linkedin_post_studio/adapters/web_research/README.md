@@ -1,68 +1,52 @@
 # LinkedIn Post Studio – Web Research
 
-This directory contains web-search tool adapters that implement the domain `TrendSearchTool` protocol for fetching raw
-trend items from configured sources.
+This directory contains web-search tool adapters implementing the domain `TrendSearchTool` protocol for fetching grounded
+articles from configured publications.
 
-## Main Components
+## Main Component
 
-### 1. [ddg_search_tool.py](ddg_search_tool.py)
+### [google_news_rss_tool.py](google_news_rss_tool.py)
 
-`DuckDuckGoSearchTool` implements `TrendSearchTool` using [`ddgs`](https://pypi.org/project/ddgs/) for `web_domain`
-sources.
+`GoogleNewsRssSearchTool` implements `TrendSearchTool` using **100% Python stdlib** (`urllib.request`, `urllib.parse`,
+`xml.etree.ElementTree`, `email.utils.parsedate_to_datetime`) against Google News RSS Search
+(`https://news.google.com/rss/search`)—zero extra dependencies and zero API keys.
 
-| Method                                                         | Description                                                                                                                                                            |
-|----------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `search(request: TrendResearchRequest) -> TrendResearchResult` | Queries each source with `site:<target> <query>` using `ddgs.news` (`backend="bing,duckduckgo"`, `region="us-en"`) first, falling back to `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`, `region="us-en"`) when no on-domain English news hits are returned; populates `published_at` and `category`, deduplicates by URL, and collects warnings. |
+| Method | Description |
+|---|---|
+| `search(request: TrendResearchRequest) -> TrendResearchResult` | Batches configured `web_domain` sources into domain-scoped Google News RSS queries, parses dated English hits, maps each `<source url>` back to the configured `TrendSource`, caps returned hits, relaxes recency once on empty results, and collects clean user-facing warnings. |
 
-An optional `client_factory` constructor argument (defaulting to `DDGS`) allows injecting a fake client in unit tests
-without live network calls.
+An optional `fetch_xml` constructor argument (defaulting to `_default_fetch_xml` with an 8s timeout) allows injecting
+mock XML responses in unit tests without live network calls.
 
-#### Search Backends, Fallback, English Filter & Hostname Verification
+#### Query Strategy, Regional Parameters & Bounds
 
-- **News-First with Text Fallback**: `ddgs.news` (`backend="bing,duckduckgo"`) reliably returns fresh, dated
-  (`date` → `TrendItem.published_at`) articles for `site:<domain>` queries across news publications. When `news()`
-  returns no qualifying hits or fails (for example on personal blogs or non-news sites), `_search_source` falls back
-  once to `ddgs.text` (`backend="yahoo,duckduckgo,brave,startpage"`), normalizing both `url` (news) and `href` (text).
-- **English-First Region (`region="us-en"`) & Language Guard (`_is_english_hit`)**: Requests English-language results
-  from DuckDuckGo and filters out non-English hits by rejecting:
-  - non-English subdomains from [`resources/lexicons/non_english_subdomains.txt`](../../resources/lexicons/non_english_subdomains.txt),
-  - non-English leading URL path prefixes from [`resources/lexicons/non_english_path_prefixes.txt`](../../resources/lexicons/non_english_path_prefixes.txt),
-  - titles containing non-Latin scripts (Cyrillic, Hebrew, Arabic, Devanagari, CJK/Kana/Hangul).
-- **Hostname Verification (`_matches_domain`)**: Drops off-domain results whose parsed URL hostname does not match the
-  configured source domain (exact match or subdomain, normalizing leading `www.`). Each accepted `TrendItem` also
-  inherits `category = source.category.strip()`.
-
-#### Recency Mapping (`recency_days` -> `timelimit`)
-
-DuckDuckGo's `timelimit` parameter uses coarse buckets, mapped from `request.recency_days` by `_timelimit_for`:
-
-| `recency_days` | DuckDuckGo `timelimit` | Meaning                     |
-|----------------|------------------------|-----------------------------|
-| `<= 0`         | `None`                 | Any time (no date filter)   |
-| `1`            | `"d"`                  | Past day                    |
-| `2–7`          | `"w"`                  | Past week                   |
-| `8–31`         | `"m"`                  | Past month                  |
-| `> 31`         | `"y"`                  | Past year                   |
-
-#### URL Deduplication & Generic Warnings
-
-- **Deduplication**: Tracks `seen_urls` across all sources in a single `search()` call and skips hits with missing
-  `title`, missing `url`/`href`, an off-domain host, a non-English URL/title, or a previously seen URL.
-- **Per-Source Fault Isolation**: Each backend attempt is wrapped in a single generic `try ... except Exception`. If
-  `news()` fails, the fallback `text()` attempt still runs cleanly; only if both attempts fail is a plain warning
-  (`"<source.name>: could not fetch results."`) appended to `TrendResearchResult.warnings` so remaining sources still
-  complete normally. If **all** selected sources fail, per-source warnings collapse into a single connectivity message.
+- **Regional Parameters (`_DEFAULT_LOCALE`):** Queries pass `hl=en-US&gl=US&ceid=US:en` for English-first coverage
+  (centralized as a single tuple for future language support).
+- **Domain-OR Batching (`_MAX_DOMAINS_PER_QUERY = 6`):** Groups up to 6 configured domains per HTTP request using
+  `(site:d1 OR site:d2 ...) <query>` (plus `when:<recency_days>d` when `recency_days > 0`). Combining domains keeps URLs
+  compact, minimizes HTTP requests (typically 1–2 per search), avoids rate limiting, and lets Google rank the most
+  relevant stories across publications.
+- **Fair Hit Capping (`_MAX_HITS_PER_SEARCH = 20`):** Caps total hits per call to
+  `min(max(request.max_results * 2, 10), 20)` and divides the cap fairly across batches (`per_batch_cap`) so later
+  batches are never starved while keeping the Researcher AI prompt and semantic reranking fast.
+- **Source Attribution & English Guard:** Matches `<source url>` against the batch's `TrendSource.target` via
+  `_matches_domain`, inherits `source_name` and `category`, strips trailing `" - <Publisher>"` suffixes from titles,
+  parses RFC-2822 `pubDate` into `YYYY-MM-DD`, deduplicates URLs, and rejects non-English hits via
+  [`resources/lexicons/non_english_subdomains.txt`](../../resources/lexicons/non_english_subdomains.txt),
+  [`resources/lexicons/non_english_path_prefixes.txt`](../../resources/lexicons/non_english_path_prefixes.txt), and
+  `_NON_LATIN_SCRIPT_RE`.
+- **Recency Relaxation Fallback:** If `request.recency_days > 0` returns 0 hits with no network errors, retries **once**
+  without `when:` on the same domains and appends `"No results found in the last N day(s); broadened to any time."`.
+- **Simple Generic Error Handling:** Each batch fetch/parse is wrapped in a single `try ... except Exception` (logged
+  with `exc_info=True`). If all batches fail, returns a single clean user-facing warning without leaking raw tracebacks.
 
 ## Swapping Search Tool Adapters
 
-Because the researcher depends only on the `TrendSearchTool` protocol (`search(request: TrendResearchRequest) -> TrendResearchResult`),
-you can swap in another search provider (such as [Tavily](https://docs.tavily.com/), [Brave Search API](https://brave.com/search/api/),
-or a future RSS/API adapter) by implementing `TrendSearchTool` and wiring it into `CrewaiTrendResearcher` in
-[app_context.py](../../app_context.py).
+Because the researcher depends only on `TrendSearchTool` (`search(request: TrendResearchRequest) -> TrendResearchResult`),
+alternative backends can be wired in [app_context.py](../../app_context.py) without changing domain or use-case code.
 
 ### External Boundaries
 
-1. [TrendSearchTool](../../domain/trends.py) (from domain): the contract implemented by web search adapters.
-2. [TrendResearchRequest](../../domain/trends.py), [TrendResearchResult](../../domain/trends.py), and
-   [TrendItem](../../domain/trends.py) (from domain): input and output models crossing the adapter boundary.
-3. [**`ddgs`**](https://pypi.org/project/ddgs/): third-party DuckDuckGo search client used by `DuckDuckGoSearchTool`.
+1. [TrendSearchTool](../../domain/trends.py), [TrendResearchRequest](../../domain/trends.py),
+   [TrendResearchResult](../../domain/trends.py), and [TrendItem](../../domain/trends.py) (from domain).
+2. [`resources/lexicons/`](../../resources/lexicons/): non-English subdomain and path-prefix lexicons.

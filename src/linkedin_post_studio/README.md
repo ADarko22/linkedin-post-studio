@@ -133,7 +133,7 @@ C4Component
 
 ### Trends Research & Insights Components
 
-- **Trends Research** ([`use_case/trends/README.md`](use_case/trends/README.md)): `TrendResearchService` coordinates `CrewaiTrendResearcher` (backed by `DuckDuckGoSearchTool`) and `EmbeddingGenerator` to extract keywords, run grounded multi-area web research, and rank synthesized `TrendItem` briefs.
+- **Trends Research** ([`use_case/trends/README.md`](use_case/trends/README.md)): `TrendResearchService` coordinates `CrewaiTrendResearcher` (backed by `GoogleNewsRssSearchTool`) and `EmbeddingGenerator` to extract keywords, run grounded multi-area web research, and rank synthesized `TrendItem` briefs.
 - **Insights** ([`use_case/insights/README.md`](use_case/insights/README.md)): `InsightsService` serves both hashtag clusters (via `PostStorage`) and local semantic topic clusters (via `PostEmbeddingStorage` + pure-`numpy` mean-centered UPGMA and weighted c-TF-IDF / centroid labeling).
 
 _Note: visualize it on [mermaid.ai](https://mermaid.ai/live) if the Markdown render doesn't work._

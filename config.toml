@@ -60,6 +60,20 @@ kind = "web_domain"
 enabled = true
 
 [[trends.sources]]
+name = "The New Stack"
+target = "thenewstack.io"
+category = "Technology"
+kind = "web_domain"
+enabled = true
+
+[[trends.sources]]
+name = "VentureBeat"
+target = "venturebeat.com"
+category = "Technology"
+kind = "web_domain"
+enabled = false
+
+[[trends.sources]]
 name = "Tech.eu"
 target = "tech.eu"
 category = "Technology"
