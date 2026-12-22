@@ -86,7 +86,14 @@ def test_build_llm_online_constructs_supported_providers(
     if expected_provider == "gemini":
         assert getattr(llm, "max_output_tokens", None) == 1024
         assert getattr(llm, "client_params", None) == {
-            "http_options": {"timeout": DEFAULT_LLM_TIMEOUT_SEC * 1000}
+            "http_options": {
+                "timeout": DEFAULT_LLM_TIMEOUT_SEC * 1000,
+                "retry_options": {
+                    "attempts": 2,
+                    "initial_delay": 1.0,
+                    "max_delay": 4.0,
+                },
+            }
         }
     else:
         assert getattr(llm, "max_tokens", None) == 1024

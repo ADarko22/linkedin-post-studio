@@ -165,6 +165,8 @@ class ResearcherCrew:
             config=config["trend_researcher"],
             tools=[self._search_tool],
             max_iter=4,
+            max_retry_limit=0,
+            max_execution_time=90,
             verbose=True,
             llm=self._llm,
         )

@@ -20,7 +20,13 @@ class WriterCrew:
     @agent
     def writer(self) -> Agent:
         config = cast(dict[str, Any], self.agents_config)
-        return Agent(config=config["writer"], verbose=True, llm=self._llm)
+        return Agent(
+            config=config["writer"],
+            max_retry_limit=0,
+            max_execution_time=90,
+            verbose=True,
+            llm=self._llm,
+        )
 
     @task
     def write_post(self) -> Task:

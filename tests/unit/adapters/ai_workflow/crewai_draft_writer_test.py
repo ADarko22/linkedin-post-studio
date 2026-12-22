@@ -97,6 +97,15 @@ def test_format_llm_error_timeout_and_503() -> None:
         == "The LLM provider is temporarily unavailable or timed out. "
         "Please try again in a moment."
     )
+    assert (
+        format_llm_error(
+            RuntimeError("Server disconnected without sending a response."),
+            model="gemini/gemini-3.5-flash-lite",
+            operation="Trend research",
+        )
+        == "Google Gemini is temporarily unavailable or timed out. "
+        "Please try again in a moment."
+    )
 
 
 def test_format_llm_error_unauthenticated_and_cause_status_code() -> None:

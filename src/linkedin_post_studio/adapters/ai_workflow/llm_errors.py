@@ -78,6 +78,10 @@ _TRANSIENT_MARKERS = (
     "service unavailable",
     "temporarily unavailable",
     "bad gateway",
+    "remoteprotocolerror",
+    "server disconnected",
+    "connection reset",
+    "broken pipe",
 )
 
 

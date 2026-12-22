@@ -12,7 +12,12 @@ from linkedin_post_studio.config import (
     resolve_llm_provider,
 )
 
-DEFAULT_LLM_TIMEOUT_SEC = 60
+DEFAULT_LLM_TIMEOUT_SEC = 45
+_GEMINI_RETRY_OPTIONS: dict[str, int | float] = {
+    "attempts": 2,
+    "initial_delay": 1.0,
+    "max_delay": 4.0,
+}
 
 
 def build_llm(
@@ -39,12 +44,15 @@ def build_llm(
 
     provider = resolve_llm_provider(llm_settings.model)
     # CrewAI's native Gemini provider uses `max_output_tokens` and ignores `timeout`,
-    # requiring `client_params.http_options.timeout` (milliseconds) to avoid infinite hangs.
+    # requiring `client_params.http_options` to bound both request timeout and SDK retries.
     provider_kwargs: dict[str, Any] = (
         {
             "max_output_tokens": llm_settings.max_tokens,
             "client_params": {
-                "http_options": {"timeout": DEFAULT_LLM_TIMEOUT_SEC * 1000}
+                "http_options": {
+                    "timeout": DEFAULT_LLM_TIMEOUT_SEC * 1000,
+                    "retry_options": dict(_GEMINI_RETRY_OPTIONS),
+                }
             },
         }
         if provider is not None and provider.id == "gemini"
