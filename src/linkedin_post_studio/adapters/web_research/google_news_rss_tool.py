@@ -180,7 +180,10 @@ def _parse_batchexecute_url(raw_response: str) -> str | None:
                 and frame[1] == "Fbv4je"
                 and isinstance(frame[2], str)
             ):
-                inner = json.loads(frame[2])
+                try:
+                    inner = json.loads(frame[2])
+                except json.JSONDecodeError:
+                    continue
                 if isinstance(inner, list) and len(inner) >= 2:
                     candidate = str(inner[1]).strip()
                     if _is_direct_publisher_url(candidate):

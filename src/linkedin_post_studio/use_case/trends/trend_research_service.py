@@ -43,6 +43,19 @@ class TrendResearchService:
         self._settings = settings
         self._embedding_generator = embedding_generator
 
+    def _rank_if_needed(
+        self,
+        items: list[TrendItem],
+        query: str,
+        *,
+        on_progress: Callable[[str], None] | None = None,
+    ) -> list[TrendItem]:
+        if self._embedding_generator is None or len(items) <= 1:
+            return items
+        if on_progress is not None:
+            on_progress("Ranking trends by relevance...")
+        return rank_trends_by_relevance(items, query, self._embedding_generator)
+
     def research(
         self,
         query: str,
@@ -68,14 +81,8 @@ class TrendResearchService:
             else self._settings.recency_days,
         )
         result = self._researcher.research(request)
-        if self._embedding_generator is not None and len(result.items) > 1:
-            ranked = rank_trends_by_relevance(
-                result.items,
-                cleaned_query,
-                self._embedding_generator,
-            )
-            return result.model_copy(update={"items": ranked})
-        return result
+        ranked = self._rank_if_needed(list(result.items), cleaned_query)
+        return result.model_copy(update={"items": ranked})
 
     def research_groups(
         self,
@@ -107,13 +114,7 @@ class TrendResearchService:
             partial_items=partial_items,
             on_progress=on_progress,
         )
-
-        if self._embedding_generator is not None and len(items) > 1:
-            if on_progress is not None:
-                on_progress("Ranking trends by relevance...")
-            items = rank_trends_by_relevance(
-                items, cleaned_full, self._embedding_generator
-            )
+        items = self._rank_if_needed(items, cleaned_full, on_progress=on_progress)
         return TrendResearchResult(query=cleaned_full, items=items, warnings=warnings)
 
     def _build_group_requests(

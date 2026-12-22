@@ -5,7 +5,6 @@ import logging
 import threading
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import urlsplit
 
 from nicegui import ui
 
@@ -30,6 +29,11 @@ from linkedin_post_studio.ui.gui.styles import (
     ThemeColor,
     area_color_class,
 )
+from linkedin_post_studio.ui.gui.trend_reader_modal import (
+    TrendReaderModal,
+    render_trend_meta_pills,
+    safe_http_url,
+)
 from linkedin_post_studio.use_case.trends.keyword_extractor import (
     extract_trend_keywords,
     needs_keyword_extraction,
@@ -38,188 +42,12 @@ from linkedin_post_studio.use_case.trends.keyword_extractor import (
 logger = logging.getLogger(__name__)
 
 
-def _safe_http_url(raw: str) -> str:
-    url = raw.strip()
-    parsed = urlsplit(url)
-    return url if parsed.scheme in {"http", "https"} and parsed.netloc else ""
-
-
 def _set_trend_card_selected(card: ui.card, selected: bool) -> None:
     post_cards.set_card_muted(card, not selected)
     if selected:
         card.classes(add=LayoutClass.TREND_CARD_SELECTED)
     else:
         card.classes(remove=LayoutClass.TREND_CARD_SELECTED)
-
-
-def _render_trend_meta_pills(area: str, source_badge: str, date_str: str) -> bool:
-    """Render area pill, source badge (if distinct from area), and date; return whether any rendered."""
-    show_source = bool(source_badge and source_badge.casefold() != area.casefold())
-    if not (area or show_source or date_str):
-        return False
-    if area:
-        ui.label(area).classes(f"{LayoutClass.AREA_PILL} {area_color_class(area)}")
-    if show_source:
-        primitives.pill(source_badge)
-    if date_str:
-        primitives.text(date_str, tone="muted", shrink=True)
-    return True
-
-
-class TrendReaderModal:
-    """Rich detail modal for reading a synthesized trend brief and its backing sources."""
-
-    def __init__(self) -> None:
-        with layout.modal_dialog("lg", blur="blur(3px)") as (dialog, _):
-            self._dialog = dialog
-            self._current_item: TrendItem | None = None
-            header = layout.modal_header("Trend Brief", on_close=dialog.close)
-            with header.actions_row:
-                primitives.icon_button(
-                    "content_copy",
-                    tooltip="Copy brief to clipboard",
-                    on_click=self._copy_brief,
-                )
-            self._title = header.title_label
-            self._meta_row = primitives.row(gap="sm", shrink=True, wrap=True)
-            with primitives.scroll_box(height="xl"):
-                self._body = primitives.column(gap="lg")
-            self._footer = primitives.row(justify="end", shrink=True)
-
-    def _copy_brief(self) -> None:
-        item = self._current_item
-        if item is None:
-            primitives.copy_to_clipboard("")
-            return
-        parts = [item.title]
-        if item.summary.strip():
-            parts.append(item.summary.strip())
-        if item.details.strip() and item.details.strip() != item.summary.strip():
-            parts.append(item.details.strip())
-        if takeaways := [pt.strip() for pt in item.key_takeaways if pt.strip()]:
-            parts.append("\n".join(f"• {pt}" for pt in takeaways))
-        if item.linkedin_angle.strip():
-            parts.append(f"LinkedIn angle: {item.linkedin_angle.strip()}")
-        if url := _safe_http_url(item.url):
-            parts.append(url)
-        primitives.copy_to_clipboard("\n\n".join(parts))
-
-    def open(self, item: TrendItem) -> None:
-        self._current_item = item
-        self._title.set_text(item.title)
-        self._meta_row.clear()
-        with self._meta_row:
-            has_meta = _render_trend_meta_pills(
-                item.category.strip(),
-                item.source_name.strip(),
-                format_trend_date(item.published_at),
-            )
-        self._meta_row.set_visibility(has_meta)
-
-        self._body.clear()
-        with self._body:
-            self._render_body(item)
-
-        url = _safe_http_url(item.url)
-        self._footer.clear()
-        with self._footer:
-            primitives.button("Close", variant="flat", on_click=self._dialog.close)
-            if url:
-                with ui.link("", url, new_tab=True).classes("no-underline"):
-                    primitives.button(
-                        "Open Primary Source",
-                        icon="open_in_new",
-                        variant="primary",
-                    )
-
-        self._dialog.open()
-
-    def _render_body(self, item: TrendItem) -> None:
-        summary = item.summary.strip()
-        details = item.details.strip()
-        if summary or details:
-            with primitives.column(gap="sm"):
-                with primitives.row(full_width=False, gap="xs", shrink=True):
-                    primitives.icon(
-                        "trending_up", size="16px", color=ThemeColor.PRIMARY
-                    )
-                    ui.label("TREND ANALYSIS").classes(LayoutClass.FILTER_SECTION_LABEL)
-                if summary:
-                    ui.label(summary).classes(LayoutClass.BRIEF_LEAD)
-                if details and details != summary:
-                    primitives.text(details, tone="prose")
-        else:
-            primitives.text("No analysis provided.", tone="muted")
-
-        takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
-        if takeaways:
-            with ui.element("div").classes(LayoutClass.BRIEF_TAKEAWAYS):
-                with primitives.row(full_width=False, gap="xs", shrink=True):
-                    primitives.icon(
-                        "fact_check", size="16px", color=ThemeColor.POSITIVE
-                    )
-                    ui.label("KEY TAKEAWAYS").classes(LayoutClass.FILTER_SECTION_LABEL)
-                for point in takeaways:
-                    with primitives.row(align="start", gap="sm", no_wrap=True):
-                        primitives.icon(
-                            "check_circle_outline",
-                            size="15px",
-                            color=ThemeColor.POSITIVE,
-                        ).classes("mt-0.5 shrink-0")
-                        primitives.text(point, tone="body").classes(
-                            LayoutClass.GROW_FLEX
-                        )
-
-        if angle := item.linkedin_angle.strip():
-            with ui.element("div").classes(LayoutClass.ANGLE_BOX):
-                with primitives.row(full_width=False, gap="xs", shrink=True):
-                    primitives.icon("lightbulb", size="16px", color=ThemeColor.WARNING)
-                    ui.label("LINKEDIN ANGLE").classes(LayoutClass.FILTER_SECTION_LABEL)
-                ui.label(angle).classes(LayoutClass.BRIEF_LEAD)
-
-        evidence_links = [
-            (ev, ev_url) for ev in item.evidence if (ev_url := _safe_http_url(ev.url))
-        ]
-        primary_url = _safe_http_url(item.url)
-        if evidence_links:
-            with primitives.column(gap="xs"):
-                with primitives.row(full_width=False, gap="xs", shrink=True):
-                    primitives.icon("link", size="16px", color=ThemeColor.PRIMARY)
-                    ui.label(f"BACKING SOURCES ({len(evidence_links)})").classes(
-                        LayoutClass.FILTER_SECTION_LABEL
-                    )
-                for ev, ev_url in evidence_links:
-                    with (
-                        ui.element("div").classes(LayoutClass.BRIEF_SOURCE_ROW),
-                        primitives.row(
-                            justify="between", align="center", gap="sm", wrap=True
-                        ),
-                    ):
-                        with primitives.row(
-                            full_width=False, gap="xs", no_wrap=True
-                        ).classes(LayoutClass.GROW_FLEX):
-                            primitives.icon(
-                                "open_in_new", size="14px", color=ThemeColor.PRIMARY
-                            ).classes("shrink-0")
-                            ui.link(
-                                ev.title.strip() or ev_url, ev_url, new_tab=True
-                            ).classes(f"{LayoutClass.LINK} {LayoutClass.GROW_FLEX}")
-                        with primitives.row(
-                            full_width=False, gap="xs", shrink=True, no_wrap=True
-                        ):
-                            if ev.source_name.strip():
-                                primitives.pill(ev.source_name.strip())
-                            if ev_date := format_trend_date(ev.published_at):
-                                primitives.text(ev_date, tone="muted", shrink=True)
-        elif primary_url:
-            with primitives.column(gap="xs"):
-                with primitives.row(full_width=False, gap="xs", shrink=True):
-                    primitives.icon("link", size="16px", color=ThemeColor.PRIMARY)
-                    ui.label("SOURCE").classes(LayoutClass.FILTER_SECTION_LABEL)
-                with ui.element("div").classes(LayoutClass.BRIEF_SOURCE_ROW):
-                    ui.link(primary_url, primary_url, new_tab=True).classes(
-                        f"{LayoutClass.LINK} {LayoutClass.BREAK_ALL}"
-                    )
 
 
 class TrendsPane:
@@ -289,10 +117,10 @@ class TrendsPane:
                 with (
                     ui.element("button")
                     .props("type=button")
-                    .classes("lips-ctx-trigger")
+                    .classes(LayoutClass.CTX_TRIGGER)
                     .tooltip(
                         "Time window for trend sources (Any time includes older coverage)"
-                    ) as freshness_btn
+                    )
                 ):
                     primitives.icon("schedule", size="xs", color=ThemeColor.PRIMARY)
                     self._freshness_lbl = ui.label("").classes("text-xs")
@@ -301,7 +129,6 @@ class TrendsPane:
                         self._freshness_menu_box = primitives.column(
                             gap="xs", full_width=False
                         ).classes("min-w-[140px]")
-                freshness_btn.classes(LayoutClass.SHRINK_0)
                 self._clear_btn = primitives.icon_button(
                     "delete_sweep",
                     tooltip="Clear all trend results",
@@ -485,8 +312,8 @@ class TrendsPane:
         card = layout.panel_card(size="compact")
         card.classes(add=area_color_class(area))
         _set_trend_card_selected(card, entry.selected)
-        url = _safe_http_url(item.url)
-        evidence_count = len([ev for ev in item.evidence if _safe_http_url(ev.url)])
+        url = safe_http_url(item.url)
+        evidence_count = len([ev for ev in item.evidence if safe_http_url(ev.url)])
         source_badge = (
             f"{evidence_count} sources"
             if evidence_count > 1
@@ -534,7 +361,7 @@ class TrendsPane:
                     ui.element("div").classes(LayoutClass.CARD_FOOTER_INDENT),
                     primitives.row(gap="xs", wrap=True, shrink=True),
                 ):
-                    _render_trend_meta_pills(area, source_badge, date_str)
+                    render_trend_meta_pills(area, source_badge, date_str)
 
             summary = item.summary.strip()
             has_depth = bool(
