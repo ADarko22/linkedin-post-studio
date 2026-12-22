@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from nicegui import ui
@@ -83,74 +83,155 @@ def _render_clusters(
                 )
 
 
+def _build_semantic_tune_popover(
+    state: InsightsState,
+    on_change: Callable[[], Awaitable[None]],
+) -> None:
+    async def on_threshold_change(e: Any) -> None:
+        if e.value is None or round(float(e.value), 2) == state.similarity_threshold:
+            return
+        state.set_semantic_params(similarity_threshold=float(e.value))
+        threshold_label.set_text(f"{state.similarity_threshold:.2f}")
+        await on_change()
+
+    async def on_min_size_change(e: Any) -> None:
+        if not e.value or int(e.value) == state.min_cluster_size:
+            return
+        state.set_semantic_params(min_cluster_size=int(e.value))
+        await on_change()
+
+    async def on_reset() -> None:
+        state.reset_semantic_params()
+        threshold_slider.set_value(state.similarity_threshold)
+        threshold_label.set_text(f"{state.similarity_threshold:.2f}")
+        min_size_select.set_value(str(state.min_cluster_size))
+        await on_change()
+
+    tune_btn = primitives.icon_button(
+        "tune",
+        tooltip="Clustering settings",
+        shrink=True,
+    )
+    with tune_btn, layout.filter_menu(size="sm", anchor="left"):
+        with primitives.column(gap="md"):
+            with primitives.column(gap="xs"):
+                with primitives.row(justify="between", align="center"):
+                    primitives.heading("Similarity", level=2)
+                    threshold_label = primitives.text(
+                        f"{state.similarity_threshold:.2f}",
+                        tone="mono",
+                    )
+                threshold_slider = ui.slider(
+                    min=0.05,
+                    max=0.60,
+                    step=0.05,
+                    value=state.similarity_threshold,
+                    on_change=on_threshold_change,
+                ).classes("w-full")
+                with primitives.row(justify="between"):
+                    primitives.text("Broader", tone="muted")
+                    primitives.text("Narrower", tone="muted")
+            with primitives.column(gap="xs"):
+                primitives.heading("Min posts", level=2)
+                min_size_select = primitives.select_input(
+                    _MIN_SIZE_OPTIONS,
+                    value=str(state.min_cluster_size),
+                    width="full",
+                    compact=True,
+                )
+                min_size_select.on_value_change(on_min_size_change)
+            primitives.separator()
+            with primitives.row(justify="end"):
+                primitives.button("Reset", variant="flat", on_click=on_reset)
+
+
+class _ClusterPostsModal:
+    """Modal showing paginated posts belonging to a selected topic cluster."""
+
+    def __init__(
+        self,
+        ctx: AppContext,
+        state: InsightsState,
+        post_modal: post_modals.ManagedPostModal,
+    ) -> None:
+        self._ctx = ctx
+        self._state = state
+        self._post_modal = post_modal
+
+        with layout.modal_dialog(size="lg") as (self._dialog, _):
+            self._dialog.on("hide", self._clear_active)
+            self._header = layout.modal_header("", on_close=self.close)
+            with primitives.scroll_box(height="md"):
+                self._posts_box = primitives.column()
+            with primitives.row(justify="between", shrink=True):
+                self._pagination = layout.pagination_bar(
+                    "Page 1",
+                    self._on_prev,
+                    self._on_next,
+                )
+                primitives.button("Close", variant="flat", on_click=self.close)
+
+    @property
+    def is_deleted(self) -> bool:
+        return self._dialog.is_deleted
+
+    def _clear_active(self) -> None:
+        self._state.active_cluster = None
+
+    def close(self) -> None:
+        self._clear_active()
+        self._dialog.close()
+
+    async def open(self, cluster: TopicCluster) -> None:
+        self._state.active_cluster = cluster
+        self._state.posts_pages.reset()
+        self._dialog.open()
+        await self.load_posts(cluster)
+
+    async def load_posts(self, cluster: TopicCluster) -> None:
+        posts = await run_blocking(
+            lambda: self._ctx.post_storage.get_all(
+                self._state.build_cluster_posts_query(cluster)
+            ),
+            ctx=self._ctx,
+        )
+        if self._posts_box.is_deleted or self._state.active_cluster != cluster:
+            return
+        self._header.title_label.set_text(f"{cluster.label} · {cluster.count} post(s)")
+        self._pagination.sync(
+            self._state.posts_pages.page,
+            can_prev=self._state.posts_pages.can_go_prev(),
+            can_next=self._state.posts_pages.can_go_next(len(posts)),
+        )
+        post_cards.render_post_list(
+            self._posts_box,
+            posts,
+            self._post_modal.open,
+            empty_message="No posts found in this cluster.",
+        )
+
+    async def _on_prev(self) -> None:
+        if self._state.active_cluster is not None and self._state.posts_pages.prev():
+            await self.load_posts(self._state.active_cluster)
+
+    async def _on_next(self) -> None:
+        if self._state.active_cluster is not None:
+            self._state.posts_pages.next()
+            await self.load_posts(self._state.active_cluster)
+
+
 def build_insights_tab(ctx: AppContext) -> None:
     state = InsightsState(cluster_posts_limit=ctx.config.storage.post_get_all_page_size)
     active_db_path = ctx.config.storage.db_path
     tasks = TaskTracker()
 
+    post_modal = post_modals.ManagedPostModal(ctx)
+    cluster_modal = _ClusterPostsModal(ctx, state, post_modal)
+
     async def refresh_after_mutation() -> None:
         await load_clusters()
         if state.active_cluster is not None:
-            await load_cluster_modal_posts(state.active_cluster)
-
-    post_modal = post_modals.ManagedPostModal(ctx)
-
-    def clear_active_cluster() -> None:
-        state.active_cluster = None
-
-    def close_cluster_modal() -> None:
-        clear_active_cluster()
-        cluster_dialog.close()
-
-    with layout.modal_dialog(size="lg") as (cluster_dialog, _):
-        cluster_dialog.on("hide", clear_active_cluster)
-        cluster_modal_header = layout.modal_header("", on_close=close_cluster_modal)
-        with primitives.scroll_box(height="md"):
-            cluster_posts_box = primitives.column()
-        with primitives.row(justify="between", shrink=True):
-            cluster_posts_pagination = layout.pagination_bar(
-                "Page 1",
-                lambda: on_cluster_posts_prev(),
-                lambda: on_cluster_posts_next(),
-            )
-            primitives.button("Close", variant="flat", on_click=close_cluster_modal)
-
-    async def load_cluster_modal_posts(cluster: TopicCluster) -> None:
-        posts = await run_blocking(
-            lambda: ctx.post_storage.get_all(state.build_cluster_posts_query(cluster)),
-            ctx=ctx,
-        )
-        if cluster_posts_box.is_deleted or state.active_cluster != cluster:
-            return
-        cluster_modal_header.title_label.set_text(
-            f"{cluster.label} · {cluster.count} post(s)"
-        )
-        cluster_posts_pagination.sync(
-            state.posts_pages.page,
-            can_prev=state.posts_pages.can_go_prev(),
-            can_next=state.posts_pages.can_go_next(len(posts)),
-        )
-        post_cards.render_post_list(
-            cluster_posts_box,
-            posts,
-            post_modal.open,
-            empty_message="No posts found in this cluster.",
-        )
-
-    async def open_cluster_modal(cluster: TopicCluster) -> None:
-        state.active_cluster = cluster
-        state.posts_pages.reset()
-        cluster_dialog.open()
-        await load_cluster_modal_posts(cluster)
-
-    async def on_cluster_posts_prev() -> None:
-        if state.active_cluster is not None and state.posts_pages.prev():
-            await load_cluster_modal_posts(state.active_cluster)
-
-    async def on_cluster_posts_next() -> None:
-        if state.active_cluster is not None:
-            state.posts_pages.next()
-            await load_cluster_modal_posts(state.active_cluster)
+            await cluster_modal.load_posts(state.active_cluster)
 
     async def _heal_stale_embeddings_if_needed() -> None:
         if state.mode != ClusterMode.SEMANTIC or ctx.offline:
@@ -186,7 +267,7 @@ def build_insights_tab(ctx: AppContext) -> None:
         _render_clusters(
             cluster_container,
             clusters,
-            open_cluster_modal,
+            cluster_modal.open,
         )
 
     async def on_filters_changed() -> None:
@@ -202,26 +283,6 @@ def build_insights_tab(ctx: AppContext) -> None:
             return
         state.set_mode(ClusterMode(e.value))
         _sync_semantic_controls_visibility()
-        await load_clusters()
-
-    async def on_threshold_change(e: Any) -> None:
-        if e.value is None or round(float(e.value), 2) == state.similarity_threshold:
-            return
-        state.set_semantic_params(similarity_threshold=float(e.value))
-        threshold_label.set_text(f"{state.similarity_threshold:.2f}")
-        await load_clusters()
-
-    async def on_min_size_change(e: Any) -> None:
-        if not e.value or int(e.value) == state.min_cluster_size:
-            return
-        state.set_semantic_params(min_cluster_size=int(e.value))
-        await load_clusters()
-
-    async def on_reset_semantic_params() -> None:
-        state.reset_semantic_params()
-        threshold_slider.set_value(state.similarity_threshold)
-        threshold_label.set_text(f"{state.similarity_threshold:.2f}")
-        min_size_select.set_value(str(state.min_cluster_size))
         await load_clusters()
 
     async def on_toggle_cluster_sort() -> None:
@@ -273,46 +334,7 @@ def build_insights_tab(ctx: AppContext) -> None:
             with primitives.row(
                 full_width=False, gap="xs", align="center", shrink=True
             ) as semantic_controls_row:
-                tune_btn = primitives.icon_button(
-                    "tune",
-                    tooltip="Clustering settings",
-                    shrink=True,
-                )
-                with tune_btn, layout.filter_menu(size="sm", anchor="left"):
-                    with primitives.column(gap="md"):
-                        with primitives.column(gap="xs"):
-                            with primitives.row(justify="between", align="center"):
-                                primitives.heading("Similarity", level=2)
-                                threshold_label = primitives.text(
-                                    f"{state.similarity_threshold:.2f}",
-                                    tone="mono",
-                                )
-                            threshold_slider = ui.slider(
-                                min=0.05,
-                                max=0.60,
-                                step=0.05,
-                                value=state.similarity_threshold,
-                                on_change=on_threshold_change,
-                            ).classes("w-full")
-                            with primitives.row(justify="between"):
-                                primitives.text("Broader", tone="muted")
-                                primitives.text("Narrower", tone="muted")
-                        with primitives.column(gap="xs"):
-                            primitives.heading("Min posts", level=2)
-                            min_size_select = primitives.select_input(
-                                _MIN_SIZE_OPTIONS,
-                                value=str(state.min_cluster_size),
-                                width="full",
-                                compact=True,
-                            )
-                            min_size_select.on_value_change(on_min_size_change)
-                        primitives.separator()
-                        with primitives.row(justify="end"):
-                            primitives.button(
-                                "Reset",
-                                variant="flat",
-                                on_click=on_reset_semantic_params,
-                            )
+                _build_semantic_tune_popover(state, load_clusters)
                 _render_semantic_help_popover()
             _sync_semantic_controls_visibility()
 
@@ -332,7 +354,7 @@ def build_insights_tab(ctx: AppContext) -> None:
         nonlocal active_db_path
         if "storage" not in changed and "embedding" not in changed:
             return
-        if any(w.is_deleted for w in (cluster_container, cluster_dialog)):
+        if cluster_container.is_deleted or cluster_modal.is_deleted:
             return
         db_changed = new_cfg.storage.db_path != active_db_path
         active_db_path = new_cfg.storage.db_path
@@ -343,16 +365,16 @@ def build_insights_tab(ctx: AppContext) -> None:
             return
         if db_changed or embedding_changed:
             post_modal.close()
-            cluster_dialog.close()
+            cluster_modal.close()
             # On online embedding changes, config_tab runs background re-embedding and
             # notifies posts_changed upon completion to avoid concurrent re-embedding.
             if db_changed or ctx.offline:
                 tasks.schedule(load_clusters())
         elif state.active_cluster is not None:
-            tasks.schedule(load_cluster_modal_posts(state.active_cluster))
+            tasks.schedule(cluster_modal.load_posts(state.active_cluster))
 
     def on_posts_changed() -> None:
-        if any(w.is_deleted for w in (cluster_container, cluster_dialog)):
+        if cluster_container.is_deleted or cluster_modal.is_deleted:
             return
         tasks.schedule(refresh_after_mutation())
 

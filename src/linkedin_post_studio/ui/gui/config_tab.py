@@ -281,6 +281,20 @@ def _render_edit_api_key(
     return api_input
 
 
+def _render_provider_key_link(row: ui.row, provider: str) -> None:
+    row.clear()
+    if key_info := _PROVIDER_KEY_URLS.get(provider):
+        label, url = key_info
+        with row:
+            primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
+            ui.link(f"Get a {label} API key", url, new_tab=True).classes(
+                "text-xs text-primary"
+            )
+        row.set_visibility(True)
+    else:
+        row.set_visibility(False)
+
+
 def _render_edit_llm_section(
     ctx: AppContext, state: ConfigState, section: LlmSection
 ) -> None:
@@ -348,17 +362,7 @@ def _render_edit_llm_section(
         api_input.props(f'placeholder="{placeholder}"')
         if current_provider != last_link_provider:
             last_link_provider = current_provider
-            api_key_link_row.clear()
-            if key_info := _PROVIDER_KEY_URLS.get(current_provider):
-                label, url = key_info
-                with api_key_link_row:
-                    primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
-                    ui.link(f"Get a {label} API key", url, new_tab=True).classes(
-                        "text-xs text-primary"
-                    )
-                api_key_link_row.set_visibility(True)
-            else:
-                api_key_link_row.set_visibility(False)
+            _render_provider_key_link(api_key_link_row, current_provider)
 
     with primitives.column(gap="xs") as api_key_wrap:
         api_input = _render_edit_api_key(

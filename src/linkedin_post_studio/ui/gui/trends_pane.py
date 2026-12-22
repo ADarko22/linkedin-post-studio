@@ -52,6 +52,20 @@ def _set_trend_card_selected(card: ui.card, selected: bool) -> None:
         card.classes(remove=LayoutClass.TREND_CARD_SELECTED)
 
 
+def _render_trend_meta_pills(area: str, source_badge: str, date_str: str) -> bool:
+    """Render area pill, source badge (if distinct from area), and date; return whether any rendered."""
+    show_source = bool(source_badge and source_badge.casefold() != area.casefold())
+    if not (area or show_source or date_str):
+        return False
+    if area:
+        ui.label(area).classes(f"{LayoutClass.AREA_PILL} {area_color_class(area)}")
+    if show_source:
+        primitives.pill(source_badge)
+    if date_str:
+        primitives.text(date_str, tone="muted", shrink=True)
+    return True
+
+
 class TrendReaderModal:
     """Rich detail modal for reading a synthesized trend brief and its backing sources."""
 
@@ -68,20 +82,13 @@ class TrendReaderModal:
     def open(self, item: TrendItem) -> None:
         self._title.set_text(item.title)
         self._meta_row.clear()
-        area = item.category.strip()
-        source = item.source_name.strip()
-        show_source = bool(source and source.casefold() != area.casefold())
-        date_str = format_trend_date(item.published_at)
-        self._meta_row.set_visibility(bool(area or show_source or date_str))
         with self._meta_row:
-            if area:
-                ui.label(area).classes(
-                    f"{LayoutClass.AREA_PILL} {area_color_class(area)}"
-                )
-            if show_source:
-                primitives.pill(source)
-            if date_str:
-                primitives.text(date_str, tone="muted", shrink=True)
+            has_meta = _render_trend_meta_pills(
+                item.category.strip(),
+                item.source_name.strip(),
+                format_trend_date(item.published_at),
+            )
+        self._meta_row.set_visibility(has_meta)
 
         self._body.clear()
         with self._body:
@@ -187,95 +194,12 @@ class TrendsPane:
 
         self.container = ui.element("div").classes(LayoutClass.STUDIO_ROLE_PANE)
         with self.container:
-            with primitives.row(justify="between", align="start", shrink=True):
-                with primitives.column(gap="xs", full_width=False, grow=True):
-                    with primitives.row(full_width=False, gap="xs", shrink=True):
-                        primitives.heading(spec.label, level=1)
-                        self._count_badge = primitives.badge(
-                            state.section_badge_text(spec),
-                            color=ThemeColor.NEUTRAL_BADGE,
-                            shrink=True,
-                        )
-                        # Hide active sources behind an info popover so the workspace stays uncluttered.
-                        sources_btn = primitives.icon_button(
-                            "info_outline",
-                            tooltip="Active trend sources",
-                            shrink=True,
-                        )
-                        with sources_btn, ui.menu().classes("p-3"):
-                            self._sources_menu_box = primitives.column(
-                                gap="xs", full_width=False
-                            ).classes("max-w-[260px]")
-                    primitives.text(spec.subtitle, tone="muted")
-
-                with primitives.row(full_width=False, gap="xs", shrink=True):
-                    # Compact pill + menu matches header button height instead of a tall outlined select box.
-                    with (
-                        ui.element("button")
-                        .props("type=button")
-                        .classes("lips-ctx-trigger")
-                        .tooltip(
-                            "Time window for trend sources (Any time includes older coverage)"
-                        ) as freshness_btn
-                    ):
-                        primitives.icon("schedule", size="xs", color=ThemeColor.PRIMARY)
-                        self._freshness_lbl = ui.label("").classes("text-xs")
-                        primitives.icon(
-                            "expand_more", size="xs", color=ThemeColor.MUTED
-                        )
-                        with ui.menu().classes("p-1") as self._freshness_menu:
-                            self._freshness_menu_box = primitives.column(
-                                gap="xs", full_width=False
-                            ).classes("min-w-[140px]")
-                    freshness_btn.classes(LayoutClass.SHRINK_0)
-                    self._clear_btn = primitives.icon_button(
-                        "delete_sweep",
-                        tooltip="Clear all trend results",
-                        shrink=True,
-                        on_click=self._on_clear_trends,
-                    )
-                    self._research_btn = primitives.button(
-                        "Research with AI",
-                        icon="auto_awesome",
-                        variant="primary",
-                        tooltip="Search and synthesize trends with AI",
-                        on_click=self._on_research,
-                    ).classes(f"{LayoutClass.SHRINK_0} {LayoutClass.BTN_AI}")
-
+            self._build_header(spec)
             self._api_key_banner = layout.api_key_warning_banner(
                 "No AI Researcher API key configured. Add your key in Configuration to run trend research.",
                 on_open_settings,
             )
-
-            with primitives.row(gap="xs", shrink=True, no_wrap=True):
-                self._keyword_input = primitives.text_input(
-                    "Add topic or keyword",
-                    placeholder="e.g. coding agents, EU AI Act",
-                    grow=True,
-                )
-                self._keyword_input.on("keydown.enter", self._commit_keyword_input)
-                self._area_select = primitives.select_input(
-                    trend_area_selector_options(ctx.config.trends.sources),
-                    label="Area",
-                    value=AUTO_TREND_AREA,
-                    width="lg",
-                    tooltip="Auto picks matching sources, or target one area for new topics",
-                )
-                self._add_keyword_btn = primitives.icon_button(
-                    "add",
-                    color=ThemeColor.PRIMARY,
-                    tooltip="Add topic",
-                    shrink=True,
-                    on_click=self._commit_keyword_input,
-                )
-                self._extract_btn = primitives.icon_button(
-                    "auto_awesome",
-                    color=ThemeColor.PRIMARY,
-                    tooltip="Extract topics from Idea",
-                    shrink=True,
-                    on_click=lambda: self._on_extract_keywords(manual=True),
-                )
-
+            self._build_keyword_bar()
             self._chips_row = primitives.row(wrap=True, gap="xs", shrink=True)
 
             self._status_row = primitives.row(gap="xs", shrink=True)
@@ -296,6 +220,90 @@ class TrendsPane:
             self._cards_box = ui.element("div").classes(LayoutClass.STUDIO_LIST_SCROLL)
 
         self.sync_config()
+
+    def _build_header(self, spec: ContextSectionSpec) -> None:
+        with primitives.row(justify="between", align="start", shrink=True):
+            with primitives.column(gap="xs", full_width=False, grow=True):
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    primitives.heading(spec.label, level=1)
+                    self._count_badge = primitives.badge(
+                        self._state.section_badge_text(spec),
+                        color=ThemeColor.NEUTRAL_BADGE,
+                        shrink=True,
+                    )
+                    # Hide active sources behind an info popover so the workspace stays uncluttered.
+                    sources_btn = primitives.icon_button(
+                        "info_outline",
+                        tooltip="Active trend sources",
+                        shrink=True,
+                    )
+                    with sources_btn, ui.menu().classes("p-3"):
+                        self._sources_menu_box = primitives.column(
+                            gap="xs", full_width=False
+                        ).classes("max-w-[260px]")
+                primitives.text(spec.subtitle, tone="muted")
+
+            with primitives.row(full_width=False, gap="xs", shrink=True):
+                # Compact pill + menu matches header button height instead of a tall outlined select box.
+                with (
+                    ui.element("button")
+                    .props("type=button")
+                    .classes("lips-ctx-trigger")
+                    .tooltip(
+                        "Time window for trend sources (Any time includes older coverage)"
+                    ) as freshness_btn
+                ):
+                    primitives.icon("schedule", size="xs", color=ThemeColor.PRIMARY)
+                    self._freshness_lbl = ui.label("").classes("text-xs")
+                    primitives.icon("expand_more", size="xs", color=ThemeColor.MUTED)
+                    with ui.menu().classes("p-1") as self._freshness_menu:
+                        self._freshness_menu_box = primitives.column(
+                            gap="xs", full_width=False
+                        ).classes("min-w-[140px]")
+                freshness_btn.classes(LayoutClass.SHRINK_0)
+                self._clear_btn = primitives.icon_button(
+                    "delete_sweep",
+                    tooltip="Clear all trend results",
+                    shrink=True,
+                    on_click=self._on_clear_trends,
+                )
+                self._research_btn = primitives.button(
+                    "Research with AI",
+                    icon="auto_awesome",
+                    variant="primary",
+                    tooltip="Search and synthesize trends with AI",
+                    on_click=self._on_research,
+                ).classes(f"{LayoutClass.SHRINK_0} {LayoutClass.BTN_AI}")
+
+    def _build_keyword_bar(self) -> None:
+        with primitives.row(gap="xs", shrink=True, no_wrap=True):
+            self._keyword_input = primitives.text_input(
+                "Add topic or keyword",
+                placeholder="e.g. coding agents, EU AI Act",
+                grow=True,
+            )
+            self._keyword_input.on("keydown.enter", self._commit_keyword_input)
+            self._area_select = primitives.select_input(
+                trend_area_selector_options(self._ctx.config.trends.sources),
+                label="Area",
+                value=AUTO_TREND_AREA,
+                width="lg",
+                tooltip="Auto picks matching sources, or target one area for new topics",
+            )
+            self._add_keyword_btn = primitives.icon_button(
+                "add",
+                color=ThemeColor.PRIMARY,
+                tooltip="Add topic",
+                shrink=True,
+                on_click=self._commit_keyword_input,
+            )
+            self._extract_btn = primitives.icon_button(
+                "auto_awesome",
+                color=ThemeColor.PRIMARY,
+                tooltip="Extract topics from Idea",
+                shrink=True,
+                on_click=lambda: self._on_extract_keywords(manual=True),
+            )
 
     def set_visible(self, visible: bool) -> None:
         self.container.set_visibility(visible)
@@ -485,22 +493,12 @@ class TrendsPane:
                         on_click=lambda _, t=entry: self._on_remove(t),
                     )
 
-            show_source = bool(
-                source_badge and source_badge.casefold() != area.casefold()
-            )
-            if area or show_source or date_str:
+            if area or source_badge or date_str:
                 with (
                     ui.element("div").classes(LayoutClass.CARD_FOOTER_INDENT),
                     primitives.row(gap="xs", wrap=True, shrink=True),
                 ):
-                    if area:
-                        ui.label(area).classes(
-                            f"{LayoutClass.AREA_PILL} {area_color_class(area)}"
-                        )
-                    if show_source:
-                        primitives.pill(source_badge)
-                    if date_str:
-                        primitives.text(date_str, tone="muted", shrink=True)
+                    _render_trend_meta_pills(area, source_badge, date_str)
 
             summary = item.summary.strip()
             has_depth = bool(
@@ -647,6 +645,46 @@ class TrendsPane:
         if self._stop_signal is not None:
             self._stop_signal.set()
 
+    async def _await_cancellable_research(
+        self,
+        groups: list[tuple[str, str]],
+        full_query: str,
+        recency_days: int,
+    ) -> tuple[list[TrendItem], list[str], bool]:
+        """Run trend research in a worker thread, returning early with partial items if stopped."""
+        cancel_event = threading.Event()
+        stop_signal = asyncio.Event()
+        partial_items: dict[str, TrendItem] = {}
+        self._cancel_event = cancel_event
+        self._stop_signal = stop_signal
+        research_task = asyncio.create_task(
+            run_blocking(
+                lambda: self._ctx.trend_research_service.research_groups(
+                    groups,
+                    full_query=full_query,
+                    recency_days=recency_days,
+                    cancel_event=cancel_event,
+                    partial_items=partial_items,
+                ),
+                ctx=self._ctx,
+            )
+        )
+        stop_task = asyncio.create_task(stop_signal.wait())
+        done, _ = await asyncio.wait(
+            {research_task, stop_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if stop_task in done and research_task not in done:
+            # Quietly consume any late exception once the background thread finishes.
+            research_task.add_done_callback(
+                lambda t: t.exception() if not t.cancelled() else None
+            )
+            cap = self._ctx.config.trends.max_results
+            return list(partial_items.values())[:cap], [], True
+        stop_task.cancel()
+        result = research_task.result()
+        return list(result.items), list(result.warnings), False
+
     async def _on_research(self) -> None:
         if self._researching:
             return
@@ -665,47 +703,16 @@ class TrendsPane:
         )
 
         async def _research() -> None:
-            cancel_event = threading.Event()
-            stop_signal = asyncio.Event()
-            partial_items: dict[str, TrendItem] = {}
-            self._cancel_event = cancel_event
-            self._stop_signal = stop_signal
             self._researching = True
-            stopped_early = False
-            result_items: list[TrendItem] = []
-            result_warnings: list[str] = []
             try:
                 self._set_status_visible(True)
-                research_task = asyncio.create_task(
-                    run_blocking(
-                        lambda: self._ctx.trend_research_service.research_groups(
-                            groups,
-                            full_query=full_query,
-                            recency_days=recency_days,
-                            cancel_event=cancel_event,
-                            partial_items=partial_items,
-                        ),
-                        ctx=self._ctx,
-                    )
+                (
+                    result_items,
+                    result_warnings,
+                    stopped_early,
+                ) = await self._await_cancellable_research(
+                    groups, full_query, recency_days
                 )
-                stop_task = asyncio.create_task(stop_signal.wait())
-                done, _ = await asyncio.wait(
-                    {research_task, stop_task},
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                if stop_task in done and research_task not in done:
-                    stopped_early = True
-                    # Quietly consume any late exception once the background thread finishes.
-                    research_task.add_done_callback(
-                        lambda t: t.exception() if not t.cancelled() else None
-                    )
-                    cap = self._ctx.config.trends.max_results
-                    result_items = list(partial_items.values())[:cap]
-                else:
-                    stop_task.cancel()
-                    result = research_task.result()
-                    result_items = list(result.items)
-                    result_warnings = list(result.warnings)
             except ConfigurationError as exc:
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
                 self._notify(message, type="warning", timeout=8000)

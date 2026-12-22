@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from nicegui import ui
 
@@ -21,6 +21,7 @@ from linkedin_post_studio.ui.gui.draft_history_state import (
     MAX_TARGET_WORDS,
     MIN_TARGET_WORDS,
     WORD_COUNT_STEP,
+    DraftHistoryState,
 )
 from linkedin_post_studio.ui.gui.formatting import ORIGIN_LABELS, STATUS_LABELS
 from linkedin_post_studio.ui.gui.helpers import run_blocking
@@ -28,6 +29,96 @@ from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor
 from linkedin_post_studio.use_case.trends.keyword_extractor import (
     extract_trend_keywords,
 )
+
+
+class _SavePostDialog:
+    """Modal dialog for choosing PostStatus and PostOrigin before saving a draft."""
+
+    def __init__(self, on_confirm: Callable[[], Awaitable[None]]) -> None:
+        with layout.modal_dialog(size="md") as (self._dialog, _):
+            layout.modal_header("Save Post", on_close=self._dialog.close)
+            with primitives.column(gap="md"):
+                with primitives.column(gap="xs"):
+                    primitives.text("Status", tone="muted")
+                    self._status_toggle = primitives.toggle_group(
+                        {
+                            PostStatus.DRAFT.value: STATUS_LABELS[PostStatus.DRAFT],
+                            PostStatus.PUBLISHED.value: STATUS_LABELS[
+                                PostStatus.PUBLISHED
+                            ],
+                        },
+                        value=PostStatus.DRAFT.value,
+                    )
+                with primitives.column(gap="xs"):
+                    primitives.text("Source", tone="muted")
+                    self._origin_toggle = primitives.toggle_group(
+                        {
+                            PostOrigin.AI_DRAFT.value: ORIGIN_LABELS[
+                                PostOrigin.AI_DRAFT
+                            ],
+                            PostOrigin.AI_EDIT.value: ORIGIN_LABELS[PostOrigin.AI_EDIT],
+                            PostOrigin.HUMAN.value: ORIGIN_LABELS[PostOrigin.HUMAN],
+                        },
+                        value=PostOrigin.HUMAN.value,
+                    )
+            with primitives.row(justify="end", gap="sm"):
+                cancel_btn = primitives.button(
+                    "Cancel",
+                    variant="flat",
+                    on_click=self._dialog.close,
+                )
+                confirm_btn = primitives.button(
+                    "Save Post",
+                    icon="save",
+                    variant="primary",
+                    on_click=on_confirm,
+                )
+        self.action_buttons: list[ui.button] = [confirm_btn, cancel_btn]
+
+    @property
+    def selected_status(self) -> PostStatus:
+        return PostStatus(str(self._status_toggle.value or PostStatus.DRAFT.value))
+
+    @property
+    def selected_origin(self) -> PostOrigin:
+        return PostOrigin(str(self._origin_toggle.value or PostOrigin.HUMAN.value))
+
+    def open(self, default_origin: PostOrigin) -> None:
+        self._status_toggle.set_value(PostStatus.DRAFT.value)
+        self._origin_toggle.set_value(default_origin.value)
+        self._dialog.open()
+
+    def close(self) -> None:
+        self._dialog.close()
+
+
+def _render_draft_history_row(
+    history_row: ui.row,
+    hist_state: DraftHistoryState,
+    on_select: Callable[[int], None],
+) -> None:
+    history_row.clear()
+    if not hist_state.history:
+        history_row.set_visibility(False)
+        return
+    history_row.set_visibility(True)
+    with history_row:
+        primitives.text("History:", tone="muted", shrink=True)
+        for idx, entry in enumerate(hist_state.history):
+            active = idx == hist_state.active
+            lbl = f"#{idx + 1}" + (" ✓" if entry.saved else "")
+            btn = primitives.button(
+                lbl,
+                variant="primary" if active else "outline",
+                size="xs",
+                on_click=lambda _, i=idx: on_select(i),
+            )
+            v_cnt = len(entry.context.voice_selections)
+            k_cnt = len(entry.context.knowledge_selections)
+            t_cnt = len(entry.context.trend_items)
+            btn.tooltip(
+                f"Context: {v_cnt}V · {k_cnt}K · {t_cnt}T · {entry.context.target_word_count}w"
+            )
 
 
 def build_draft_tab(
@@ -171,40 +262,6 @@ def build_draft_tab(
                         )
                         save_btn.set_enabled(False)
 
-    with layout.modal_dialog(size="md") as (save_dialog, _):
-        layout.modal_header("Save Post", on_close=save_dialog.close)
-        with primitives.column(gap="md"):
-            with primitives.column(gap="xs"):
-                primitives.text("Status", tone="muted")
-                save_status_toggle = primitives.toggle_group(
-                    {
-                        PostStatus.DRAFT.value: STATUS_LABELS[PostStatus.DRAFT],
-                        PostStatus.PUBLISHED.value: STATUS_LABELS[PostStatus.PUBLISHED],
-                    },
-                    value=PostStatus.DRAFT.value,
-                )
-            with primitives.column(gap="xs"):
-                primitives.text("Source", tone="muted")
-                save_origin_toggle = primitives.toggle_group(
-                    {
-                        PostOrigin.AI_DRAFT.value: ORIGIN_LABELS[PostOrigin.AI_DRAFT],
-                        PostOrigin.AI_EDIT.value: ORIGIN_LABELS[PostOrigin.AI_EDIT],
-                        PostOrigin.HUMAN.value: ORIGIN_LABELS[PostOrigin.HUMAN],
-                    },
-                    value=PostOrigin.HUMAN.value,
-                )
-        with primitives.row(justify="end", gap="sm"):
-            cancel_save_btn = primitives.button(
-                "Cancel",
-                variant="flat",
-                on_click=save_dialog.close,
-            )
-            confirm_save_btn = primitives.button(
-                "Save Post",
-                icon="save",
-                variant="primary",
-            )
-
     def sync_editor_actions() -> None:
         has_text = bool((editor.value or "").strip())
         save_btn.set_enabled(has_text)
@@ -213,41 +270,19 @@ def build_draft_tab(
     def sync_status() -> None:
         status_lbl.set_text(hist_state.active_status_text(editor.value or ""))
 
+    def pick_history(index: int) -> None:
+        selected_entry = hist_state.select_history(index, editor.value or "")
+        ctx_state.restore_context(selected_entry.context)
+        editor.set_value(selected_entry.text)
+        if selected_entry.context.target_word_count > 0:
+            words_input.set_value(selected_entry.context.target_word_count)
+        ctx_dialog.refresh()
+        render_history()
+        sync_status()
+        sync_editor_actions()
+
     def render_history() -> None:
-        history_row.clear()
-        if not hist_state.history:
-            history_row.set_visibility(False)
-            return
-        history_row.set_visibility(True)
-        with history_row:
-            primitives.text("History:", tone="muted", shrink=True)
-            for idx, entry in enumerate(hist_state.history):
-                active = idx == hist_state.active
-                lbl = f"#{idx + 1}" + (" ✓" if entry.saved else "")
-
-                def pick(i: int = idx) -> None:
-                    selected_entry = hist_state.select_history(i, editor.value or "")
-                    ctx_state.restore_context(selected_entry.context)
-                    editor.set_value(selected_entry.text)
-                    if selected_entry.context.target_word_count > 0:
-                        words_input.set_value(selected_entry.context.target_word_count)
-                    ctx_dialog.refresh()
-                    render_history()
-                    sync_status()
-                    sync_editor_actions()
-
-                btn = primitives.button(
-                    lbl,
-                    variant="primary" if active else "outline",
-                    size="xs",
-                    on_click=pick,
-                )
-                v_cnt = len(entry.context.voice_selections)
-                k_cnt = len(entry.context.knowledge_selections)
-                t_cnt = len(entry.context.trend_items)
-                btn.tooltip(
-                    f"Context: {v_cnt}V · {k_cnt}K · {t_cnt}T · {entry.context.target_word_count}w"
-                )
+        _render_draft_history_row(history_row, hist_state, pick_history)
 
     async def on_build() -> None:
         idea = (idea_area.value or "").strip()
@@ -349,18 +384,14 @@ def build_draft_tab(
         if not (editor.value or "").strip():
             primitives.notify("Draft cannot be empty.", type="warning")
             return
-        save_status_toggle.set_value(PostStatus.DRAFT.value)
-        save_origin_toggle.set_value(
-            hist_state.default_origin_for_text(editor.value or "").value
-        )
-        save_dialog.open()
+        save_dialog.open(hist_state.default_origin_for_text(editor.value or ""))
 
     async def on_confirm_save() -> None:
-        status = PostStatus(str(save_status_toggle.value or PostStatus.DRAFT.value))
-        origin = PostOrigin(str(save_origin_toggle.value or PostOrigin.HUMAN.value))
         try:
             post, saved_label = hist_state.prepare_post_for_save(
-                editor.value or "", status, origin=origin
+                editor.value or "",
+                save_dialog.selected_status,
+                origin=save_dialog.selected_origin,
             )
         except ValueError as exc:
             primitives.notify(str(exc), type="warning")
@@ -387,7 +418,9 @@ def build_draft_tab(
             render_history()
             sync_status()
 
-        await layout.run_with_disabled([confirm_save_btn, cancel_save_btn], _save)
+        await layout.run_with_disabled(save_dialog.action_buttons, _save)
+
+    save_dialog = _SavePostDialog(on_confirm=on_confirm_save)
 
     def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
         nonlocal active_db_path
@@ -419,7 +452,6 @@ def build_draft_tab(
     gen_btn.on_click(on_generate)
     use_idea_btn.on_click(on_use_idea)
     save_btn.on_click(open_save_dialog)
-    confirm_save_btn.on_click(on_confirm_save)
     editor.on_value_change(lambda _: _on_editor_change())
 
     sync_chip()
