@@ -35,8 +35,8 @@ from linkedin_post_studio.adapters.persistence.sqlite_post_storage import (
 from linkedin_post_studio.adapters.persistence.sqllite_unit_of_work import (
     SqliteUnitOfWork,
 )
-from linkedin_post_studio.adapters.web_research.ddg_search_tool import (
-    DuckDuckGoSearchTool,
+from linkedin_post_studio.adapters.web_research.google_news_rss_tool import (
+    GoogleNewsRssSearchTool,
 )
 from linkedin_post_studio.config import AppConfig, ensure_app_dirs
 from linkedin_post_studio.use_case.drafting.draft_context_service import (
@@ -189,7 +189,7 @@ class AppContext:
         )
         researcher = CrewaiTrendResearcher(
             llm=llm,
-            search_tool=DuckDuckGoSearchTool(),
+            search_tool=GoogleNewsRssSearchTool(),
             offline=self.offline,
         )
         return TrendResearchService(
