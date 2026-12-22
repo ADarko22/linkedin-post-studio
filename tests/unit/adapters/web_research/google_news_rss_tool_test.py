@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import base64
+import json
 from urllib.parse import parse_qs, urlsplit
 
 from linkedin_post_studio.adapters.web_research.google_news_rss_tool import (
     GoogleNewsRssSearchTool,
+    resolve_google_news_url,
+    resolve_trend_item_urls,
 )
-from linkedin_post_studio.domain.trends import TrendResearchRequest, TrendSource
+from linkedin_post_studio.domain.trends import (
+    TrendEvidence,
+    TrendItem,
+    TrendResearchRequest,
+    TrendSource,
+)
 
 
 def _rss_xml(*items: tuple[str, str, str, str, str]) -> str:
@@ -198,3 +207,83 @@ def test_google_news_search_returns_clear_warning_when_all_batches_fail() -> Non
         "Could not fetch results from Google News. "
         "Check your internet connection and try again."
     ]
+
+
+def test_resolve_google_news_url_handles_direct_legacy_batchexecute_and_fallback() -> (
+    None
+):
+    direct = "https://thenewstack.io/agents-in-production"
+    assert resolve_google_news_url(direct) == direct
+
+    # Legacy base64-encoded article token resolves without any HTTP calls
+    legacy_payload = b"\x08\x13\x22\x24https://techcrunch.com/2026/ai-agents\xd2\x01"
+    legacy_token = base64.urlsafe_b64encode(legacy_payload).decode("ascii").rstrip("=")
+    legacy_url = f"https://news.google.com/rss/articles/{legacy_token}?oc=5"
+    assert (
+        resolve_google_news_url(legacy_url) == "https://techcrunch.com/2026/ai-agents"
+    )
+
+    # Modern encrypted token resolves via 2-step batchexecute handshake
+    modern_token = base64.urlsafe_b64encode(b"AU_yqL_encrypted_token").decode("ascii")
+    modern_url = f"https://news.google.com/rss/articles/{modern_token}?oc=5"
+
+    def fake_html(url: str) -> str:
+        assert url == f"https://news.google.com/articles/{modern_token}"
+        return '<div data-n-a-sg="sig123" data-n-a-ts="1766400000"></div>'
+
+    def fake_rpc(_url: str, body: bytes) -> str:
+        assert b"sig123" in body and b"1766400000" in body
+        inner = json.dumps(["garturlres", "https://venturebeat.com/ai/new-model"])
+        outer = json.dumps([["wrb.fr", "Fbv4je", inner]])
+        return f')]}}\'\n\n128\n{outer}\n25\n[["di",42]]\n[["e",4,null,null,1]]'
+
+    assert (
+        resolve_google_news_url(modern_url, fetch_html=fake_html, post_rpc=fake_rpc)
+        == "https://venturebeat.com/ai/new-model"
+    )
+
+    # Malformed or null wrb.fr payload falls back gracefully
+    assert (
+        resolve_google_news_url(
+            modern_url,
+            fetch_html=fake_html,
+            post_rpc=lambda _u, _b: ')]}\'\n\n[["wrb.fr","Fbv4je",null]]',
+        )
+        == modern_url
+    )
+
+    # Network failure falls back gracefully to original URL
+    def fail_html(_url: str) -> str:
+        raise OSError("timeout")
+
+    assert (
+        resolve_google_news_url(modern_url, fetch_html=fail_html, post_rpc=fake_rpc)
+        == modern_url
+    )
+
+
+def test_resolve_trend_item_urls_deduplicates_shared_links() -> None:
+    shared_gnews = "https://news.google.com/rss/articles/CBMiSharedToken?oc=5"
+    calls: list[str] = []
+
+    def fake_resolver(url: str) -> str:
+        calls.append(url)
+        return "https://thenewstack.io/canonical-post"
+
+    item = TrendItem(
+        title="Agentic Ops",
+        url=shared_gnews,
+        summary="Summary",
+        source_name="The New Stack",
+        evidence=[
+            TrendEvidence(
+                title="Backing",
+                url=shared_gnews,
+                source_name="The New Stack",
+            )
+        ],
+    )
+    resolved = resolve_trend_item_urls([item], resolver=fake_resolver)
+    assert calls == [shared_gnews]
+    assert resolved[0].url == "https://thenewstack.io/canonical-post"
+    assert resolved[0].evidence[0].url == "https://thenewstack.io/canonical-post"

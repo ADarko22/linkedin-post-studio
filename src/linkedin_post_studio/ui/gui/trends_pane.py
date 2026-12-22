@@ -99,14 +99,12 @@ class TrendReaderModal:
         with self._footer:
             primitives.button("Close", variant="flat", on_click=self._dialog.close)
             if url:
-                open_btn = primitives.button(
-                    "Open Primary Source",
-                    icon="open_in_new",
-                    variant="primary",
-                )
-                open_btn.props["href"] = url
-                open_btn.props["target"] = "_blank"
-                open_btn.props["rel"] = "noopener noreferrer"
+                with ui.link("", url, new_tab=True).classes("no-underline"):
+                    primitives.button(
+                        "Open Primary Source",
+                        icon="open_in_new",
+                        variant="primary",
+                    )
 
         self._dialog.open()
 

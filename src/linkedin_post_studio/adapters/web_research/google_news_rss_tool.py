@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import re
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
@@ -21,16 +24,27 @@ from linkedin_post_studio.resources import load_word_list
 logger = logging.getLogger(__name__)
 
 _GOOGLE_NEWS_RSS_URL = "https://news.google.com/rss/search"
+_GOOGLE_NEWS_ARTICLE_URL = "https://news.google.com/articles"
+_GOOGLE_NEWS_BATCHEXECUTE_URL = (
+    "https://news.google.com/_/DotsSplashUi/data/batchexecute"
+)
 # (hl, gl, ceid) regional parameters for English-first Google News search.
 _DEFAULT_LOCALE: tuple[str, str, str] = ("en-US", "US", "US:en")
 _HTTP_TIMEOUT_SEC = 8.0
+_RESOLVE_TIMEOUT_SEC = 5.0
 _MAX_DOMAINS_PER_QUERY = 6
 _MAX_HITS_PER_SEARCH = 20
-_USER_AGENT = "Mozilla/5.0 (compatible; LinkedInPostStudio/1.0)"
+_USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36"
+)
 _FETCH_ERROR_WARNING = (
     "Could not fetch results from Google News. "
     "Check your internet connection and try again."
 )
+_SIG_RE = re.compile(r"""data-n-a-sg=["']([^"']+)["']""")
+_TS_RE = re.compile(r"""data-n-a-ts=["']([^"']+)["']""")
+_LEGACY_URL_RE = re.compile(rb"https?://[^\x00-\x20\x7f-\xff\"'<>]+")
 
 _NON_ENGLISH_SUBDOMAINS = load_word_list("non_english_subdomains.txt")
 _NON_ENGLISH_PATH_PREFIXES = load_word_list("non_english_path_prefixes.txt")
@@ -82,10 +96,208 @@ def _strip_publisher_suffix(title: str, publisher: str) -> str:
     return title
 
 
-def _default_fetch_xml(url: str) -> str:
+def _http_get(url: str, *, timeout: float) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-    with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT_SEC) as response:
+    with urllib.request.urlopen(req, timeout=timeout) as response:
         return bytes(response.read()).decode("utf-8", errors="replace")
+
+
+def _default_fetch_xml(url: str) -> str:
+    return _http_get(url, timeout=_HTTP_TIMEOUT_SEC)
+
+
+def _default_fetch_article_html(url: str) -> str:
+    return _http_get(url, timeout=_RESOLVE_TIMEOUT_SEC)
+
+
+def _default_post_batchexecute(url: str, form_body: bytes) -> str:
+    req = urllib.request.Request(
+        url,
+        data=form_body,
+        headers={
+            "User-Agent": _USER_AGENT,
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=_RESOLVE_TIMEOUT_SEC) as response:
+        return bytes(response.read()).decode("utf-8", errors="replace")
+
+
+def _extract_google_news_token(url: str) -> str | None:
+    parsed = urlsplit(url.strip())
+    if (parsed.hostname or "").lower() != "news.google.com":
+        return None
+    segments = [seg for seg in parsed.path.split("/") if seg]
+    for marker in ("articles", "read"):
+        if marker in segments:
+            idx = segments.index(marker)
+            if idx + 1 < len(segments):
+                return segments[idx + 1]
+    return None
+
+
+def _is_direct_publisher_url(url: str) -> bool:
+    parsed = urlsplit(url.strip())
+    host = (parsed.hostname or "").lower()
+    return (
+        parsed.scheme in {"http", "https"} and bool(host) and host != "news.google.com"
+    )
+
+
+def _try_decode_legacy_token(token: str) -> str | None:
+    padded = token + "=" * (-len(token) % 4)
+    try:
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        return None
+    if b"AU_yqL" in decoded:
+        return None
+    match = _LEGACY_URL_RE.search(decoded)
+    if match is None:
+        return None
+    candidate = match.group(0).decode("utf-8", errors="ignore").strip()
+    return candidate if _is_direct_publisher_url(candidate) else None
+
+
+def _parse_batchexecute_url(raw_response: str) -> str | None:
+    """Extract the canonical publisher URL from a multi-frame Google batchexecute response."""
+    for line in raw_response.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("["):
+            continue
+        try:
+            outer = json.loads(stripped)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(outer, list):
+            continue
+        for frame in outer:
+            if (
+                isinstance(frame, list)
+                and len(frame) >= 3
+                and frame[0] == "wrb.fr"
+                and frame[1] == "Fbv4je"
+                and isinstance(frame[2], str)
+            ):
+                inner = json.loads(frame[2])
+                if isinstance(inner, list) and len(inner) >= 2:
+                    candidate = str(inner[1]).strip()
+                    if _is_direct_publisher_url(candidate):
+                        return candidate
+    return None
+
+
+def resolve_google_news_url(
+    url: str,
+    *,
+    fetch_html: Callable[[str], str] = _default_fetch_article_html,
+    post_rpc: Callable[[str, bytes], str] = _default_post_batchexecute,
+) -> str:
+    """Resolve a Google News RSS redirect URL to its canonical publisher article URL."""
+    cleaned = url.strip()
+    token = _extract_google_news_token(cleaned)
+    if not token:
+        return cleaned
+
+    if legacy := _try_decode_legacy_token(token):
+        return legacy
+
+    try:
+        html = fetch_html(f"{_GOOGLE_NEWS_ARTICLE_URL}/{token}")
+        sig_match = _SIG_RE.search(html)
+        ts_match = _TS_RE.search(html)
+        if sig_match is None or ts_match is None:
+            return cleaned
+
+        rpc_args = [
+            "garturlreq",
+            [
+                [
+                    "X",
+                    "X",
+                    ["X", "X"],
+                    None,
+                    None,
+                    1,
+                    1,
+                    "US:en",
+                    None,
+                    1,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    0,
+                    1,
+                ],
+                "X",
+                "X",
+                1,
+                [1, 1, 1],
+                1,
+                1,
+                None,
+                0,
+                0,
+                None,
+                0,
+            ],
+            token,
+            ts_match.group(1),
+            sig_match.group(1),
+        ]
+        envelope = [[["Fbv4je", json.dumps(rpc_args, separators=(",", ":"))]]]
+        form_body = urllib.parse.urlencode(
+            {"f.req": json.dumps(envelope, separators=(",", ":"))}
+        ).encode("utf-8")
+        raw_response = post_rpc(_GOOGLE_NEWS_BATCHEXECUTE_URL, form_body)
+        if resolved := _parse_batchexecute_url(raw_response):
+            return resolved
+    except Exception:
+        logger.debug("Could not resolve Google News URL %s", cleaned, exc_info=True)
+    return cleaned
+
+
+def resolve_trend_item_urls(
+    items: Sequence[TrendItem],
+    *,
+    resolver: Callable[[str], str] = resolve_google_news_url,
+    max_workers: int = 4,
+) -> list[TrendItem]:
+    """Concurrently resolve unique Google News redirect URLs on synthesized TrendItems."""
+    if not items:
+        return []
+
+    unique_urls: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        for candidate in (item.url, *(ev.url for ev in item.evidence)):
+            cleaned = candidate.strip()
+            if cleaned and cleaned not in seen and _extract_google_news_token(cleaned):
+                seen.add(cleaned)
+                unique_urls.append(cleaned)
+
+    if not unique_urls:
+        return list(items)
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(unique_urls))) as pool:
+        resolved_map = dict(
+            zip(unique_urls, pool.map(resolver, unique_urls), strict=True)
+        )
+
+    updated_items: list[TrendItem] = []
+    for item in items:
+        new_url = resolved_map.get(item.url.strip(), item.url)
+        new_evidence = [
+            ev.model_copy(update={"url": resolved_map.get(ev.url.strip(), ev.url)})
+            for ev in item.evidence
+        ]
+        updated_items.append(
+            item.model_copy(update={"url": new_url, "evidence": new_evidence})
+        )
+    return updated_items
 
 
 def _build_rss_url(

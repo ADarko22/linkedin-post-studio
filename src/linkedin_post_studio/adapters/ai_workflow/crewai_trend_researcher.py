@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Sequence
 from threading import Event
 from typing import Any
 from urllib.parse import urlsplit
@@ -10,6 +11,9 @@ from linkedin_post_studio.adapters.ai_workflow.researcher_crew import (
     CrewaiSearchTool,
     ResearcherCrew,
     TrendResearchOutput,
+)
+from linkedin_post_studio.adapters.web_research.google_news_rss_tool import (
+    resolve_trend_item_urls,
 )
 from linkedin_post_studio.domain.trends import (
     TrendItem,
@@ -111,10 +115,14 @@ class CrewaiTrendResearcher(TrendResearcher):
         search_tool: TrendSearchTool,
         *,
         offline: bool = False,
+        url_resolver: Callable[
+            [Sequence[TrendItem]], list[TrendItem]
+        ] = resolve_trend_item_urls,
     ) -> None:
         self._llm = llm
         self._search_tool = search_tool
         self._offline = offline
+        self._url_resolver = url_resolver
 
     def research(
         self,
@@ -162,8 +170,9 @@ class CrewaiTrendResearcher(TrendResearcher):
             if (cleaned := _sanitize_trend_item(item, allowed_hits=crew_tool.seen_hits))
             is not None
         ][: request.max_results]
+        resolved_items = self._url_resolver(valid_items)
         return TrendResearchResult(
             query=request.query,
-            items=valid_items,
+            items=resolved_items,
             warnings=list(crew_tool.warnings),
         )
