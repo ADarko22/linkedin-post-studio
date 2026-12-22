@@ -4,6 +4,7 @@ import threading
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 from linkedin_post_studio.domain.embedding import EmbeddingGenerator
 from linkedin_post_studio.domain.insights import (
@@ -49,7 +50,7 @@ class InsightsService:
         self._embedding_generator = embedding_generator
         self._cache_lock = threading.Lock()
         self._cluster_cache: dict[tuple[Any, ...], list[TopicCluster]] = {}
-        self._phrase_vector_cache: dict[str, np.ndarray] = {}
+        self._phrase_vector_cache: dict[str, npt.NDArray[np.float64]] = {}
 
     @staticmethod
     def _semantic_cache_key(query: ClusterQuery) -> tuple[Any, ...]:
