@@ -23,8 +23,8 @@ from linkedin_post_studio.ui.gui.insights_state import InsightsState
 _INITIAL_LOAD_DELAY_SEC = 0.05
 
 _MODE_OPTIONS: dict[str, str] = {
-    ClusterMode.HASHTAG.value: "Hashtags",
-    ClusterMode.SEMANTIC.value: "Semantic",
+    ClusterMode.HASHTAG.value: "Hashtag clusters",
+    ClusterMode.SEMANTIC.value: "Semantic clusters",
 }
 
 
@@ -311,9 +311,8 @@ def build_insights_tab(ctx: AppContext) -> None:
             mode_select = primitives.select_input(
                 _MODE_OPTIONS,
                 value=ClusterMode.HASHTAG.value,
-                width="sm",
+                width="md",
                 compact=True,
-                tooltip="Clustering mode",
             )
             post_filters.PostFilterMenuButton(
                 values=state.filters,

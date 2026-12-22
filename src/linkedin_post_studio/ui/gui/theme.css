@@ -426,11 +426,13 @@ body {
   border: 1.5px solid var(--lips-border-strong);
   color: var(--lips-text);
   font-weight: 600;
-  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
 }
 .lips-cluster-card:hover .lips-cluster-circle {
-  transform: translateY(-2px);
+  transform: translateY(-2px) scale(1.04);
   border-color: var(--q-primary);
+  background: var(--lips-btn-soft-bg);
+  box-shadow: 0 0 0 4px var(--lips-btn-soft-bg);
 }
 .lips-cluster-circle-active {
   border: 2px solid var(--q-primary);
@@ -463,6 +465,15 @@ body {
   text-overflow: ellipsis;
   white-space: normal;
   text-align: center;
+  transition: color 0.16s ease;
+}
+.lips-cluster-card:hover .lips-cluster-label {
+  color: var(--lips-text);
+  font-weight: 500;
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  text-overflow: clip;
 }
 /* Fixed height prevents q-menu flex collapse and search-typing resize jitter */
 .lips-hashtag-scroll {
