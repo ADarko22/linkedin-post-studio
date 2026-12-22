@@ -37,6 +37,11 @@ mock XML responses in unit tests without live network calls.
   `_NON_LATIN_SCRIPT_RE`.
 - **Recency Relaxation Fallback:** If `request.recency_days > 0` returns 0 hits with no network errors, retries **once**
   without `when:` on the same domains and appends `"No results found in the last N day(s); broadened to any time."`.
+- **Canonical URL Resolution (`resolve_google_news_url`, `resolve_trend_item_urls`):** Google News RSS `<link>` values
+  are opaque `news.google.com/rss/articles/...` redirect tokens. After the Researcher AI synthesizes and grounds the
+  final items, `resolve_trend_item_urls` concurrently resolves each unique Google News token (supporting both legacy
+  base64 tokens and Google's 2-step `batchexecute` handshake with a 5s per-URL timeout and graceful fallback) so the UI
+  and generated LinkedIn posts receive clean canonical publisher URLs.
 - **Simple Generic Error Handling:** Each batch fetch/parse is wrapped in a single `try ... except Exception` (logged
   with `exc_info=True`). If all batches fail, returns a single clean user-facing warning without leaking raw tracebacks.
 

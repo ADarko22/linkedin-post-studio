@@ -288,16 +288,22 @@ class DraftContextState:
     def clear_trends(self) -> None:
         self.trends = []
 
-    def merge_trend_results(self, items: Sequence[TrendItem]) -> None:
+    def merge_trend_results(self, items: Sequence[TrendItem]) -> tuple[int, int]:
+        """Append new trend briefs deduplicated by primary URL; return (added, skipped)."""
         kept = list(self.trends)
         seen_urls = {x.item.url.strip().casefold() for x in kept}
+        added = 0
+        skipped = 0
         for item in items:
             key = item.url.strip().casefold()
             if key in seen_urls:
+                skipped += 1
                 continue
             seen_urls.add(key)
             kept.append(TrendContextItem(item=item, selected=False))
+            added += 1
         self.trends = kept
+        return added, skipped
 
     def merge_trend_keywords(
         self, keywords: Sequence[str], *, category: str = ""

@@ -595,20 +595,32 @@ class TrendsPane:
             if self.container.is_deleted:
                 return
 
-            self._state.merge_trend_results(result_items)
+            added, skipped = self._state.merge_trend_results(result_items)
             for warning in result_warnings:
                 self._notify(warning, type="warning", timeout=8000)
             if stopped_early:
                 msg = (
-                    f"Research stopped — showing {len(result_items)} item(s) found so far."
-                    if result_items
+                    f"Research stopped — added {added} new item(s) found so far."
+                    if added
                     else "Research stopped."
                 )
                 self._notify(msg, type="info")
-            elif result_items:
+            elif added > 0 and skipped > 0:
                 self._notify(
-                    f"Synthesized {len(result_items)} trend brief(s). Check items to include in your draft.",
+                    f"Added {added} new trend brief(s) ({skipped} already listed).",
                     type="positive",
+                )
+            elif added > 0:
+                self._notify(
+                    f"Added {added} trend brief(s). Check items to include in your draft.",
+                    type="positive",
+                )
+            elif skipped > 0:
+                self._notify(
+                    f"All {skipped} trend brief(s) are already in your list. "
+                    "Try different topics, another area, or a wider time window.",
+                    type="info",
+                    timeout=7000,
                 )
             else:
                 self._notify(

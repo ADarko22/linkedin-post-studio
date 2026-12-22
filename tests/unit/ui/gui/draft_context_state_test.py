@@ -696,13 +696,31 @@ def test_gui_draft_session_has_content_and_reset() -> None:
     session.target_word_count = 300
     session.ctx_state.add_manual(p1, "voice")
     session.ctx_state.add_trend_keyword("agents")
-    session.ctx_state.merge_trend_results(
+    added, skipped = session.ctx_state.merge_trend_results(
         [
             TrendItem(
                 title="T1", url="https://example.com/1", summary="S", source_name="X"
             )
         ]
     )
+    assert (added, skipped) == (1, 0)
+    added2, skipped2 = session.ctx_state.merge_trend_results(
+        [
+            TrendItem(
+                title="T1 dup",
+                url="https://example.com/1",
+                summary="S",
+                source_name="X",
+            ),
+            TrendItem(
+                title="T2 new",
+                url="https://example.com/2",
+                summary="S",
+                source_name="X",
+            ),
+        ]
+    )
+    assert (added2, skipped2) == (1, 1)
     session.hist_state.record_draft(
         Draft(idea="AI agents in prod", generated_content="Generated draft"),
         DraftContext(target_word_count=300),

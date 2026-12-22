@@ -54,17 +54,18 @@ modules so view and component modules avoid inline styling and stay unit-testabl
   `area_color_class`. `styles.py` has zero `nicegui` imports.
 * `formatting.py` & `helpers.py` — Pure-Python formatting helpers (status/origin labels, post and trend dates via
   `format_trend_date`, word counts, HTML rendering) and UI logic helpers (`PageCursor`, `PostFilterValues`,
-  `apply_unicode_style_to_selection`, `find_textarea_js`, `utf16_offset`, `toggle_post_sort`, `run_blocking`,
-  `TaskTracker`). Zero `nicegui` imports.
+  `filter_posts_by_text`, `apply_unicode_style_to_selection`, `find_textarea_js`, `utf16_offset`, `toggle_post_sort`,
+  `run_blocking`, `run_cancellable_blocking`, `TaskTracker`). Zero `nicegui` imports.
 * `primitives.py` — Semantic styled NiceGUI widget factories (`row`, `column`, `scroll_box`, `heading`, `text`, `icon`,
   `separator`, `pill`, `formatted_text`, `button`, `icon_button`, `badge`, `text_input`, `date_input`, `textarea`,
   `select_input`, `number_input`, `csv_upload`, `checkbox`, `toggle_group`, `hashtag_scroll_column`, `expansion`,
-  `cluster_grid`, `cluster_card`).
+  `cluster_grid`, `cluster_card`, `notify`, `notify_in`, `copy_to_clipboard`).
 * `layout.py` — Structural containers, shells, and reusable chrome (`app_shell` with fixed `100vh` viewport,
-  `TabNavigator`, and light/dark theme toggle, `TabSpec`, `page_container`, `split_workspace`, `panel_card`,
-  `titled_card_panel`, `key_value_card`, `modal_dialog`, `modal_header` / `ModalHeader`, `warning_banner`,
-  `warning_expansion`, `search_results_panel`, `filter_menu`, `pagination_bar` / `PaginationBar`,
-  `run_with_disabled`, `run_with_embedding_feedback`, `on_client_delete`).
+  `TabNavigator` with persistent header activity pill, and light/dark theme toggle, `AiActivityBar`, `TabSpec`,
+  `page_container`, `split_workspace`, `panel_card`, `modal_dialog`, `confirm_dialog`, `modal_header` / `ModalHeader`,
+  `warning_banner`, `api_key_warning_banner`, `studio_empty_state`, `warning_expansion`, `search_results_panel`,
+  `filter_menu`, `pagination_bar` / `PaginationBar`, `run_with_disabled`, `run_with_embedding_feedback`,
+  `reembed_stale_posts_with_feedback`, `on_client_delete`).
 * Reusable feature widgets:
     * `context_mode_picker.py` — `render_context_mode_picker` (trigger pill, inline plain-English effect hint, and
       keyboard-accessible descriptive popover menu for `VoiceTuning` and `KnowledgeStance` with in-place updates).
@@ -77,16 +78,17 @@ modules so view and component modules avoid inline styling and stay unit-testabl
     * `post_filters.py` & `hashtag_dropdown.py` — `PostFilterMenuButton`, `PostTableHeader`, and
       `HashtagDropdownFilter`.
     * `editor_toolbar.py` — `formatting_toolbar` (Unicode Bold/Italic selection toggles and copy action).
-    * `trends_pane.py` — `TrendsPane` and `TrendReaderModal` (delegated from `draft_context_dialog.py`: area-colored
-      interactive topic pills with 1-click in-place Area reassignment (`Auto` or enabled area), **Freshness** selector
-      (`Past 24h` / `Past week` / `Past month` / `Past year` / `Any time`), inline topic input, additive `Extract topics
-      from Idea`, non-destructive result merging with explicit `Clear`, live research loading spinner with **Stop**
-      cancellation (preserving partial hits already gathered), highlighted Trend Brief cards with area badges, and rich
-      `TrendReaderModal` showing Trend Analysis, Key Takeaways, LinkedIn Angle, and clickable Backing Sources).
-    * `config_fields.py` & `config_trends_card.py` — shared Config field helpers (`render_env_badge`, `field_block`,
-      `render_number_field`, `render_text_field`, `render_select_field`) and Trends settings card (`render_view_trends`
-      with Freshness label and area-colored source groups, `render_edit_trends` with Freshness preset selector and
-      editable area-labeled `[[trends.sources]]` rows) used by `config_tab.py`.
+    * `trends_pane.py` & `trend_reader_modal.py` — `TrendsPane` and `TrendReaderModal` (delegated from
+      `draft_context_dialog.py`: area-colored interactive topic pills with 1-click in-place Area reassignment (`Auto`
+      or enabled area), **Freshness** selector (`Past 24h` / `Past week` / `Past month` / `Past year` / `Any time`),
+      inline topic input, additive `Extract topics from Idea`, non-destructive URL-deduplicated result merging with
+      explicit `Clear` and accurate added vs already-listed feedback, live `AiActivityBar` stage/elapsed progress with
+      **Stop** cancellation, highlighted Trend Brief cards with area badges, and rich `TrendReaderModal` with
+      one-click brief Copy, Trend Analysis, Key Takeaways, LinkedIn Angle, and clickable canonical Backing Sources).
+    * `config_fields.py`, `config_llm_card.py` & `config_trends_card.py` — shared Config field helpers
+      (`render_env_badge`, `render_kv_row`, `field_block`, `render_number_field`, `render_text_field`,
+      `render_select_field`), LLM provider/model/API-key edit card (`render_edit_llm_section`), and Trends settings
+      card (`render_view_trends` / `render_edit_trends`) used by `config_tab.py`.
 * `*_state.py` (`posts_state.py`, `hashtag_picker_state.py`, `insights_state.py`, `draft_context_state.py` including
   `GuiDraftSession` and `TrendKeyword`, `draft_history_state.py`, `import_state.py`, `config_state.py`) — NiceGUI-free
   state and transition logic covered by unit tests under `tests/unit/ui/gui/`.
