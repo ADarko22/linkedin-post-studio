@@ -118,6 +118,30 @@ def test_insights_service_semantic_mode_sorts_and_paginates(post_factory) -> Non
             page=1,
         )
     )
+    assert len(embedding_storage.calls) == 1
+    # Re-querying with different sort/page hits the semantic cache without re-fetching storage.
+    _ = service.get_clusters(
+        ClusterQuery(
+            mode=ClusterMode.SEMANTIC,
+            sort_by=ClusterSortField.LABEL,
+            sort_direction=SortDirection.ASC,
+            limit=2,
+            page=2,
+        )
+    )
+    assert len(embedding_storage.calls) == 1
+    # Invalidating the cache forces recomputation on the next call.
+    service.invalidate_cache()
+    _ = service.get_clusters(
+        ClusterQuery(
+            mode=ClusterMode.SEMANTIC,
+            sort_by=ClusterSortField.COUNT,
+            sort_direction=SortDirection.DESC,
+            limit=2,
+            page=1,
+        )
+    )
+    assert len(embedding_storage.calls) == 2
     assert len(by_count_desc) == 2
     assert by_count_desc[0].count == 3
     assert embedding_storage.calls[0][1] == "bge-base"

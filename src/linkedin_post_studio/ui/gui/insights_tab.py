@@ -19,6 +19,7 @@ from linkedin_post_studio.ui.gui import (
 )
 from linkedin_post_studio.ui.gui.helpers import TaskTracker, run_blocking
 from linkedin_post_studio.ui.gui.insights_state import InsightsState
+from linkedin_post_studio.ui.gui.styles import ThemeColor
 
 _INITIAL_LOAD_DELAY_SEC = 0.05
 
@@ -248,15 +249,35 @@ def build_insights_tab(ctx: AppContext) -> None:
             message=f"Updating embeddings for {stale_count} post(s)...",
         )
 
+    load_seq = 0
+
+    def _render_loading_state(message: str) -> None:
+        cluster_container.clear()
+        with (
+            cluster_container,
+            primitives.column(gap="sm").classes("items-center justify-center py-12"),
+        ):
+            ui.spinner("dots", size="md", color=ThemeColor.PRIMARY)
+            primitives.text(message, tone="muted")
+
     async def load_clusters() -> None:
+        nonlocal load_seq
+        load_seq += 1
+        seq = load_seq
+        query = state.build_cluster_query()
+        if (
+            state.mode == ClusterMode.SEMANTIC
+            and not ctx.insights_service.has_cached_clusters(query)
+        ):
+            _render_loading_state("Computing semantic clusters...")
         await _heal_stale_embeddings_if_needed()
-        if cluster_container.is_deleted:
+        if cluster_container.is_deleted or seq != load_seq:
             return
         clusters = await run_blocking(
-            lambda: ctx.insights_service.get_clusters(state.build_cluster_query()),
+            lambda: ctx.insights_service.get_clusters(query),
             ctx=ctx,
         )
-        if cluster_container.is_deleted:
+        if cluster_container.is_deleted or seq != load_seq:
             return
         cluster_count_label.set_text(f"{len(clusters)} cluster(s)")
         cluster_pagination.sync(

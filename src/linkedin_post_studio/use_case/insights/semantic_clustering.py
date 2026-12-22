@@ -25,6 +25,7 @@ from linkedin_post_studio.use_case.trends.keyword_extractor import (
 _RAW_PAIR_THRESHOLD = 0.58
 _LABEL_CANDIDATES_PER_CLUSTER = 20
 _MAX_LABEL_TERMS = 3
+_MAX_PHRASE_CACHE_SIZE = 2000
 _HASHTAG_BOOST = 1.5
 _BIGRAM_BONUS = 1.3
 _CTFIDF_WEIGHT = 0.40
@@ -73,12 +74,18 @@ def _upgma_cluster_indices(
     active = np.ones(n, dtype=bool)
     active_count = n
 
+    # Track each active row's best neighbor so finding the next merge is O(N) instead of O(N^2).
+    row_best_idx = np.argmax(sim, axis=1)
+    row_best_val = sim[np.arange(n), row_best_idx]
+
     while active_count >= 2:
-        flat_idx = int(np.argmax(sim))
-        i, j = divmod(flat_idx, n)
-        best = float(sim[i, j])
+        i = int(np.argmax(row_best_val))
+        best = float(row_best_val[i])
         if best < similarity_threshold or not np.isfinite(best):
             break
+        j = int(row_best_idx[i])
+        if j < i:
+            i, j = j, i
 
         # Lance-Williams average-linkage (UPGMA) update for merging i and j into i.
         w_i, w_j = sizes[i], sizes[j]
@@ -97,6 +104,23 @@ def _upgma_cluster_indices(
         sizes[i] = w_i + w_j
         active[j] = False
         active_count -= 1
+
+        row_best_val[j] = -np.inf
+        best_i = int(np.argmax(merged))
+        row_best_idx[i] = best_i
+        row_best_val[i] = merged[best_i]
+
+        needs_rescan = active & ((row_best_idx == i) | (row_best_idx == j))
+        needs_rescan[i] = False
+        for k in np.flatnonzero(needs_rescan):
+            best_k = int(np.argmax(sim[k]))
+            row_best_idx[k] = best_k
+            row_best_val[k] = sim[k, best_k]
+
+        improved = active & ~needs_rescan & (merged > row_best_val)
+        improved[i] = False
+        row_best_idx[improved] = i
+        row_best_val[improved] = merged[improved]
 
     return [
         sorted(group)
@@ -195,6 +219,8 @@ def _top_ctfidf_candidates(
 def _embed_candidates(
     candidates_per_cluster: Sequence[Sequence[tuple[str, float]]],
     embedding_generator: EmbeddingGenerator | None,
+    *,
+    phrase_vector_cache: dict[str, np.ndarray] | None = None,
 ) -> dict[str, np.ndarray]:
     if embedding_generator is None:
         return {}
@@ -206,13 +232,26 @@ def _embed_candidates(
     if not unique_terms:
         return {}
 
-    embeddings = embedding_generator.embed_texts(unique_terms)
     vectors: dict[str, np.ndarray] = {}
-    for term, emb in zip(unique_terms, embeddings, strict=True):
-        vec = np.asarray(emb.vector, dtype=np.float64)
-        norm = float(np.linalg.norm(vec))
-        if norm > 0.0 and np.isfinite(norm):
-            vectors[term] = vec / norm
+    missing: list[str] = []
+    for term in unique_terms:
+        if phrase_vector_cache is not None and term in phrase_vector_cache:
+            vectors[term] = phrase_vector_cache[term]
+        else:
+            missing.append(term)
+
+    if missing:
+        embeddings = embedding_generator.embed_texts(missing)
+        for term, emb in zip(missing, embeddings, strict=True):
+            vec = np.asarray(emb.vector, dtype=np.float64)
+            norm = float(np.linalg.norm(vec))
+            if norm > 0.0 and np.isfinite(norm):
+                unit = vec / norm
+                vectors[term] = unit
+                if phrase_vector_cache is not None:
+                    if len(phrase_vector_cache) >= _MAX_PHRASE_CACHE_SIZE:
+                        phrase_vector_cache.clear()
+                    phrase_vector_cache[term] = unit
     return vectors
 
 
@@ -279,6 +318,7 @@ def cluster_posts_semantically(
     embedding_generator: EmbeddingGenerator | None = None,
     similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
     min_cluster_size: int = DEFAULT_MIN_CLUSTER_SIZE,
+    phrase_vector_cache: dict[str, np.ndarray] | None = None,
 ) -> list[TopicCluster]:
     """Cluster posts locally via mean-centered UPGMA cosine linkage and c-TF-IDF × centroid labeling."""
     if min_cluster_size < 1 or len(posts_with_embeddings) < min_cluster_size:
@@ -298,7 +338,11 @@ def cluster_posts_semantically(
 
     cluster_stats = [_cluster_term_stats([posts[i] for i in grp]) for grp in groups]
     candidates_per_cluster = _top_ctfidf_candidates(cluster_stats)
-    candidate_vectors = _embed_candidates(candidates_per_cluster, embedding_generator)
+    candidate_vectors = _embed_candidates(
+        candidates_per_cluster,
+        embedding_generator,
+        phrase_vector_cache=phrase_vector_cache,
+    )
 
     clusters: list[TopicCluster] = []
     for idx, (group, candidates) in enumerate(

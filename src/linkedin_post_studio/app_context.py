@@ -271,7 +271,10 @@ class AppContext:
     def notify_posts_changed(self) -> None:
         """Notify all registered listeners that stored posts were created, updated, or deleted."""
         with self._task_lock:
+            insights = self.__dict__.get("insights_service")
             listeners = list(self._posts_listeners)
+        if insights is not None:
+            insights.invalidate_cache()
         for listener in listeners:
             try:
                 listener()
