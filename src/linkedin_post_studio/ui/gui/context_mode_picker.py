@@ -6,7 +6,7 @@ from nicegui import ui
 
 from linkedin_post_studio.ui.gui import primitives
 from linkedin_post_studio.ui.gui.draft_context_state import ContextModeOption
-from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor
+from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor, mode_color_class
 
 
 def _set_check_visible(icon: ui.icon, visible: bool) -> None:
@@ -35,21 +35,23 @@ def render_context_mode_picker(
         raise ValueError("options must not be empty")
 
     active_value = current.value
+    current_color = mode_color_class(current.value)
     option_widgets: list[tuple[str, ui.element, ui.icon]] = []
 
     with primitives.row(align="center", gap="sm", wrap=True):
-        trigger = (
-            ui.element("button").props("type=button").classes(LayoutClass.MODE_TRIGGER)
+        trigger_cls = (
+            f"{LayoutClass.MODE_TRIGGER} {current_color}"
+            if current_color
+            else LayoutClass.MODE_TRIGGER
         )
+        trigger = ui.element("button").props("type=button").classes(trigger_cls)
         if tooltip:
             trigger.tooltip(tooltip)
 
         with trigger:
-            trigger_icon = primitives.icon(
-                current.icon, size="15px", color=ThemeColor.PRIMARY
-            )
+            trigger_icon = primitives.icon(current.icon, size="15px")
             trigger_label = ui.label(current.label)
-            primitives.icon("expand_more", size="15px", color=ThemeColor.MUTED)
+            primitives.icon("expand_more", size="15px")
 
             menu = ui.menu().props(
                 'anchor="bottom left" self="top left" :offset="[0, 4]"'
@@ -60,7 +62,7 @@ def render_context_mode_picker(
         )
 
     def _select(chosen: ContextModeOption) -> None:
-        nonlocal active_value
+        nonlocal active_value, current_color
         if chosen.value == active_value:
             menu.close()
             return
@@ -68,6 +70,13 @@ def render_context_mode_picker(
         if trigger.is_deleted:
             return
         active_value = chosen.value
+        new_color = mode_color_class(chosen.value)
+        if new_color != current_color:
+            if current_color:
+                trigger.classes(remove=current_color)
+            if new_color:
+                trigger.classes(add=new_color)
+            current_color = new_color
         primitives.set_icon_name(trigger_icon, chosen.icon)
         trigger_label.set_text(chosen.label)
         inline_desc.set_text(chosen.description)
@@ -84,26 +93,32 @@ def render_context_mode_picker(
     with menu, ui.column().classes(LayoutClass.MODE_MENU_CARD):
         for opt in options:
             is_active = opt.value == active_value
+            opt_color = mode_color_class(opt.value)
+            row_cls = (
+                f"{LayoutClass.MODE_OPTION_ROW} {opt_color}"
+                if opt_color
+                else LayoutClass.MODE_OPTION_ROW
+            )
             row_el = (
                 ui.element("div")
                 .props(
                     f"tabindex=0 role=menuitemradio "
                     f"aria-checked={'true' if is_active else 'false'}"
                 )
-                .classes(LayoutClass.MODE_OPTION_ROW)
+                .classes(row_cls)
             )
             if is_active:
                 row_el.classes(add=LayoutClass.MODE_OPTION_ACTIVE)
             with row_el:
-                primitives.icon(
-                    opt.icon, size="16px", color=ThemeColor.PRIMARY
-                ).classes(f"{LayoutClass.SHRINK_0} mt-0.5")
+                primitives.icon(opt.icon, size="16px").classes(
+                    f"lips-mode-option-icon {LayoutClass.SHRINK_0} mt-0.5"
+                )
                 with primitives.column(gap="xs", full_width=False, grow=True):
                     primitives.heading(opt.label, level=2)
                     ui.label(opt.description).classes(LayoutClass.MODE_OPTION_DESC)
                 check_icon = primitives.icon(
                     "check", size="16px", color=ThemeColor.PRIMARY
-                ).classes(f"{LayoutClass.SHRINK_0} mt-0.5")
+                ).classes(f"lips-mode-option-icon {LayoutClass.SHRINK_0} mt-0.5")
                 _set_check_visible(check_icon, is_active)
             row_el.on("click", lambda _, chosen=opt: _select(chosen))
             row_el.on("keydown.enter.prevent", lambda _, chosen=opt: _select(chosen))

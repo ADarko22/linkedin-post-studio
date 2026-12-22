@@ -529,9 +529,9 @@ body {
   gap: 5px;
   padding: 3px 8px 3px 9px;
   border-radius: 999px;
-  border: 1px solid var(--lips-border-strong);
-  background: var(--lips-surface-subtle);
-  color: var(--lips-text);
+  border: 1px solid var(--lips-area-border);
+  background: var(--lips-area-bg);
+  color: var(--lips-area-fg);
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -539,11 +539,13 @@ body {
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
-  transition: border-color 0.12s ease, background-color 0.12s ease;
+  transition: filter 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+.lips-mode-trigger .q-icon {
+  color: var(--lips-area-fg) !important;
 }
 .lips-mode-trigger:hover {
-  border-color: var(--lips-border-hover);
-  background: var(--lips-btn-soft-bg);
+  filter: brightness(0.95);
 }
 .lips-mode-trigger:focus-visible,
 .lips-mode-option:focus-visible {
@@ -563,13 +565,16 @@ body {
   user-select: none;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
+.lips-mode-option .lips-mode-option-icon {
+  color: var(--lips-area-fg) !important;
+}
 .lips-mode-option:hover {
   background: var(--lips-hover);
 }
 .lips-mode-option.lips-mode-option-active,
 .lips-mode-option.lips-mode-option-active:hover {
-  background: var(--lips-btn-soft-bg);
-  border-color: var(--lips-border-hover);
+  background: var(--lips-area-bg);
+  border-color: var(--lips-area-border);
 }
 .lips-card-unchecked {
   opacity: 0.62;

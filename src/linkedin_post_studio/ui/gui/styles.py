@@ -283,3 +283,20 @@ def area_color_class(category: str) -> str:
         return _AREA_COLOR_MAP[key]
     idx = sum(ord(ch) for ch in key) % len(_CUSTOM_AREA_PALETTE)
     return _CUSTOM_AREA_PALETTE[idx]
+
+
+_MODE_COLOR_MAP: dict[str, str] = {
+    "MATCH_STYLE": "lips-area-tech",
+    "MORE_CONCISE": "lips-area-science",
+    "MORE_EXPANDED": "lips-area-culture",
+    "PUNCHY_HOOK_ONLY": "lips-area-business",
+    "SUPPORTIVE": "lips-area-science",
+    "CONTRARY": "lips-area-politics",
+    "NEUTRAL": "",
+    "EVOLVED_VIEW": "lips-area-culture",
+}
+
+
+def mode_color_class(mode_value: str) -> str:
+    """Return the pastel CSS modifier class for a VoiceTuning or KnowledgeStance value."""
+    return _MODE_COLOR_MAP.get(mode_value.strip().upper(), "")
