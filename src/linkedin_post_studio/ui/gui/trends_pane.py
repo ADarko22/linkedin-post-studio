@@ -785,4 +785,4 @@ class TrendsPane:
                 self.render_cards()
                 self._on_change()
 
-        await layout.run_with_disabled([self._research_btn], _research)
+        await layout.run_with_disabled([self._research_btn], _research, loading=False)

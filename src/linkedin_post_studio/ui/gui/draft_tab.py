@@ -419,7 +419,7 @@ def build_draft_tab(
                 if on_activity is not None:
                     on_activity("draft", None)
 
-        await layout.run_with_disabled([gen_btn, build_btn], _generate)
+        await layout.run_with_disabled([gen_btn, build_btn], _generate, loading=False)
 
     def on_use_idea() -> None:
         txt = (editor.value or "").strip()
