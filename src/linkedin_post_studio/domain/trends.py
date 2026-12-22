@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from enum import StrEnum
 from threading import Event
 from typing import Protocol
@@ -74,4 +75,5 @@ class TrendResearcher(Protocol):
         *,
         cancel_event: Event | None = None,
         partial_items: dict[str, TrendItem] | None = None,
+        on_progress: Callable[[str], None] | None = None,
     ) -> TrendResearchResult: ...

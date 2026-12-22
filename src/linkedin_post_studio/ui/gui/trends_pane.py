@@ -178,12 +178,14 @@ class TrendsPane:
         get_idea: Callable[[], str],
         on_change: Callable[[], None],
         on_open_settings: Callable[[], None] | None = None,
+        on_activity: layout.ActivityCallback | None = None,
     ) -> None:
         self._ctx = ctx
         self._state = state
         self._spec = spec
         self._get_idea = get_idea
         self._on_change = on_change
+        self._on_activity = on_activity
         self._researching = False
         self._extracting = False
         self._cancel_event: threading.Event | None = None
@@ -199,22 +201,7 @@ class TrendsPane:
             )
             self._build_keyword_bar()
             self._chips_row = primitives.row(wrap=True, gap="xs", shrink=True)
-
-            self._status_row = primitives.row(gap="xs", shrink=True)
-            self._status_row.set_visibility(False)
-            with self._status_row:
-                ui.spinner(size="sm", color=ThemeColor.PRIMARY)
-                primitives.text(
-                    "Synthesizing trends across active sources...",
-                    tone="muted",
-                )
-                primitives.button(
-                    "Stop",
-                    icon="stop",
-                    variant="outline",
-                    size="xs",
-                    on_click=self._on_stop_research,
-                )
+            self._activity_bar = layout.ai_activity_bar(on_stop=self._on_stop_research)
             self._cards_box = ui.element("div").classes(LayoutClass.STUDIO_LIST_SCROLL)
 
         self.sync_config()
@@ -633,15 +620,15 @@ class TrendsPane:
         self.render_cards()
         self._on_change()
 
-    def _set_status_visible(self, visible: bool) -> None:
-        if not self._status_row.is_deleted:
-            self._status_row.set_visibility(visible)
-
     def _on_stop_research(self) -> None:
         if self._cancel_event is not None:
             self._cancel_event.set()
         if self._stop_signal is not None:
             self._stop_signal.set()
+
+    def _report_activity(self, label: str | None) -> None:
+        if self._on_activity is not None:
+            self._on_activity("trends", label)
 
     async def _await_cancellable_research(
         self,
@@ -655,6 +642,11 @@ class TrendsPane:
         partial_items: dict[str, TrendItem] = {}
         self._cancel_event = cancel_event
         self._stop_signal = stop_signal
+
+        def _on_progress(stage: str) -> None:
+            if not cancel_event.is_set():
+                self._activity_bar.set_stage(stage)
+
         research_task = asyncio.create_task(
             run_blocking(
                 lambda: self._ctx.trend_research_service.research_groups(
@@ -663,6 +655,7 @@ class TrendsPane:
                     recency_days=recency_days,
                     cancel_event=cancel_event,
                     partial_items=partial_items,
+                    on_progress=_on_progress,
                 ),
                 ctx=self._ctx,
             )
@@ -703,7 +696,8 @@ class TrendsPane:
         async def _research() -> None:
             self._researching = True
             try:
-                self._set_status_visible(True)
+                self._activity_bar.start("Starting trend research...")
+                self._report_activity("Researching trends...")
                 (
                     result_items,
                     result_warnings,
@@ -729,7 +723,8 @@ class TrendsPane:
                 self._researching = False
                 self._cancel_event = None
                 self._stop_signal = None
-                self._set_status_visible(False)
+                self._activity_bar.stop()
+                self._report_activity(None)
 
             if self.container.is_deleted:
                 return

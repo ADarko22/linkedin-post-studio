@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable, Generator, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -54,12 +55,18 @@ class TabSpec:
     build: Callable[[], Any]
 
 
-@dataclass(frozen=True)
+ActivityCallback = Callable[[str, str | None], None]
+
+
+@dataclass
 class TabNavigator:
-    """Handle for programmatically switching the active tab in an app_shell."""
+    """Handle for programmatically switching tabs and showing header AI activity."""
 
     tab_panels: ui.tab_panels
     tab_labels: frozenset[str]
+    _activity_pill: ui.element | None = field(default=None, repr=False)
+    _activity_label: ui.label | None = field(default=None, repr=False)
+    _activities: dict[str, str] = field(default_factory=dict, repr=False)
 
     def select_tab(self, label: str) -> None:
         if self.tab_panels.is_deleted:
@@ -67,6 +74,102 @@ class TabNavigator:
         if label not in self.tab_labels:
             raise KeyError(f"Unknown tab: {label!r}")
         self.tab_panels.set_value(label)
+
+    def set_activity(self, key: str, label: str | None) -> None:
+        """Show or clear a keyed AI activity indicator in the persistent app header."""
+        if label:
+            self._activities[key] = label
+        else:
+            self._activities.pop(key, None)
+        if (
+            self._activity_pill is None
+            or self._activity_label is None
+            or self._activity_pill.is_deleted
+            or self._activity_label.is_deleted
+        ):
+            return
+        if not self._activities:
+            self._activity_pill.set_visibility(False)
+            return
+        if len(self._activities) == 1:
+            text = next(iter(self._activities.values()))
+        else:
+            text = f"{len(self._activities)} AI tasks running..."
+        self._activity_label.set_text(text)
+        self._activity_pill.set_visibility(True)
+
+
+def _format_elapsed(seconds: float) -> str:
+    total = max(0, int(seconds))
+    mins, secs = divmod(total, 60)
+    return f"{mins}:{secs:02d}"
+
+
+class AiActivityBar:
+    """Polished status bar for long-running AI operations with live stage, elapsed timer, and Stop."""
+
+    def __init__(self, on_stop: Callable[[], Any]) -> None:
+        self._stage = ""
+        self._started_at = 0.0
+        self._timer: ui.timer | None = None
+
+        self.container = ui.element("div").classes(LayoutClass.AI_ACTIVITY_BAR)
+        self.container.set_visibility(False)
+        with self.container:
+            with primitives.row(full_width=False, gap="sm", no_wrap=True).classes(
+                LayoutClass.GROW_FLEX
+            ):
+                ui.spinner("dots", size="sm", color=ThemeColor.PRIMARY)
+                self._stage_lbl = primitives.text("", tone="body").classes(
+                    f"{LayoutClass.GROW_FLEX} truncate"
+                )
+            with primitives.row(full_width=False, gap="xs", shrink=True, no_wrap=True):
+                self._elapsed_lbl = ui.label("0:00").classes(LayoutClass.ELAPSED_PILL)
+                primitives.button(
+                    "Stop",
+                    icon="stop",
+                    variant="outline",
+                    size="xs",
+                    on_click=on_stop,
+                )
+        on_client_delete(self.stop)
+
+    def start(self, stage: str) -> None:
+        if self.container.is_deleted:
+            return
+        self._stage = stage
+        self._started_at = time.monotonic()
+        self._stage_lbl.set_text(stage)
+        self._elapsed_lbl.set_text("0:00")
+        self.container.set_visibility(True)
+        self._cancel_timer()
+        with self.container:
+            self._timer = ui.timer(1.0, self._tick)
+
+    def set_stage(self, stage: str) -> None:
+        """Thread-safe stage update; rendered on the UI loop by the next timer tick."""
+        self._stage = stage
+
+    def stop(self) -> None:
+        self._cancel_timer()
+        if not self.container.is_deleted:
+            self.container.set_visibility(False)
+
+    def _cancel_timer(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def _tick(self) -> None:
+        if self.container.is_deleted:
+            self._cancel_timer()
+            return
+        self._stage_lbl.set_text(self._stage)
+        self._elapsed_lbl.set_text(_format_elapsed(time.monotonic() - self._started_at))
+
+
+def ai_activity_bar(*, on_stop: Callable[[], Any]) -> AiActivityBar:
+    return AiActivityBar(on_stop=on_stop)
 
 
 @dataclass(frozen=True)
@@ -130,6 +233,14 @@ def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavig
                         tab_w.tooltip(spec.label)
                         tab_widgets.append(tab_w)
 
+                header_activity_pill = ui.element("div").classes(
+                    LayoutClass.HEADER_ACTIVITY
+                )
+                header_activity_pill.set_visibility(False)
+                with header_activity_pill:
+                    ui.spinner("dots", size="14px", color=ThemeColor.PRIMARY)
+                    header_activity_lbl = ui.label("")
+
                 theme_btn = primitives.icon_button(
                     "light_mode", tooltip="Toggle dark / light theme"
                 )
@@ -174,6 +285,8 @@ def app_shell(title: str, icon: str | Path, tabs: Sequence[TabSpec]) -> TabNavig
     return TabNavigator(
         tab_panels=tab_panels,
         tab_labels=frozenset(spec.label for spec in tabs),
+        _activity_pill=header_activity_pill,
+        _activity_label=header_activity_lbl,
     )
 
 

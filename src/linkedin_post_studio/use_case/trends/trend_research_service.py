@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from threading import Event
 from typing import Protocol
 
@@ -86,6 +86,7 @@ class TrendResearchService:
         recency_days: int | None = None,
         cancel_event: Event | None = None,
         partial_items: dict[str, TrendItem] | None = None,
+        on_progress: Callable[[str], None] | None = None,
     ) -> TrendResearchResult:
         """Research one or more (category, query) groups, failing fast on invalid areas."""
         cleaned_full = full_query.strip()
@@ -101,10 +102,15 @@ class TrendResearchService:
         # Validate every group up front so a misconfigured area never wastes earlier calls.
         requests = self._build_group_requests(groups, resolved_max, resolved_days)
         items, warnings = self._collect_group_results(
-            requests, cancel_event=cancel_event, partial_items=partial_items
+            requests,
+            cancel_event=cancel_event,
+            partial_items=partial_items,
+            on_progress=on_progress,
         )
 
         if self._embedding_generator is not None and len(items) > 1:
+            if on_progress is not None:
+                on_progress("Ranking trends by relevance...")
             items = rank_trends_by_relevance(
                 items, cleaned_full, self._embedding_generator
             )
@@ -140,15 +146,23 @@ class TrendResearchService:
         *,
         cancel_event: Event | None = None,
         partial_items: dict[str, TrendItem] | None = None,
+        on_progress: Callable[[str], None] | None = None,
     ) -> tuple[list[TrendItem], list[str]]:
         items: list[TrendItem] = []
         warnings: list[str] = []
         seen_urls: set[str] = set()
-        for req in requests:
+        total = len(requests)
+        for idx, req in enumerate(requests, start=1):
             if cancel_event is not None and cancel_event.is_set():
                 break
+            if on_progress is not None:
+                suffix = f" ({idx}/{total})" if total > 1 else ""
+                on_progress(f"Researching '{req.query}'{suffix}...")
             res = self._researcher.research(
-                req, cancel_event=cancel_event, partial_items=partial_items
+                req,
+                cancel_event=cancel_event,
+                partial_items=partial_items,
+                on_progress=on_progress,
             )
             for item in res.items:
                 key = item.url.strip().casefold()

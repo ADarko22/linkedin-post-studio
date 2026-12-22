@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from nicegui import ui
 
@@ -125,6 +127,7 @@ def build_draft_tab(
     ctx: AppContext,
     on_open_settings: Callable[[], None] | None = None,
     session: GuiDraftSession | None = None,
+    on_activity: layout.ActivityCallback | None = None,
 ) -> None:
     draft_session = (
         session if session is not None else GuiDraftSession.from_config(ctx.config)
@@ -194,6 +197,7 @@ def build_draft_tab(
                     get_idea=lambda: (idea_area.value or "").strip(),
                     on_change=sync_chip,
                     on_open_settings=on_open_settings,
+                    on_activity=on_activity,
                 )
                 ctx_btn.on("click", ctx_dialog.open)
 
@@ -237,6 +241,14 @@ def build_draft_tab(
 
                 history_row = primitives.row(wrap=True, gap="xs", shrink=True)
                 history_row.set_visibility(False)
+
+                gen_stop_signal: asyncio.Event | None = None
+
+                def _on_stop_generate() -> None:
+                    if gen_stop_signal is not None:
+                        gen_stop_signal.set()
+
+                gen_activity_bar = layout.ai_activity_bar(on_stop=_on_stop_generate)
 
                 editor = primitives.textarea(
                     value=draft_session.draft_text,
@@ -326,24 +338,53 @@ def build_draft_tab(
 
         await layout.run_with_disabled([build_btn], _build)
 
+    def _notify_draft(message: str, **kwargs: Any) -> None:
+        if editor.is_deleted:
+            return
+        with editor:
+            primitives.notify(message, **kwargs)
+
     async def on_generate() -> None:
+        nonlocal gen_stop_signal
         idea = (idea_area.value or "").strip()
         if not idea:
             primitives.notify("Write an idea first.", type="warning")
             return
         hist_state.sync_active_text(editor.value or "")
+        model_label = ctx.config.writer_llm.model or "AI"
 
         async def _generate() -> None:
+            nonlocal gen_stop_signal
+            stop_signal = asyncio.Event()
+            gen_stop_signal = stop_signal
+            gen_activity_bar.start(f"Generating draft with {model_label}...")
+            if on_activity is not None:
+                on_activity("draft", "Drafting...")
             try:
                 draft_ctx = ctx_state.build_draft_context(
                     int(words_input.value or DEFAULT_TARGET_WORDS)
                 )
-                draft: Draft = await run_blocking(
-                    lambda: ctx.draft_service.compose(
-                        DraftRequest(idea=idea, context=draft_ctx)
-                    ),
-                    ctx=ctx,
+                compose_task = asyncio.create_task(
+                    run_blocking(
+                        lambda: ctx.draft_service.compose(
+                            DraftRequest(idea=idea, context=draft_ctx)
+                        ),
+                        ctx=ctx,
+                    )
                 )
+                stop_task = asyncio.create_task(stop_signal.wait())
+                done, _ = await asyncio.wait(
+                    {compose_task, stop_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if stop_task in done and compose_task not in done:
+                    compose_task.add_done_callback(
+                        lambda t: t.exception() if not t.cancelled() else None
+                    )
+                    _notify_draft("Draft generation stopped.", type="info")
+                    return
+                stop_task.cancel()
+                draft: Draft = compose_task.result()
                 if editor.is_deleted:
                     return
                 hist_state.record_draft(draft, draft_ctx)
@@ -351,24 +392,29 @@ def build_draft_tab(
                 sync_editor_actions()
                 render_history()
                 sync_status()
-                primitives.notify("Draft generated.", type="positive")
+                _notify_draft("Draft generated.", type="positive")
             except ConfigurationError as exc:
                 if editor.is_deleted:
                     return
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
                 sync_status()
-                primitives.notify(message, type="warning", timeout=8000)
+                _notify_draft(message, type="warning", timeout=8000)
             except DraftGenerationError as exc:
                 if editor.is_deleted:
                     return
                 message = str(exc) or "Draft generation failed. Please try again."
                 sync_status()
-                primitives.notify(message, type="negative", timeout=8000)
+                _notify_draft(message, type="negative", timeout=8000)
             except Exception as exc:
                 if editor.is_deleted:
                     return
                 sync_status()
-                primitives.notify(f"Unexpected error: {exc}", type="negative")
+                _notify_draft(f"Unexpected error: {exc}", type="negative")
+            finally:
+                gen_stop_signal = None
+                gen_activity_bar.stop()
+                if on_activity is not None:
+                    on_activity("draft", None)
 
         await layout.run_with_disabled([gen_btn, build_btn], _generate)
 

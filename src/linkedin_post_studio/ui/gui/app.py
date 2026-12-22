@@ -107,6 +107,10 @@ def _build_ui(ctx: AppContext, *, draft_session: GuiDraftSession | None = None) 
         nonlocal open_config_edit
         open_config_edit = build_config_tab(ctx)
 
+    def _set_activity(key: str, label: str | None) -> None:
+        if navigator is not None:
+            navigator.set_activity(key, label)
+
     navigator = app_shell(
         APP_TITLE,
         LOGO_PATH,
@@ -118,6 +122,7 @@ def _build_ui(ctx: AppContext, *, draft_session: GuiDraftSession | None = None) 
                     ctx,
                     on_open_settings=open_settings,
                     session=draft_session,
+                    on_activity=_set_activity,
                 ),
             ),
             TabSpec("Posts", "article", lambda: build_posts_tab(ctx)),

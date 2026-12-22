@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from threading import Event
 from typing import Any, ClassVar, cast
 
@@ -59,6 +60,7 @@ class CrewaiSearchTool(BaseTool):
     _calls: int = PrivateAttr(default=0)
     _cancel_event: Event | None = PrivateAttr(default=None)
     _partial_items: dict[str, TrendItem] | None = PrivateAttr(default=None)
+    _on_progress: Callable[[str], None] | None = PrivateAttr(default=None)
 
     def __init__(
         self,
@@ -68,6 +70,7 @@ class CrewaiSearchTool(BaseTool):
         *,
         cancel_event: Event | None = None,
         partial_items: dict[str, TrendItem] | None = None,
+        on_progress: Callable[[str], None] | None = None,
     ) -> None:
         # Pydantic resolves class defaults for BaseTool's required fields at runtime.
         super().__init__()  # type: ignore[call-arg]
@@ -77,6 +80,7 @@ class CrewaiSearchTool(BaseTool):
         self._calls = 0
         self._cancel_event = cancel_event
         self._partial_items = partial_items
+        self._on_progress = on_progress
 
     def _resolve_call_sources(
         self, source_names: list[str] | None
@@ -109,11 +113,17 @@ class CrewaiSearchTool(BaseTool):
 
         self._calls += 1
         query = search_query.strip() or self._request.query
+        if self._on_progress is not None:
+            self._on_progress(
+                f"Searching sources for '{query}' ({self._calls}/{self._max_calls})..."
+            )
         sources = self._resolve_call_sources(source_names)
         sub_request = self._request.model_copy(
             update={"query": query, "sources": sources}
         )
         result = self._search_tool.search(sub_request)
+        if self._on_progress is not None:
+            self._on_progress("Synthesizing trends with AI...")
 
         for warning in result.warnings:
             if warning not in self.warnings:

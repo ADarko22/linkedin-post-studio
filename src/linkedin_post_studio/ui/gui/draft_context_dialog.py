@@ -297,12 +297,14 @@ class DraftContextDialog:
         get_idea: Callable[[], str],
         on_change: Callable[[], None],
         on_open_settings: Callable[[], None] | None = None,
+        on_activity: layout.ActivityCallback | None = None,
     ) -> None:
         self._ctx = ctx
         self._state = state
         self._get_idea = get_idea
         self._on_change = on_change
         self._on_open_settings = on_open_settings
+        self._on_activity = on_activity
         self._nav_entries: dict[ContextSectionId, _NavEntry] = {}
         self._archive_panes: dict[Role, _ArchiveRolePane] = {}
         self._trends_pane: TrendsPane | None = None
@@ -456,6 +458,7 @@ class DraftContextDialog:
                     get_idea=self._get_idea,
                     on_change=self._sync_badges,
                     on_open_settings=open_settings,
+                    on_activity=self._on_activity,
                 )
                 self._trends_pane = trends_pane
                 self._panes[spec.id] = trends_pane

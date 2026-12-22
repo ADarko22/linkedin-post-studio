@@ -130,6 +130,7 @@ class CrewaiTrendResearcher(TrendResearcher):
         *,
         cancel_event: Event | None = None,
         partial_items: dict[str, TrendItem] | None = None,
+        on_progress: Callable[[str], None] | None = None,
     ) -> TrendResearchResult:
         if self._offline:
             return _offline_preview(request)
@@ -139,6 +140,7 @@ class CrewaiTrendResearcher(TrendResearcher):
             request=request,
             cancel_event=cancel_event,
             partial_items=partial_items,
+            on_progress=on_progress,
         )
         inputs: dict[str, Any] = {
             "query": request.query,
@@ -170,6 +172,8 @@ class CrewaiTrendResearcher(TrendResearcher):
             if (cleaned := _sanitize_trend_item(item, allowed_hits=crew_tool.seen_hits))
             is not None
         ][: request.max_results]
+        if valid_items and on_progress is not None:
+            on_progress("Resolving article links...")
         resolved_items = self._url_resolver(valid_items)
         return TrendResearchResult(
             query=request.query,

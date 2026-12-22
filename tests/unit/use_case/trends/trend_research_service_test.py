@@ -37,6 +37,7 @@ class _FakeResearcher:
         *,
         cancel_event: Event | None = None,
         partial_items: dict[str, TrendItem] | None = None,
+        on_progress: object = None,
     ) -> TrendResearchResult:
         self.requests.append(request)
         items = (
@@ -279,6 +280,7 @@ def test_research_groups_validates_upfront_dedups_and_ranks_once() -> None:
             *,
             cancel_event: Event | None = None,
             partial_items: dict[str, TrendItem] | None = None,
+            on_progress: object = None,
         ) -> TrendResearchResult:
             self.requests.append(request)
             if request.query == "EU AI Act":
@@ -358,6 +360,7 @@ def test_research_groups_stops_early_on_cancel_event_and_records_partial_items()
             *,
             cancel_event: Event | None = None,
             partial_items: dict[str, TrendItem] | None = None,
+            on_progress: object = None,
         ) -> TrendResearchResult:
             self.calls += 1
             item = TrendItem(

@@ -249,6 +249,9 @@ class LayoutClass:
     TOPIC_AREA_BTN = "lips-topic-area-btn shrink-0"
     TREND_CARD_SELECTED = "lips-trend-card-selected"
     ANGLE_BOX = "lips-angle-box w-full flex flex-col gap-1"
+    AI_ACTIVITY_BAR = "lips-ai-activity-bar shrink-0"
+    ELAPSED_PILL = "lips-elapsed-pill shrink-0"
+    HEADER_ACTIVITY = "lips-header-activity shrink-0"
     CTX_TRIGGER = "lips-ctx-trigger shrink-0"
     CTX_TRIGGER_ACTIVE = "lips-ctx-trigger-active"
 

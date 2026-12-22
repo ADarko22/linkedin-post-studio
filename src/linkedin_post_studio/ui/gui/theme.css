@@ -789,3 +789,42 @@ body {
   background: var(--q-primary) !important;
   filter: brightness(1.08);
 }
+
+/* Polished AI activity bar (live stage + elapsed time + Stop button) */
+.lips-ai-activity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--lips-border-hover);
+  border-left: 3px solid var(--q-primary);
+  background: var(--lips-btn-soft-bg);
+}
+.lips-elapsed-pill {
+  font-family: var(--lips-font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--lips-text-secondary);
+  background: var(--lips-surface);
+  border: 1px solid var(--lips-border);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+/* Persistent header activity indicator visible across all tabs */
+.lips-header-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--lips-border-hover);
+  background: var(--lips-btn-soft-bg);
+  color: var(--lips-text);
+  font-size: 11.5px;
+  line-height: 1.2;
+}
