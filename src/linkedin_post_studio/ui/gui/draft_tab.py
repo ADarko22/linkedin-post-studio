@@ -235,12 +235,17 @@ def build_draft_tab(
                         ).classes(LayoutClass.BTN_AI)
 
             with layout.panel_card(size="fill"):
-                with (
-                    primitives.row(justify="between", shrink=True),
-                    primitives.row(full_width=False, gap="sm", shrink=True),
-                ):
-                    primitives.heading("Draft", level=1)
-                    status_lbl = primitives.text("", tone="mono")
+                with primitives.row(justify="between", shrink=True):
+                    with primitives.row(full_width=False, gap="sm", shrink=True):
+                        primitives.heading("Draft", level=1)
+                        status_lbl = primitives.text("", tone="mono")
+                    new_draft_btn = primitives.button(
+                        "New Draft",
+                        icon="restart_alt",
+                        variant="flat",
+                        size="sm",
+                        tooltip="Start a new draft (clears idea, draft, context & history)",
+                    ).classes(LayoutClass.SHRINK_0)
 
                 history_row = primitives.row(wrap=True, gap="xs", shrink=True)
                 history_row.set_visibility(False)
@@ -339,7 +344,7 @@ def build_draft_tab(
             ctx_dialog.refresh()
             ctx_dialog.open(focus_actionable=True)
 
-        await layout.run_with_disabled([build_btn], _build)
+        await layout.run_with_disabled([build_btn, new_draft_btn], _build)
 
     def _notify_draft(message: str, **kwargs: Any) -> None:
         if editor.is_deleted:
@@ -419,7 +424,9 @@ def build_draft_tab(
                 if on_activity is not None:
                     on_activity("draft", None)
 
-        await layout.run_with_disabled([gen_btn, build_btn], _generate, loading=False)
+        await layout.run_with_disabled(
+            [gen_btn, build_btn, new_draft_btn], _generate, loading=False
+        )
 
     def on_use_idea() -> None:
         txt = (editor.value or "").strip()
@@ -470,6 +477,44 @@ def build_draft_tab(
         await layout.run_with_disabled(save_dialog.action_buttons, _save)
 
     save_dialog = _SavePostDialog(on_confirm=on_confirm_save)
+
+    with layout.modal_dialog(size="md", blur="blur(3px)") as (reset_dialog, _):
+        primitives.heading("Start a new draft?", level=1)
+        primitives.text(
+            "Clears your current idea, draft text, selected context, and draft history. "
+            "Saved posts in your archive are untouched.",
+            tone="muted",
+        )
+        with primitives.row(justify="end", gap="sm"):
+            primitives.button("Cancel", variant="flat", on_click=reset_dialog.close)
+            confirm_reset_btn = primitives.button(
+                "Clear Draft",
+                icon="restart_alt",
+                variant="outline",
+                color=ThemeColor.NEGATIVE,
+            )
+
+    def on_new_draft() -> None:
+        if not draft_session.has_content():
+            primitives.notify("Workspace is already clean.", type="info")
+            return
+        reset_dialog.open()
+
+    def on_confirm_reset() -> None:
+        draft_session.reset()
+        idea_area.set_value("")
+        editor.set_value("")
+        words_input.set_value(DEFAULT_TARGET_WORDS)
+        ctx_dialog.clear_search()
+        ctx_dialog.refresh()
+        sync_chip()
+        render_history()
+        sync_status()
+        sync_editor_actions()
+        reset_dialog.close()
+        primitives.notify("Started a new draft.", type="info")
+
+    confirm_reset_btn.on_click(on_confirm_reset)
 
     def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
         nonlocal active_db_path
@@ -530,6 +575,7 @@ def build_draft_tab(
     gen_btn.on_click(on_generate)
     use_idea_btn.on_click(on_use_idea)
     save_btn.on_click(open_save_dialog)
+    new_draft_btn.on_click(on_new_draft)
     editor.on_value_change(lambda _: _on_editor_change())
 
     sync_chip()

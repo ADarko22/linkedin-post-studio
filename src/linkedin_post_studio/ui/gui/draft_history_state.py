@@ -102,3 +102,7 @@ class DraftHistoryState:
     def sync_config(self, cfg: AppConfig) -> None:
         # Defer trimming until the next record_draft so active edits stay intact.
         self.max_history = max(1, int(cfg.drafting.draft_history_limit))
+
+    def reset(self) -> None:
+        self.history.clear()
+        self.active = -1

@@ -574,6 +574,16 @@ class DraftContextState:
         _trim_selected(self.voice, self.voice_limit)
         _trim_selected(self.knowledge, self.knowledge_limit)
 
+    def reset(self) -> None:
+        self.context = DraftContext()
+        self.voice.clear()
+        self.knowledge.clear()
+        self.trends.clear()
+        self.trend_keywords.clear()
+        self.trend_keywords_edited = False
+        self.trend_recency_days = None
+        self.active_section = "voice"
+
 
 @dataclass
 class GuiDraftSession:
@@ -596,6 +606,24 @@ class GuiDraftSession:
                 max_history=int(cfg.drafting.draft_history_limit),
             ),
         )
+
+    def has_content(self) -> bool:
+        return bool(
+            self.idea_text.strip()
+            or self.draft_text.strip()
+            or self.hist_state.history
+            or self.ctx_state.voice
+            or self.ctx_state.knowledge
+            or self.ctx_state.trends
+            or self.ctx_state.trend_keywords
+        )
+
+    def reset(self) -> None:
+        self.idea_text = ""
+        self.draft_text = ""
+        self.target_word_count = DEFAULT_TARGET_WORDS
+        self.ctx_state.reset()
+        self.hist_state.reset()
 
 
 def _trim_selected(items: list[ContextItem], limit: int) -> None:

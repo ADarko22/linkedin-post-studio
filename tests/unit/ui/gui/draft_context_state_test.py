@@ -11,6 +11,7 @@ import pytest
 
 from linkedin_post_studio.config import AppConfig, DraftingSettings
 from linkedin_post_studio.domain.drafting import (
+    Draft,
     DraftContext,
     KnowledgeSelection,
     KnowledgeStance,
@@ -28,6 +29,7 @@ from linkedin_post_studio.ui.gui.draft_context_state import (
     ContextModeOption,
     ContextSectionSpec,
     DraftContextState,
+    GuiDraftSession,
     TrendKeyword,
     filter_search_matches,
     mode_option_for_item,
@@ -682,6 +684,43 @@ def test_trend_area_selector_options_orders_auto_curated_and_custom() -> None:
     ]
     options = trend_area_selector_options(sources)
     assert options == ["Auto", "Technology", "Energy"]
+
+
+def test_gui_draft_session_has_content_and_reset() -> None:
+    session = GuiDraftSession.from_config(AppConfig())
+    assert session.has_content() is False
+
+    p1 = _make_post(301, body="Voice post")
+    session.idea_text = "AI agents in prod"
+    session.draft_text = "Generated draft"
+    session.target_word_count = 300
+    session.ctx_state.add_manual(p1, "voice")
+    session.ctx_state.add_trend_keyword("agents")
+    session.ctx_state.merge_trend_results(
+        [
+            TrendItem(
+                title="T1", url="https://example.com/1", summary="S", source_name="X"
+            )
+        ]
+    )
+    session.hist_state.record_draft(
+        Draft(idea="AI agents in prod", generated_content="Generated draft"),
+        DraftContext(target_word_count=300),
+    )
+    assert session.has_content() is True
+
+    session.reset()
+    assert session.has_content() is False
+    assert session.idea_text == ""
+    assert session.draft_text == ""
+    assert session.target_word_count == 150
+    assert session.ctx_state.voice == []
+    assert session.ctx_state.knowledge == []
+    assert session.ctx_state.trends == []
+    assert session.ctx_state.trend_keywords == []
+    assert session.ctx_state.trend_keywords_edited is False
+    assert session.hist_state.history == []
+    assert session.hist_state.active == -1
 
 
 def test_merge_auto_scoped_to_single_role_leaves_other_role_untouched() -> None:
