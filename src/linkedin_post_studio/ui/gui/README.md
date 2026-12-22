@@ -64,7 +64,7 @@ modules so view and component modules avoid inline styling and stay unit-testabl
   `TabNavigator`, and light/dark theme toggle, `TabSpec`, `page_container`, `split_workspace`, `panel_card`,
   `titled_card_panel`, `key_value_card`, `modal_dialog`, `modal_header` / `ModalHeader`, `warning_banner`,
   `warning_expansion`, `search_results_panel`, `filter_menu`, `pagination_bar` / `PaginationBar`,
-  `run_with_disabled`, `on_client_delete`).
+  `run_with_disabled`, `run_with_embedding_feedback`, `on_client_delete`).
 * Reusable feature widgets:
     * `context_mode_picker.py` — `render_context_mode_picker` (trigger pill, inline plain-English effect hint, and
       keyboard-accessible descriptive popover menu for `VoiceTuning` and `KnowledgeStance` with in-place updates).
@@ -80,9 +80,9 @@ modules so view and component modules avoid inline styling and stay unit-testabl
     * `trends_pane.py` — `TrendsPane` and `TrendReaderModal` (delegated from `draft_context_dialog.py`: area-colored
       interactive topic pills with 1-click in-place Area reassignment (`Auto` or enabled area), **Freshness** selector
       (`Past 24h` / `Past week` / `Past month` / `Past year` / `Any time`), inline topic input, additive `Extract topics
-      from Idea`, non-destructive result merging with explicit `Clear`, live research loading spinner, highlighted Trend
-      Brief cards with area badges, and rich `TrendReaderModal` showing Trend Analysis, Key Takeaways, LinkedIn Angle,
-      and clickable Backing Sources).
+      from Idea`, non-destructive result merging with explicit `Clear`, live research loading spinner with **Stop**
+      cancellation (preserving partial hits already gathered), highlighted Trend Brief cards with area badges, and rich
+      `TrendReaderModal` showing Trend Analysis, Key Takeaways, LinkedIn Angle, and clickable Backing Sources).
     * `config_fields.py` & `config_trends_card.py` — shared Config field helpers (`render_env_badge`, `field_block`,
       `render_number_field`, `render_text_field`, `render_select_field`) and Trends settings card (`render_view_trends`
       with Freshness label and area-colored source groups, `render_edit_trends` with Freshness preset selector and
@@ -130,11 +130,12 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   rows with word count metadata inside a fixed-height scrollable panel, bottom icon pagination, post
   inspection/editing/deleting/copying (with clickable links and Unicode Bold/Italic toolbar) via `ManagedPostModal`, and
   reactive reload when posts change or storage settings (DB path or page size) change.
-* **Insights**: Full-viewport, icon-driven topic cluster space with a cluster mode selector (currently **Hashtags**,
-  with **Semantic** planned), popup `PostFilterMenuButton` (`Origin`, `Status`, `Date From/To`) that dynamically updates
-  cluster counts and post lists, and sort direction toggle. Displays paginated circular `topic_cluster_card` bubbles;
-  clicking a cluster opens its paginated posts modal where each post opens `ManagedPostModal`. Reactively reloads
-  clusters and open cluster modals when storage settings (DB path or page size) change.
+* **Insights**: Full-viewport, icon-driven topic cluster space with a cluster mode selector (**Hashtags** and
+  **Semantic**), popup `PostFilterMenuButton` (`Origin`, `Status`, `Date From/To`), sort direction toggle, and—when in
+  **Semantic** mode—a `tune` popover (Similarity slider `0.05–0.60`, Min posts `2–5`, Reset), a concise info popover,
+  and transparent background re-embedding of stale/missing post embeddings. Displays paginated circular
+  `topic_cluster_card` bubbles; clicking a cluster opens its paginated posts modal where each post opens
+  `ManagedPostModal`. Reactively reloads clusters and open cluster modals when storage or embedding settings change.
 * **Config**: Single-column View ↔ Edit workspace with a `Ready` / `API Key Required` header status pill, installed
   `v{version}` label, **Local Models (Ollama)** and **API Keys** info popovers, and View-mode secret masking toggle;
   independent **AI Writer** and **AI Researcher** cards (presets for Google Gemini, OpenAI (ChatGPT), Anthropic
@@ -142,9 +143,9 @@ The header navbar uses icon-only tabs with hover labels in the following order:
   max tokens), a **Drafting** card, a **Trends** card (`max_results`, **Freshness** preset selector including
   `Any time`, and area-colored / editable `[[trends.sources]]` rows with curated macro-area or custom category labels),
   collapsible **Advanced Settings** (*Embedding*, *Storage*, *Logging* — rotating log file path, max size MB, backup
-  count), curated embedding presets with dimension-change warning, locked `Set via <ENV_VAR>` badges for environment
-  overrides, atomic persistence (`config.toml` + `0o600` `secrets.toml`), busy-task guard preventing reloads mid-job,
-  and selective live `AppContext` reload.
+  count), curated embedding presets that automatically re-embed stale posts in the background on model change, locked
+  `Set via <ENV_VAR>` badges for environment overrides, atomic persistence (`config.toml` + `0o600` `secrets.toml`),
+  busy-task guard blocking `storage.db_path` reloads mid-job, and selective live `AppContext` reload.
 * **Dark / Light Theme & Notifications**: Opens in the low-contrast blue-grey dark palette by default (toggleable to
   light from the header button). Notifications stack non-invasively in the top-left corner below the header via
   `primitives.notify(...)` with a compact `×` dismiss button.

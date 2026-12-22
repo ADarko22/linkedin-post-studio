@@ -76,6 +76,9 @@ sequenceDiagram
 
 `DraftContextService` retrieves and ranks the most relevant `Post` objects for building a `DraftContext`. It accepts a
 `DraftingSettingsProtocol`, `EmbeddingGenerator`, and `PostRetriever`, keeping the use case decoupled from `config.py`.
+It short-circuits when both `voice_examples_count <= 0` and `knowledge_examples_count <= 0`, over-fetches `2×`
+candidates per role, and restricts Voice examples to `PUBLISHED` + `HUMAN` posts (while Knowledge accepts any origin
+with `PUBLISHED` status).
 
 | Method                                                                    | Description                                                                                                                        |
 |---------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------|
@@ -95,7 +98,7 @@ Provides pure functions for re-ranking candidate posts based on fused relevance 
 
 | Function                                                                                                                                                      | Description                                                                                                                                                                   |
 |---------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `reciprocal_rank_fusion(semantic_ranked_ids: list[UUID], fts_ranked_ids: list[UUID], ...) -> list[tuple[UUID, float]]`                                        | Implements [Reciprocal Rank Fusion (RRF)](https://hyper.ai/en/wiki/29130) to combine Full-Text and Semantic rankings with a configurable semantic weight (`semantic_weight`). |
+| `reciprocal_rank_fusion(semantic_ranked_ids: list[UUID], fts_ranked_ids: list[UUID], ...) -> list[tuple[UUID, float]]`                                        | Implements [Reciprocal Rank Fusion (RRF)](https://hyper.ai/en/wiki/29130) to combine Full-Text and Semantic rankings with configurable `k` (default `60`), `semantic_weight` (default `1.0`), and `fts_weight` (default `0.7`). |
 | `rerank_by_word_count_proximity(scored_ids: list[tuple[UUID, float]], word_count_by_id: dict[UUID, int], target_word_count: int) -> list[tuple[UUID, float]]` | Adjusts candidate scores based on proximity to `target_word_count` (non-positive `target_word_count` leaves scores unchanged).                                                |
 
 ### External Boundaries

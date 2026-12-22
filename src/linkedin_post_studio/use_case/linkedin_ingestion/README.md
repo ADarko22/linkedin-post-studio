@@ -16,20 +16,22 @@ sequenceDiagram
     Note over User, Store: 1. Prepare Import Operation
     User ->> Importer: prepare("path/to/Shares.csv")
     activate Importer
-    Importer ->> Parser: parse(file_path)
+    Importer ->> Parser: parse_raw_posts(file_path)
     activate Parser
     Parser -->> Importer: CsvParserResult
     deactivate Parser
-    Note over Importer: Process raw post into validated posts
+    Note over Importer: Map RawPost rows to validated Post objects
     Importer -->> User: CsvImporterPrepareResult
     deactivate Importer
     Note over User, Store: 2. Commit Import Operation
     User ->> Importer: commit(CsvImporterPrepareResult)
     activate Importer
-    Importer ->> Store: save(posts)
-    activate Store
-    Note over Store: Compute Embeddings and Store
-    deactivate Store
+    loop For each valid Post
+        Importer ->> Store: save_post(post)
+        activate Store
+        Note over Store: Compute Embedding and Store
+        deactivate Store
+    end
     Importer -->> User: CsvImporterCommitResult
     deactivate Importer
 ```
@@ -40,11 +42,12 @@ sequenceDiagram
 
 The data models used throughout CSV parsing and importing process.
 
-| Model               | Description                                                                                                                                                                                                   |
-|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `RawPost`           | Represents a raw post extracted from LinkedIn's `Shares.csv` file, downloaded from [LinkedIn's data export page](https://www.linkedin.com/mypreferences/d/download-my-data).                                  |
-| `CsvParserResult`   | Represents the CSV parsing result, containing a list of `RawPost` objects and a list of `CsvParsingError` objects (structured parsing errors propagated to the user).                                         |
-| `CsvImporterResult` | Defines the contract across the importing boundary, containing a list of `Post` objects from the [domain](../../domain) module, a list of `CsvParsingError` objects, and a list of `CsvMappingError` objects. |
+| Model                      | Description                                                                                                                                                                                                   |
+|----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `RawPost`                  | Represents a raw post extracted from LinkedIn's `Shares.csv` file, downloaded from [LinkedIn's data export page](https://www.linkedin.com/mypreferences/d/download-my-data).                                  |
+| `CsvParserResult`          | Represents the CSV parsing result, containing a list of `RawPost` objects and a list of `CsvParsingError` objects (structured parsing errors propagated to the user).                                         |
+| `CsvImporterPrepareResult` | Preview result returned by `prepare` / `prepare_text`, containing validated `Post` objects alongside any `CsvParsingError` and `CsvMappingError` entries.                                                      |
+| `CsvImporterCommitResult`  | Commit result returned by `commit` / `commit_posts`, reporting `committed_count`.                                                                                                                              |
 
 ### The [CsvImporter](csv_importer.py)
 
@@ -52,20 +55,19 @@ The `CsvImporter` class, responsible for importing LinkedIn posts into the appli
 
 | Method                                                                        | Description                                                                                                                             |
 |-------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| `prepare(file_path: Path) -> CsvImporterPrepareResult`                        | Parses the csv file with `CsvImporter` and maps the `RawPost` objects to `Post` objects, while collecting mapping errors along the way. |
-| `commit(prepare_result: CsvImporterPrepareResult) -> CsvImporterCommitResult` | Stores `Post` objects using `SqlitePostStorage` by ignoring eventual parsing and mappin errors which happened during prepare.           |
+| `prepare(file_path: Path \| str) -> CsvImporterPrepareResult`                 | Parses the CSV file with `CsvParser` and maps `RawPost` objects to `Post` objects via `mapper.py`, collecting parsing and mapping errors. |
+| `prepare_text(raw_csv: str) -> CsvImporterPrepareResult`                      | Parses raw CSV text in memory (used by GUI file uploads) and returns a `CsvImporterPrepareResult`.                                      |
+| `commit(prepare_result: CsvImporterPrepareResult) -> CsvImporterCommitResult` | Persists valid `Post` objects via `PostStoreManagementService.save_post`, ignoring any parsing/mapping errors collected during prepare. |
+| `commit_posts(posts: Sequence[Post]) -> CsvImporterCommitResult`              | Persists an explicit subset of prepared `Post` objects via `PostStoreManagementService.save_post`.                                      |
 
-#### The [CsvParser](csv_parser.py)
+#### The [CsvParser](csv_parser.py) & [mapper.py](mapper.py)
 
-The `CsvParser` class, responsible for reading and parsing the `Shares.csv` file into `RawPost` obejcts.
-
-| Method                                      | Description                                                                         |
-|---------------------------------------------|-------------------------------------------------------------------------------------|
-| `parse(file_path: Path) -> CsvParserResult` | Parses the csv file to `RawPost` objects and collects parsing errors along the way. |
+- `CsvParser` reads and parses `Shares.csv` into `RawPost` objects (`parse_raw_posts(file_path: Path | str) -> CsvParserResult` and `parse_raw_posts_from_text(raw_csv: str) -> CsvParserResult`).
+- `mapper.py` converts each `RawPost` into a domain `Post` (`raw_post_to_post`), generating a deterministic UUIDv5 from the LinkedIn URN, unwrapping CSV quote artifacts while preserving Unicode formatting, parsing UTC timestamps, and extracting hashtags.
 
 ### External Boundaries
 
 1. [Post](../../domain/post.py) (from domain): the core entity across the application, created by the import process and
-   stored in via the persistence layer.
+   stored via the persistence layer.
 2. [PostStoreManagementService](../post_management/post_post_management_service.py) (from use case): the service for
    atomically writing `Post` objects with their auto-generated `PostEmbedding` to storage.

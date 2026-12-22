@@ -60,7 +60,7 @@ sequenceDiagram
 | Method                                                                                                                                                                          | Description                                                                                                                                                                                                                   |
 |---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `research(query: str, *, source_names: Sequence[str] \| None = None, categories: Sequence[str] \| None = None, max_results: int \| None = None, recency_days: int \| None = None) -> TrendResearchResult` | Trims and validates `query`, resolves enabled or named sources, optionally intersects them with case-insensitive `categories` (areas), delegates to `TrendResearcher.research(request)`, and ranks items semantically. |
-| `research_groups(groups: Sequence[tuple[str, str]], *, full_query: str, max_results: int \| None = None, recency_days: int \| None = None) -> TrendResearchResult`              | Validates all `(category, query)` groups up front (failing fast before any search call), executes each group against its matching sources, deduplicates URLs and warnings, and ranks the combined items once against `full_query`. |
+| `research_groups(groups: Sequence[tuple[str, str]], *, full_query: str, max_results: int \| None = None, recency_days: int \| None = None, cancel_event: Event \| None = None, partial_items: dict[str, TrendItem] \| None = None) -> TrendResearchResult` | Validates all `(category, query)` groups up front (failing fast before any search call), executes each group against its matching sources with optional cooperative cancellation and streaming partial results, deduplicates URLs and warnings, and ranks the combined items once against `full_query`. |
 
 ### Semantic Keyword Extraction ([keyword_extractor.py](keyword_extractor.py))
 
@@ -71,7 +71,7 @@ local [KeyBERT](https://maartengr.github.io/KeyBERT/)-style keyword extraction (
 | Function                                                                                                            | Description                                                                                                                                                                                                                                   |
 |---------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `needs_keyword_extraction(text: str) -> bool`                                                                       | Returns `True` when sanitized text is multi-sentence, multi-line, or longer than 8 words; concise single-sentence topics bypass embedding overhead.                                                                                           |
-| `extract_trend_keywords(text: str, embedding_generator: EmbeddingGenerator, *, max_keywords: int = 4) -> list[str]` | Passes short single-sentence topics straight through. For longer inputs, extracts `#hashtags` and 1–2 word phrases (stopwords removed), batch-embeds the document and candidates via `EmbeddingGenerator.embed_texts`, ranks by [Cosine Similarity](https://en.wikipedia.org/wiki/Cosine_similarity), and suppresses token-overlapping phrases. |
+| `extract_trend_keywords(text: str, embedding_generator: EmbeddingGenerator, *, max_keywords: int = 4) -> list[str]` | Passes short single-sentence topics straight through. For longer inputs, extracts `#hashtags` and 1–2 word phrases (capped at 150 candidates, prioritizing `#hashtags`, with stopwords from [`resources/lexicons/stopwords_en.txt`](../../resources/lexicons/stopwords_en.txt)), batch-embeds the document and candidates via `EmbeddingGenerator.embed_texts`, ranks by [Cosine Similarity](https://en.wikipedia.org/wiki/Cosine_similarity), and suppresses token-overlapping phrases. |
 | `build_search_query(keywords: Sequence[str]) -> str`                                                                | Deduplicates keywords case-insensitively and joins 2+ keywords with unquoted `" OR "` (e.g. `coding agents OR context engineering OR evals`) to preserve recall across scraped search engines. The CrewAI researcher prompt further instructs the agent to pass 1 focused 2–4 word topic per `search_trend_sources` call. |
 
 ### Semantic Relevance Ranking ([ranking.py](ranking.py))
@@ -87,11 +87,12 @@ future search backend (RSS, Algolia, Brave API, Tavily).
 ### Curated Area-Labeled Sources
 
 Each `TrendSource` includes an optional `category` label (curated macro-areas in `config.py`: `Business & Finance`,
-`Technology`, `Politics`, `Science`, `Sports`, `Culture & Lifestyle`, plus any user-defined area). All 9 default
-presets (`Euronews`, `EU-Startups`, `Tech.eu`, `Ars Technica`, `BBC News`, `Politico Europe`, `Phys.org`, `Sky Sports`,
-`The Guardian`) are free (no paywall), Europe-focused / global, and live-verified to return indexed articles via
-`ddgs.news`; 4 broad defaults are enabled out of the box, 5 are toggleable presets, and custom sources added by the
-user persist in `config.toml` until changed.
+`Technology`, `Politics`, `Science`, `Sports`, `Culture & Lifestyle`, plus any user-defined area). All **13** default
+English-first presets are free (no paywall) and live-verified via `ddgs.news`:
+- **Enabled by default (5):** `CNBC`, `Ars Technica`, `TechCrunch`, `Politico Europe`, `The Guardian`.
+- **Toggleable presets (8):** `AP News`, `EU-Startups`, `Tech.eu`, `BBC News`, `Phys.org`, `ScienceDaily`, `ESPN`, `NPR`.
+
+Custom sources added by the user persist in `config.toml` until changed.
 
 ## Types of Trend Search
 
@@ -102,8 +103,9 @@ the core research workflow.
 
 - **Web Domain Search (`web_domain`)**: Queries each configured domain using the `site:<domain> <query>` search operator
   and an optional recency time window (`d`, `w`, `m`, `y`, or `None` when `recency_days=0` for any time) via keyless
-  `ddgs.news` (`backend="bing,duckduckgo"`, `region="wt-wt"`) with `ddgs.text`
-  (`backend="yahoo,duckduckgo,brave,startpage"`) fallback and hostname verification.
+  `ddgs.news` (`backend="bing,duckduckgo"`, `region="us-en"`) with `ddgs.text`
+  (`backend="yahoo,duckduckgo,brave,startpage"`) fallback, hostname verification, and English-only filtering (rejecting
+  non-English subdomains/path prefixes from `resources/lexicons/` and non-Latin script titles).
   - Learn more: [DuckDuckGo Search Syntax](https://duckduckgo.com/duckduckgo-help-pages/results/syntax/),
     [`ddgs` on PyPI](https://pypi.org/project/ddgs/).
 
