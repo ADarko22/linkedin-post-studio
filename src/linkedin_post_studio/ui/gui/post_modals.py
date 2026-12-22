@@ -151,14 +151,8 @@ class PostReaderModal:
 class ManagedPostModal:
     """Modal workflow for inspecting, editing, and deleting stored posts."""
 
-    def __init__(
-        self,
-        ctx: AppContext,
-        *,
-        on_mutated: Callable[[], Awaitable[None]] | None = None,
-    ) -> None:
+    def __init__(self, ctx: AppContext) -> None:
         self._ctx = ctx
-        self._on_mutated = on_mutated
         self._active_post: Post | None = None
 
         async def _save_edit(raw_body: str) -> None:
@@ -184,27 +178,15 @@ class ManagedPostModal:
             self.modal.close()
             primitives.notify("Post updated.", type="positive")
             self._ctx.notify_posts_changed()
-            if self._on_mutated is not None:
-                await self._on_mutated()
 
         self.modal = PostReaderModal(editable=True, on_save=_save_edit)
 
-        with layout.modal_dialog(size="md", blur="blur(3px)") as (confirm_dialog, _):
-            primitives.heading("Delete post?", level=1)
-            primitives.text(
-                "This permanently removes the post and its embedding from your local archive.",
-                tone="muted",
-            )
-            with primitives.row(justify="end", gap="sm"):
-                cancel_del_btn = primitives.button(
-                    "Cancel", variant="flat", on_click=confirm_dialog.close
-                )
-                confirm_del_btn = primitives.button(
-                    "Delete",
-                    icon="delete",
-                    variant="outline",
-                    color=ThemeColor.NEGATIVE,
-                )
+        confirm_dialog, confirm_del_btn, cancel_del_btn = layout.confirm_dialog(
+            "Delete post?",
+            "This permanently removes the post and its embedding from your local archive.",
+            "Delete",
+            icon="delete",
+        )
 
         async def _confirm_delete() -> None:
             post = self._active_post
@@ -227,8 +209,6 @@ class ManagedPostModal:
             self.modal.close()
             primitives.notify("Post deleted.", type="positive")
             self._ctx.notify_posts_changed()
-            if self._on_mutated is not None:
-                await self._on_mutated()
 
         confirm_del_btn.on_click(
             lambda: layout.run_with_disabled(

@@ -145,11 +145,6 @@ class DraftContextService:
             target_word_count=target_word_count,
         )
 
-        # todo Maximal Marginal Relevance - MMR
-        #           - diversity selection: pick first highest voice_score
-        #           - pick others by MMR, i.e. penalizing embedding vector similarity:
-        #               - MMR(p) = L x voice_score(p) - (1-L) x max(cosine_similarity(p, s)), for each s candidate; L = 0.7
-
         return [
             ScoredPost(post=post_by_id[post_id], score=score)
             for post_id, score in reranked[:limit]

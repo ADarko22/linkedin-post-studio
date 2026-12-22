@@ -196,7 +196,6 @@ class LayoutClass:
     TABLE_SORT_TRIGGER = (
         "lips-table-sort lips-section-label inline-flex items-center gap-0.5"
     )
-    POST_COL_SELECT = "w-6 flex justify-center shrink-0"
     POST_COL_WORDS = "w-16 flex items-center justify-end gap-0.5 shrink-0"
     POST_COL_DATE = "w-28 flex items-center justify-end gap-0.5 shrink-0"
     POST_COL_STATUS = "w-32 flex items-center justify-end gap-0.5 shrink-0"

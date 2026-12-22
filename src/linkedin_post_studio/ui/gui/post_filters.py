@@ -163,7 +163,6 @@ class PostFilterMenuButton:
         *,
         values: PostFilterValues,
         on_change: Callable[[], Awaitable[None]],
-        extra_builder: Callable[[], None] | None = None,
     ) -> None:
         self._values = values
         self._on_change = on_change
@@ -183,8 +182,6 @@ class PostFilterMenuButton:
             primitives.heading("Filters", level=2)
             os_section = _OriginStatusFilterSection(values, _notify_change)
             date_section = _DateRangeFilterSection(values, _notify_change)
-            if extra_builder is not None:
-                extra_builder()
 
             async def _clear_all() -> None:
                 os_section.reset_fields()
@@ -210,26 +207,16 @@ class PostTableHeader:
         get_sort: Callable[[], tuple[PostSortField, SortDirection]],
         on_sort: Callable[[PostSortField], Awaitable[None]],
         on_filter: Callable[[], Awaitable[None]],
-        selectable: bool = False,
-        on_select_all: Callable[[bool], Any] | None = None,
     ) -> None:
         self._filters = filters
         self._get_sort = get_sort
         self._on_sort = on_sort
         self._on_filter = on_filter
-        self.select_all_box: ui.checkbox | None = None
 
         with (
             primitives.table_header_row(),
             primitives.row(justify="between", no_wrap=True, gap="md"),
         ):
-            if selectable:
-                with primitives.post_cell("select"):
-                    self.select_all_box = primitives.checkbox(value=True, compact=True)
-                    if on_select_all is not None:
-                        self.select_all_box.on_value_change(
-                            lambda e: on_select_all(bool(e.value))
-                        )
             primitives.table_header_label("Post", grow=True)
 
             with primitives.row(full_width=False, shrink=True, gap="sm", no_wrap=True):

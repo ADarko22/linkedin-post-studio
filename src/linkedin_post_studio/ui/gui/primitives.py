@@ -473,9 +473,8 @@ def hashtag_scroll_column() -> ui.column:
     return ui.column().classes(LayoutClass.HASHTAG_SCROLL_LIST)
 
 
-def post_cell(col: Literal["select", "words", "date", "status"]) -> ui.element:
+def post_cell(col: Literal["words", "date", "status"]) -> ui.element:
     cls_map = {
-        "select": LayoutClass.POST_COL_SELECT,
         "words": LayoutClass.POST_COL_WORDS,
         "date": LayoutClass.POST_COL_DATE,
         "status": LayoutClass.POST_COL_STATUS,
@@ -567,6 +566,14 @@ def notify(
         **kwargs,
     )
     ui.notify(message, **options)
+
+
+def notify_in(container: ui.element, message: str, **kwargs: Any) -> None:
+    """Safely display a notification bound to a surviving container slot after awaits."""
+    if container.is_deleted:
+        return
+    with container:
+        notify(message, **kwargs)
 
 
 def copy_to_clipboard(text: str) -> None:

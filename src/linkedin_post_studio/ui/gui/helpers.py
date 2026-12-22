@@ -66,6 +66,29 @@ async def run_blocking[T](fn: Callable[[], T], *, ctx: AppContext | None = None)
         return await asyncio.to_thread(_tracked)
 
 
+async def run_cancellable_blocking[T](
+    fn: Callable[[], T],
+    *,
+    ctx: AppContext,
+    stop_signal: asyncio.Event,
+) -> tuple[T | None, bool]:
+    """Run fn off the event loop, returning (None, True) early if stop_signal is set."""
+    worker_task = asyncio.create_task(run_blocking(fn, ctx=ctx))
+    stop_task = asyncio.create_task(stop_signal.wait())
+    done, _ = await asyncio.wait(
+        {worker_task, stop_task},
+        return_when=asyncio.FIRST_COMPLETED,
+    )
+    if stop_task in done and worker_task not in done:
+        # Quietly consume any late exception once the background thread finishes.
+        worker_task.add_done_callback(
+            lambda t: t.exception() if not t.cancelled() else None
+        )
+        return None, True
+    stop_task.cancel()
+    return worker_task.result(), False
+
+
 def apply_unicode_style_to_selection(
     text: str,
     start: int,

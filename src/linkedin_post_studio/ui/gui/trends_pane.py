@@ -23,7 +23,7 @@ from linkedin_post_studio.ui.gui.draft_context_state import (
     trend_area_selector_options,
 )
 from linkedin_post_studio.ui.gui.formatting import format_trend_date
-from linkedin_post_studio.ui.gui.helpers import run_blocking
+from linkedin_post_studio.ui.gui.helpers import run_cancellable_blocking
 from linkedin_post_studio.ui.gui.styles import (
     LayoutClass,
     Props,
@@ -257,7 +257,7 @@ class TrendsPane:
             )
             self._build_keyword_bar()
             self._chips_row = primitives.row(wrap=True, gap="xs", shrink=True)
-            self._activity_bar = layout.ai_activity_bar(on_stop=self._on_stop_research)
+            self._activity_bar = layout.AiActivityBar(on_stop=self._on_stop_research)
             self._cards_box = ui.element("div").classes(LayoutClass.STUDIO_LIST_SCROLL)
 
         self.sync_config()
@@ -394,12 +394,7 @@ class TrendsPane:
             self.render_cards()
 
     def _notify(self, message: str, **kwargs: Any) -> None:
-        if self.container.is_deleted:
-            return
-        # Bind to the long-lived pane slot so post-await notifications never fail if
-        # a transient child control inside the pane was cleared.
-        with self.container:
-            primitives.notify(message, **kwargs)
+        primitives.notify_in(self.container, message, **kwargs)
 
     def render_keywords(self) -> None:
         if self._chips_row.is_deleted:
@@ -703,33 +698,21 @@ class TrendsPane:
             if not cancel_event.is_set():
                 self._activity_bar.set_stage(stage)
 
-        research_task = asyncio.create_task(
-            run_blocking(
-                lambda: self._ctx.trend_research_service.research_groups(
-                    groups,
-                    full_query=full_query,
-                    recency_days=recency_days,
-                    cancel_event=cancel_event,
-                    partial_items=partial_items,
-                    on_progress=_on_progress,
-                ),
-                ctx=self._ctx,
-            )
+        result, stopped = await run_cancellable_blocking(
+            lambda: self._ctx.trend_research_service.research_groups(
+                groups,
+                full_query=full_query,
+                recency_days=recency_days,
+                cancel_event=cancel_event,
+                partial_items=partial_items,
+                on_progress=_on_progress,
+            ),
+            ctx=self._ctx,
+            stop_signal=stop_signal,
         )
-        stop_task = asyncio.create_task(stop_signal.wait())
-        done, _ = await asyncio.wait(
-            {research_task, stop_task},
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        if stop_task in done and research_task not in done:
-            # Quietly consume any late exception once the background thread finishes.
-            research_task.add_done_callback(
-                lambda t: t.exception() if not t.cancelled() else None
-            )
+        if stopped or result is None:
             cap = self._ctx.config.trends.max_results
             return list(partial_items.values())[:cap], [], True
-        stop_task.cancel()
-        result = research_task.result()
         return list(result.items), list(result.warnings), False
 
     async def _on_research(self) -> None:

@@ -485,8 +485,7 @@ class DraftContextDialog:
             return
         idea = self._get_idea().strip()
         if not idea:
-            with pane.container:
-                primitives.notify("Write an idea first.", type="warning")
+            primitives.notify_in(pane.container, "Write an idea first.", type="warning")
             return
         target_words = (
             self._get_target_word_count()
@@ -505,27 +504,28 @@ class DraftContextDialog:
                     ),
                 )
             except Exception as exc:
-                if not pane.container.is_deleted:
-                    with pane.container:
-                        primitives.notify(
-                            f"Failed to extract {section_label} candidates: {exc}",
-                            type="negative",
-                        )
+                primitives.notify_in(
+                    pane.container,
+                    f"Failed to extract {section_label} candidates: {exc}",
+                    type="negative",
+                )
                 return
             if pane.container.is_deleted:
                 return
             added = self._state.merge_auto(draft_ctx, roles=(role,))
+            if added > 0:
+                primitives.notify_in(
+                    pane.container,
+                    f"Added {added} {section_label} candidate(s) from Idea.",
+                    type="positive",
+                )
+            else:
+                primitives.notify_in(
+                    pane.container,
+                    f"No new {section_label} candidates found for this Idea.",
+                    type="info",
+                )
             with pane.container:
-                if added > 0:
-                    primitives.notify(
-                        f"Added {added} {section_label} candidate(s) from Idea.",
-                        type="positive",
-                    )
-                else:
-                    primitives.notify(
-                        f"No new {section_label} candidates found for this Idea.",
-                        type="info",
-                    )
                 pane.render_cards()
                 pane.refresh_search_results()
                 self._sync_badges()

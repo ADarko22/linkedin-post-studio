@@ -2,14 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import Any
 
 from nicegui import ui
 
 from linkedin_post_studio.app_context import AppContext
 from linkedin_post_studio.config import AppConfig, ConfigurationError
 from linkedin_post_studio.domain.drafting import (
-    Draft,
     DraftContext,
     DraftGenerationError,
     DraftRequest,
@@ -26,7 +24,11 @@ from linkedin_post_studio.ui.gui.draft_history_state import (
     DraftHistoryState,
 )
 from linkedin_post_studio.ui.gui.formatting import ORIGIN_LABELS, STATUS_LABELS
-from linkedin_post_studio.ui.gui.helpers import TaskTracker, run_blocking
+from linkedin_post_studio.ui.gui.helpers import (
+    TaskTracker,
+    run_blocking,
+    run_cancellable_blocking,
+)
 from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor
 from linkedin_post_studio.use_case.trends.keyword_extractor import (
     extract_trend_keywords,
@@ -256,7 +258,7 @@ def build_draft_tab(
                     if gen_stop_signal is not None:
                         gen_stop_signal.set()
 
-                gen_activity_bar = layout.ai_activity_bar(on_stop=_on_stop_generate)
+                gen_activity_bar = layout.AiActivityBar(on_stop=_on_stop_generate)
 
                 editor = primitives.textarea(
                     value=draft_session.draft_text,
@@ -346,12 +348,6 @@ def build_draft_tab(
 
         await layout.run_with_disabled([build_btn, new_draft_btn], _build)
 
-    def _notify_draft(message: str, **kwargs: Any) -> None:
-        if editor.is_deleted:
-            return
-        with editor:
-            primitives.notify(message, **kwargs)
-
     async def on_generate() -> None:
         nonlocal gen_stop_signal
         idea = (idea_area.value or "").strip()
@@ -372,27 +368,18 @@ def build_draft_tab(
                 draft_ctx = ctx_state.build_draft_context(
                     int(words_input.value or DEFAULT_TARGET_WORDS)
                 )
-                compose_task = asyncio.create_task(
-                    run_blocking(
-                        lambda: ctx.draft_service.compose(
-                            DraftRequest(idea=idea, context=draft_ctx)
-                        ),
-                        ctx=ctx,
-                    )
+                draft, stopped = await run_cancellable_blocking(
+                    lambda: ctx.draft_service.compose(
+                        DraftRequest(idea=idea, context=draft_ctx)
+                    ),
+                    ctx=ctx,
+                    stop_signal=stop_signal,
                 )
-                stop_task = asyncio.create_task(stop_signal.wait())
-                done, _ = await asyncio.wait(
-                    {compose_task, stop_task},
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                if stop_task in done and compose_task not in done:
-                    compose_task.add_done_callback(
-                        lambda t: t.exception() if not t.cancelled() else None
+                if stopped or draft is None:
+                    primitives.notify_in(
+                        editor, "Draft generation stopped.", type="info"
                     )
-                    _notify_draft("Draft generation stopped.", type="info")
                     return
-                stop_task.cancel()
-                draft: Draft = compose_task.result()
                 if editor.is_deleted:
                     return
                 hist_state.record_draft(draft, draft_ctx)
@@ -400,24 +387,26 @@ def build_draft_tab(
                 sync_editor_actions()
                 render_history()
                 sync_status()
-                _notify_draft("Draft generated.", type="positive")
+                primitives.notify_in(editor, "Draft generated.", type="positive")
             except ConfigurationError as exc:
                 if editor.is_deleted:
                     return
                 message = f"{exc} {exc.hint}" if exc.hint else str(exc)
                 sync_status()
-                _notify_draft(message, type="warning", timeout=8000)
+                primitives.notify_in(editor, message, type="warning", timeout=8000)
             except DraftGenerationError as exc:
                 if editor.is_deleted:
                     return
                 message = str(exc) or "Draft generation failed. Please try again."
                 sync_status()
-                _notify_draft(message, type="negative", timeout=8000)
+                primitives.notify_in(editor, message, type="negative", timeout=8000)
             except Exception as exc:
                 if editor.is_deleted:
                     return
                 sync_status()
-                _notify_draft(f"Unexpected error: {exc}", type="negative")
+                primitives.notify_in(
+                    editor, f"Unexpected error: {exc}", type="negative"
+                )
             finally:
                 gen_stop_signal = None
                 gen_activity_bar.stop()
@@ -478,21 +467,13 @@ def build_draft_tab(
 
     save_dialog = _SavePostDialog(on_confirm=on_confirm_save)
 
-    with layout.modal_dialog(size="md", blur="blur(3px)") as (reset_dialog, _):
-        primitives.heading("Start a new draft?", level=1)
-        primitives.text(
-            "Clears your current idea, draft text, selected context, and draft history. "
-            "Saved posts in your archive are untouched.",
-            tone="muted",
-        )
-        with primitives.row(justify="end", gap="sm"):
-            primitives.button("Cancel", variant="flat", on_click=reset_dialog.close)
-            confirm_reset_btn = primitives.button(
-                "Clear Draft",
-                icon="restart_alt",
-                variant="outline",
-                color=ThemeColor.NEGATIVE,
-            )
+    reset_dialog, confirm_reset_btn, _ = layout.confirm_dialog(
+        "Start a new draft?",
+        "Clears your current idea, draft text, selected context, and draft history. "
+        "Saved posts in your archive are untouched.",
+        "Clear Draft",
+        icon="restart_alt",
+    )
 
     def on_new_draft() -> None:
         if not draft_session.has_content():

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import csv
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from nicegui import events, ui
@@ -45,14 +44,8 @@ def _render_errors(
 class ImportPostsModal:
     """Modal workflow for importing historical posts from LinkedIn's Shares.csv."""
 
-    def __init__(
-        self,
-        ctx: AppContext,
-        *,
-        on_imported: Callable[[], Awaitable[None]] | None = None,
-    ) -> None:
+    def __init__(self, ctx: AppContext) -> None:
         self._ctx = ctx
-        self._on_imported = on_imported
         self._state = ImportState()
         self._checkboxes: list[ui.checkbox] = []
         self._busy = False
@@ -313,8 +306,6 @@ class ImportPostsModal:
                 return
             self.close()
             self._ctx.notify_posts_changed()
-            if self._on_imported is not None:
-                await self._on_imported()
 
         await layout.run_with_disabled(
             [

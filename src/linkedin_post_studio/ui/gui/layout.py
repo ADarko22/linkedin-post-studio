@@ -168,10 +168,6 @@ class AiActivityBar:
         self._elapsed_lbl.set_text(_format_elapsed(time.monotonic() - self._started_at))
 
 
-def ai_activity_bar(*, on_stop: Callable[[], Any]) -> AiActivityBar:
-    return AiActivityBar(on_stop=on_stop)
-
-
 @dataclass(frozen=True)
 class ModalHeader:
     """Handles for updating a modal header's title, metadata, badge, or right actions."""
@@ -310,28 +306,29 @@ def panel_card(
     return ui.card().classes(" ".join(parts))
 
 
-@contextmanager
-def titled_card_panel(
+def confirm_dialog(
     title: str,
+    message: str,
+    confirm_label: str,
     *,
-    level: int = 2,
-) -> Generator[ui.card, None, None]:
-    with panel_card(size="fill") as card:
-        primitives.heading(title, level=level)
-        yield card
-
-
-def key_value_card(title: str, entries: Sequence[tuple[str, str]] | str) -> ui.card:
-    with panel_card(size="sm") as card:
-        ui.label(title).classes(LayoutClass.KV_TITLE)
-        if isinstance(entries, str):
-            primitives.text(entries, tone="muted", break_all=True)
-        else:
-            for key, val in entries:
-                with ui.row().classes(LayoutClass.KV_ROW):
-                    ui.label(key).classes(LayoutClass.KV_KEY)
-                    ui.label(val).classes(LayoutClass.KV_VAL)
-    return card
+    icon: str | None = None,
+    color: str = ThemeColor.NEGATIVE,
+) -> tuple[ui.dialog, ui.button, ui.button]:
+    """Build a compact confirmation dialog returning (dialog, confirm_btn, cancel_btn)."""
+    with modal_dialog(size="md", blur="blur(3px)") as (dialog, _):
+        primitives.heading(title, level=1)
+        primitives.text(message, tone="muted")
+        with primitives.row(justify="end", gap="sm"):
+            cancel_btn = primitives.button(
+                "Cancel", variant="flat", on_click=dialog.close
+            )
+            confirm_btn = primitives.button(
+                confirm_label,
+                icon=icon,
+                variant="outline",
+                color=color,
+            )
+    return dialog, confirm_btn, cancel_btn
 
 
 def warning_expansion(title: str = "Errors") -> tuple[ui.expansion, ui.column]:
