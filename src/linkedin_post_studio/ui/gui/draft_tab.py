@@ -195,6 +195,9 @@ def build_draft_tab(
                     ctx,
                     ctx_state,
                     get_idea=lambda: (idea_area.value or "").strip(),
+                    get_target_word_count=lambda: int(
+                        words_input.value or DEFAULT_TARGET_WORDS
+                    ),
                     on_change=sync_chip,
                     on_open_settings=on_open_settings,
                     on_activity=on_activity,

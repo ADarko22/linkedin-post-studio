@@ -684,6 +684,29 @@ def test_trend_area_selector_options_orders_auto_curated_and_custom() -> None:
     assert options == ["Auto", "Technology", "Energy"]
 
 
+def test_merge_auto_scoped_to_single_role_leaves_other_role_untouched() -> None:
+    p1 = _make_post(201, body="Voice candidate")
+    p2 = _make_post(202, body="Knowledge candidate")
+    p3 = _make_post(203, body="Existing manual knowledge")
+    state = DraftContextState(voice_limit=3, knowledge_limit=3)
+    state.add_manual(p3, "knowledge")
+
+    draft_ctx = DraftContext(
+        relevant_posts={p1.id: p1, p2.id: p2},
+        voice_selections=[
+            VoiceSelection(post_id=p1.id, tuning=VoiceTuning.MATCH_STYLE)
+        ],
+        knowledge_selections=[
+            KnowledgeSelection(post_id=p2.id, stance=KnowledgeStance.SUPPORTIVE)
+        ],
+        target_word_count=200,
+    )
+    added = state.merge_auto(draft_ctx, roles=("voice",))
+    assert added == 1
+    assert [item.post.id for item in state.voice] == [p1.id]
+    assert [item.post.id for item in state.knowledge] == [p3.id]
+
+
 def test_sync_stored_posts_updates_edited_and_drops_deleted() -> None:
     p1 = _make_post(101, body="Original body 1")
     p2 = _make_post(102, body="Original body 2")

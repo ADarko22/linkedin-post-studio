@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from nicegui import ui
@@ -30,6 +30,7 @@ from linkedin_post_studio.ui.gui.draft_context_state import (
     section_for_id,
     set_item_mode,
 )
+from linkedin_post_studio.ui.gui.draft_history_state import DEFAULT_TARGET_WORDS
 from linkedin_post_studio.ui.gui.helpers import run_blocking
 from linkedin_post_studio.ui.gui.styles import LayoutClass, ThemeColor
 from linkedin_post_studio.ui.gui.trends_pane import TrendsPane
@@ -70,6 +71,7 @@ class _ArchiveRolePane:
         on_add_manual: Callable[[Post, Role], None],
         on_preview_context: Callable[[Post], None],
         on_preview_search: Callable[[Post, Role], None],
+        on_extract_from_idea: Callable[[Role, ui.button], Awaitable[None]],
     ) -> None:
         if spec.role is None:
             raise ValueError(f"Archive pane requires a role: {spec.id!r}")
@@ -82,6 +84,7 @@ class _ArchiveRolePane:
         self._on_add_manual = on_add_manual
         self._on_preview_context = on_preview_context
         self._on_preview_search = on_preview_search
+        self._on_extract_from_idea = on_extract_from_idea
 
         self._syncing_search = False
         self._search_seq = 0
@@ -91,17 +94,27 @@ class _ArchiveRolePane:
 
         self.container = ui.element("div").classes(LayoutClass.STUDIO_ROLE_PANE)
         with self.container:
-            with primitives.column(gap="xs", full_width=True).classes(
-                LayoutClass.SHRINK_0
-            ):
-                with primitives.row(full_width=False, gap="sm", shrink=True):
-                    primitives.heading(spec.label, level=1)
-                    self._count_badge = primitives.badge(
-                        state.section_badge_text(spec),
-                        color=ThemeColor.NEUTRAL_BADGE,
-                        shrink=True,
-                    )
-                primitives.text(spec.subtitle, tone="muted")
+            with primitives.row(justify="between", align="start", shrink=True):
+                with primitives.column(gap="xs", full_width=False, grow=True):
+                    with primitives.row(full_width=False, gap="sm", shrink=True):
+                        primitives.heading(spec.label, level=1)
+                        self._count_badge = primitives.badge(
+                            state.section_badge_text(spec),
+                            color=ThemeColor.NEUTRAL_BADGE,
+                            shrink=True,
+                        )
+                    primitives.text(spec.subtitle, tone="muted")
+
+                extract_btn = primitives.button(
+                    "Extract from Idea",
+                    icon="auto_awesome",
+                    variant="outline",
+                    size="sm",
+                    tooltip=f"Suggest {spec.label} candidates from your current Idea",
+                ).classes(LayoutClass.SHRINK_0)
+                extract_btn.on_click(
+                    lambda: self._on_extract_from_idea(self._role, extract_btn)
+                )
 
             # Single always-available inline search replaces separate drawer/empty-state add triggers.
             with primitives.column(gap="xs").classes(LayoutClass.SHRINK_0):
@@ -296,12 +309,14 @@ class DraftContextDialog:
         *,
         get_idea: Callable[[], str],
         on_change: Callable[[], None],
+        get_target_word_count: Callable[[], int] | None = None,
         on_open_settings: Callable[[], None] | None = None,
         on_activity: layout.ActivityCallback | None = None,
     ) -> None:
         self._ctx = ctx
         self._state = state
         self._get_idea = get_idea
+        self._get_target_word_count = get_target_word_count
         self._on_change = on_change
         self._on_open_settings = on_open_settings
         self._on_activity = on_activity
@@ -447,6 +462,7 @@ class DraftContextDialog:
                     on_add_manual=self._add_manual,
                     on_preview_context=self._open_context_reader,
                     on_preview_search=self._open_search_reader,
+                    on_extract_from_idea=self._extract_role_from_idea,
                 )
                 self._archive_panes[spec.role] = archive_pane
                 self._panes[spec.id] = archive_pane
@@ -462,6 +478,59 @@ class DraftContextDialog:
                 )
                 self._trends_pane = trends_pane
                 self._panes[spec.id] = trends_pane
+
+    async def _extract_role_from_idea(self, role: Role, btn: ui.button) -> None:
+        pane = self._archive_panes[role]
+        if pane.container.is_deleted:
+            return
+        idea = self._get_idea().strip()
+        if not idea:
+            with pane.container:
+                primitives.notify("Write an idea first.", type="warning")
+            return
+        target_words = (
+            self._get_target_word_count()
+            if self._get_target_word_count is not None
+            else DEFAULT_TARGET_WORDS
+        )
+        section_label = section_for_id(role).label
+
+        async def _run() -> None:
+            try:
+                draft_ctx = await layout.run_with_embedding_feedback(
+                    self._ctx,
+                    lambda: self._ctx.draft_context_service.create_context(
+                        idea=idea,
+                        target_word_count=target_words,
+                    ),
+                )
+            except Exception as exc:
+                if not pane.container.is_deleted:
+                    with pane.container:
+                        primitives.notify(
+                            f"Failed to extract {section_label} candidates: {exc}",
+                            type="negative",
+                        )
+                return
+            if pane.container.is_deleted:
+                return
+            added = self._state.merge_auto(draft_ctx, roles=(role,))
+            with pane.container:
+                if added > 0:
+                    primitives.notify(
+                        f"Added {added} {section_label} candidate(s) from Idea.",
+                        type="positive",
+                    )
+                else:
+                    primitives.notify(
+                        f"No new {section_label} candidates found for this Idea.",
+                        type="info",
+                    )
+                pane.render_cards()
+                pane.refresh_search_results()
+                self._sync_badges()
+
+        await layout.run_with_disabled([btn], _run)
 
     def _select_section(self, section_id: ContextSectionId) -> None:
         self._state.select_section(section_id)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal
@@ -419,15 +419,28 @@ class DraftContextState:
         )
         return can_select
 
-    def merge_auto(self, draft_ctx: DraftContext) -> None:
-        self.context = draft_ctx
+    def merge_auto(
+        self, draft_ctx: DraftContext, *, roles: Collection[Role] | None = None
+    ) -> int:
+        target_roles = set(roles) if roles is not None else {"voice", "knowledge"}
+        if target_roles == {"voice", "knowledge"}:
+            self.context = draft_ctx
+        else:
+            merged_posts = dict(self.context.relevant_posts)
+            merged_posts.update(draft_ctx.relevant_posts)
+            self.context = self.context.model_copy(
+                update={"relevant_posts": merged_posts}
+            )
         role_selections: tuple[
             tuple[Role, list[VoiceSelection] | list[KnowledgeSelection]], ...
         ] = (
             ("voice", draft_ctx.voice_selections),
             ("knowledge", draft_ctx.knowledge_selections),
         )
+        added_count = 0
         for role, selections in role_selections:
+            if role not in target_roles:
+                continue
             kept = [
                 x for x in self.items_for(role) if x.source == "manual" or x.selected
             ]
@@ -460,7 +473,9 @@ class DraftContextState:
                         stance=stance,
                     )
                 )
+            added_count += len(auto)
             self.set_items(role, kept + auto)
+        return added_count
 
     def sync_stored_posts(self, stored_by_id: Mapping[UUID, Post | None]) -> bool:
         """Refresh edited post bodies and drop confirmed-deleted (None) posts from Voice/Knowledge."""
