@@ -425,6 +425,45 @@ class DraftContextState:
         )
         return can_select
 
+    def _merge_role_selections(
+        self,
+        role: Role,
+        selections: Sequence[VoiceSelection | KnowledgeSelection],
+        relevant_posts: Mapping[UUID, Post],
+    ) -> int:
+        kept = [x for x in self.items_for(role) if x.source == "manual" or x.selected]
+        kept_ids = {x.post.id for x in kept}
+        auto: list[ContextItem] = []
+        for sel in selections:
+            if sel.post_id in kept_ids:
+                continue
+            post = relevant_posts.get(sel.post_id)
+            if post is None:
+                continue
+            tuning = (
+                sel.tuning
+                if isinstance(sel, VoiceSelection)
+                else VoiceTuning.MATCH_STYLE
+            )
+            stance = (
+                sel.stance
+                if isinstance(sel, KnowledgeSelection)
+                else KnowledgeStance.NEUTRAL
+            )
+            # Leave auto-suggested items unchecked so users explicitly opt in to context.
+            auto.append(
+                ContextItem(
+                    post=post,
+                    role=role,
+                    source="auto",
+                    selected=False,
+                    tuning=tuning,
+                    stance=stance,
+                )
+            )
+        self.set_items(role, kept + auto)
+        return len(auto)
+
     def merge_auto(
         self, draft_ctx: DraftContext, *, roles: Collection[Role] | None = None
     ) -> int:
@@ -438,91 +477,62 @@ class DraftContextState:
                 update={"relevant_posts": merged_posts}
             )
         role_selections: tuple[
-            tuple[Role, list[VoiceSelection] | list[KnowledgeSelection]], ...
+            tuple[Role, Sequence[VoiceSelection | KnowledgeSelection]], ...
         ] = (
             ("voice", draft_ctx.voice_selections),
             ("knowledge", draft_ctx.knowledge_selections),
         )
-        added_count = 0
-        for role, selections in role_selections:
-            if role not in target_roles:
+        return sum(
+            self._merge_role_selections(role, selections, draft_ctx.relevant_posts)
+            for role, selections in role_selections
+            if role in target_roles
+        )
+
+    def _sync_role_posts(
+        self, role: Role, stored_by_id: Mapping[UUID, Post | None]
+    ) -> bool:
+        role_changed = False
+        updated: list[ContextItem] = []
+        for item in self.items_for(role):
+            if item.post.id not in stored_by_id:
+                updated.append(item)
                 continue
-            kept = [
-                x for x in self.items_for(role) if x.source == "manual" or x.selected
-            ]
-            kept_ids = {x.post.id for x in kept}
-            auto: list[ContextItem] = []
-            for sel in selections:
-                if sel.post_id in kept_ids:
-                    continue
-                post = draft_ctx.relevant_posts.get(sel.post_id)
-                if post is None:
-                    continue
-                tuning = (
-                    sel.tuning
-                    if isinstance(sel, VoiceSelection)
-                    else VoiceTuning.MATCH_STYLE
-                )
-                stance = (
-                    sel.stance
-                    if isinstance(sel, KnowledgeSelection)
-                    else KnowledgeStance.NEUTRAL
-                )
-                # Leave auto-suggested items unchecked so users explicitly opt in to context.
-                auto.append(
+            latest = stored_by_id[item.post.id]
+            if latest is None:
+                role_changed = True
+                continue
+            if latest != item.post:
+                updated.append(
                     ContextItem(
-                        post=post,
-                        role=role,
-                        source="auto",
-                        selected=False,
-                        tuning=tuning,
-                        stance=stance,
+                        post=latest,
+                        role=item.role,
+                        source=item.source,
+                        selected=item.selected,
+                        tuning=item.tuning,
+                        stance=item.stance,
                     )
                 )
-            added_count += len(auto)
-            self.set_items(role, kept + auto)
-        return added_count
+                role_changed = True
+            else:
+                updated.append(item)
+        if role_changed:
+            self.set_items(role, updated)
+        return role_changed
 
     def sync_stored_posts(self, stored_by_id: Mapping[UUID, Post | None]) -> bool:
         """Refresh edited post bodies and drop confirmed-deleted (None) posts from Voice/Knowledge."""
-        changed = False
-        for role in ("voice", "knowledge"):
-            role_changed = False
-            updated: list[ContextItem] = []
-            for item in self.items_for(role):
-                if item.post.id not in stored_by_id:
-                    updated.append(item)
-                    continue
-                latest = stored_by_id[item.post.id]
-                if latest is None:
-                    role_changed = True
-                    continue
-                if latest != item.post:
-                    updated.append(
-                        ContextItem(
-                            post=latest,
-                            role=item.role,
-                            source=item.source,
-                            selected=item.selected,
-                            tuning=item.tuning,
-                            stance=item.stance,
-                        )
-                    )
-                    role_changed = True
-                else:
-                    updated.append(item)
-            if role_changed:
-                self.set_items(role, updated)
-                changed = True
-        if changed:
-            relevant = dict(self.context.relevant_posts)
-            for pid, latest in stored_by_id.items():
-                if latest is None:
-                    relevant.pop(pid, None)
-                elif pid in relevant:
-                    relevant[pid] = latest
-            self.context = self.context.model_copy(update={"relevant_posts": relevant})
-        return changed
+        voice_changed = self._sync_role_posts("voice", stored_by_id)
+        knowledge_changed = self._sync_role_posts("knowledge", stored_by_id)
+        if not (voice_changed or knowledge_changed):
+            return False
+        relevant = dict(self.context.relevant_posts)
+        for pid, latest in stored_by_id.items():
+            if latest is None:
+                relevant.pop(pid, None)
+            elif pid in relevant:
+                relevant[pid] = latest
+        self.context = self.context.model_copy(update={"relevant_posts": relevant})
+        return True
 
     def build_draft_context(self, target_word_count: int) -> DraftContext:
         relevant: dict[UUID, Post] = dict(self.context.relevant_posts)

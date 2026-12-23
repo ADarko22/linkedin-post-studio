@@ -116,138 +116,165 @@ def _render_provider_key_link(row: ui.row, provider: str) -> None:
         row.set_visibility(False)
 
 
-def render_edit_llm_section(
-    ctx: AppContext, state: ConfigState, section: LlmSection
-) -> None:
-    model_field = f"{section}.model"
-    model_str = str(state.form_values.get(model_field) or "")
-    initial_provider, initial_model = split_llm_model(model_str)
+class _LlmSectionEditor:
+    """Stateful UI builder for editing one LLM section (provider, model, API key, base URL)."""
 
-    with field_block(state, model_field) as model_locked:
+    def __init__(
+        self, ctx: AppContext, state: ConfigState, section: LlmSection
+    ) -> None:
+        self._ctx = ctx
+        self._state = state
+        self._section = section
+        self._model_field = f"{section}.model"
+        self._last_link_provider: str | None = None
+        self._syncing = False
+
+    def render(self) -> None:
+        model_str = str(self._state.form_values.get(self._model_field) or "")
+        initial_provider, initial_model = split_llm_model(model_str)
+
+        with field_block(self._state, self._model_field) as model_locked:
+            with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
+                self._provider_sel = primitives.select_input(
+                    _PROVIDER_OPTIONS,
+                    label="Provider",
+                    value=(
+                        initial_provider
+                        if initial_provider in _PROVIDER_OPTIONS
+                        else "custom"
+                    ),
+                    width="full",
+                    disabled=model_locked,
+                )
+                # Pass list[str] instead of dict: NiceGUI/Quasar's new_value_mode="add-unique"
+                # breaks on dict options when users type custom values absent from the mapping.
+                self._model_sel = primitives.select_input(
+                    llm_models_for_provider(initial_provider, initial_model or None),
+                    label="Model",
+                    value=initial_model or None,
+                    with_input=True,
+                    new_value_mode="add-unique",
+                    width="full",
+                    disabled=model_locked,
+                )
+            primitives.text(_LLM_MODEL_HINT, tone="muted")
+
+        self._provider_banner, self._provider_banner_lbl = layout.warning_banner("")
+
+        with primitives.column(gap="xs") as self._api_key_wrap:
+            self._api_input = _render_edit_api_key(
+                self._ctx,
+                self._state,
+                self._section,
+                on_key_change=self._sync_provider_ui,
+            )
+            self._api_key_link_row = primitives.row(full_width=False, gap="xs")
+
+        with primitives.column(gap="xs") as self._base_url_wrap:
+            self._base_url_input = render_text_field(
+                self._state,
+                f"{self._section}.base_url",
+                "Base URL (optional)",
+                placeholder=_OLLAMA_SPEC.default_base_url,
+            )
+            self._ollama_hint = primitives.text(_OLLAMA_HINT, tone="muted")
+
+        self._sync_provider_ui()
+        self._provider_sel.on_value_change(self._on_provider_change)
+        self._model_sel.on_value_change(self._on_model_change)
+
         with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
-            provider_sel = primitives.select_input(
-                _PROVIDER_OPTIONS,
-                label="Provider",
-                value=initial_provider
-                if initial_provider in _PROVIDER_OPTIONS
-                else "custom",
-                width="full",
-                disabled=model_locked,
-            )
-            # Pass list[str] instead of dict: NiceGUI/Quasar's new_value_mode="add-unique"
-            # breaks on dict options when users type custom values absent from the mapping.
-            model_sel = primitives.select_input(
-                llm_models_for_provider(initial_provider, initial_model or None),
-                label="Model",
-                value=initial_model or None,
-                with_input=True,
-                new_value_mode="add-unique",
-                width="full",
-                disabled=model_locked,
-            )
-        primitives.text(_LLM_MODEL_HINT, tone="muted")
+            for field_name, label, min_val, max_val, step in _LLM_NUM_FIELDS:
+                render_number_field(
+                    self._state,
+                    f"{self._section}.{field_name}",
+                    label,
+                    min_val,
+                    max_val,
+                    step,
+                )
 
-    provider_banner, provider_banner_lbl = layout.warning_banner("")
-    last_link_provider: str | None = None
-
-    def _sync_provider_ui() -> None:
-        nonlocal last_link_provider
-        current_model = str(state.form_values.get(model_field) or "")
+    def _sync_provider_ui(self) -> None:
+        current_model = str(self._state.form_values.get(self._model_field) or "")
         current_provider, _ = split_llm_model(current_model)
         spec = _PROVIDER_SPECS_BY_ID.get(current_provider)
         requires_key = spec.requires_api_key if spec is not None else True
         provider_label = LLM_PROVIDERS.get(current_provider, "another provider")
-        provider_banner_lbl.set_text(
+        self._provider_banner_lbl.set_text(
             f"You switched to {provider_label}. "
             "Make sure your API key matches this provider."
         )
-        provider_banner.set_visibility(state.provider_changed(ctx.config, section))
-        api_key_wrap.set_visibility(requires_key)
-        base_url_field = f"{section}.base_url"
-        base_url_val = str(state.form_values.get(base_url_field) or "")
-        if base_url_input.value != base_url_val:
-            base_url_input.value = base_url_val
+        self._provider_banner.set_visibility(
+            self._state.provider_changed(self._ctx.config, self._section)
+        )
+        self._api_key_wrap.set_visibility(requires_key)
+        self._sync_base_url_ui(current_provider)
+
+        placeholder = _api_key_placeholder(
+            self._ctx, self._state, self._section, current_provider
+        )
+        self._api_input.props(f'placeholder="{placeholder}"')
+        if current_provider != self._last_link_provider:
+            self._last_link_provider = current_provider
+            _render_provider_key_link(self._api_key_link_row, current_provider)
+
+    def _sync_base_url_ui(self, current_provider: str) -> None:
+        base_url_field = f"{self._section}.base_url"
+        base_url_val = str(self._state.form_values.get(base_url_field) or "")
+        if self._base_url_input.value != base_url_val:
+            self._base_url_input.value = base_url_val
         base_url_placeholder = (
             _OLLAMA_SPEC.default_base_url
             if current_provider == "ollama"
             else "https://..."
         )
-        base_url_input.props(f'placeholder="{base_url_placeholder}"')
-        base_url_wrap.set_visibility(
+        self._base_url_input.props(f'placeholder="{base_url_placeholder}"')
+        self._base_url_wrap.set_visibility(
             current_provider in ("ollama", "custom")
             or bool(base_url_val.strip())
-            or state.is_env_locked(base_url_field)
+            or self._state.is_env_locked(base_url_field)
         )
-        ollama_hint.set_visibility(current_provider == "ollama")
-        placeholder = _api_key_placeholder(ctx, state, section, current_provider)
-        api_input.props(f'placeholder="{placeholder}"')
-        if current_provider != last_link_provider:
-            last_link_provider = current_provider
-            _render_provider_key_link(api_key_link_row, current_provider)
+        self._ollama_hint.set_visibility(current_provider == "ollama")
 
-    with primitives.column(gap="xs") as api_key_wrap:
-        api_input = _render_edit_api_key(
-            ctx, state, section, on_key_change=_sync_provider_ui
-        )
-        api_key_link_row = primitives.row(full_width=False, gap="xs")
-
-    with primitives.column(gap="xs") as base_url_wrap:
-        base_url_input = render_text_field(
-            state,
-            f"{section}.base_url",
-            "Base URL (optional)",
-            placeholder=_OLLAMA_SPEC.default_base_url,
-        )
-        ollama_hint = primitives.text(_OLLAMA_HINT, tone="muted")
-
-    _sync_provider_ui()
-
-    syncing = False
-
-    def _on_provider_change(ev: Any) -> None:
-        nonlocal syncing
-        if syncing:
+    def _on_provider_change(self, ev: Any) -> None:
+        if self._syncing:
             return
         new_provider = str(ev.value or "")
         if not new_provider:
             return
-        options, selected_model = state.select_provider(
-            new_provider, ctx.config, section
+        options, selected_model = self._state.select_provider(
+            new_provider, self._ctx.config, self._section
         )
-        syncing = True
+        self._syncing = True
         try:
-            model_sel.set_options(options, value=selected_model)
+            self._model_sel.set_options(options, value=selected_model)
         finally:
-            syncing = False
-        _sync_provider_ui()
+            self._syncing = False
+        self._sync_provider_ui()
 
-    def _on_model_change(ev: Any) -> None:
-        nonlocal syncing
-        if syncing:
+    def _on_model_change(self, ev: Any) -> None:
+        if self._syncing:
             return
-        selected_provider = str(provider_sel.value or "")
+        selected_provider = str(self._provider_sel.value or "")
         selected_model = str(ev.value or "").strip()
-        resolved_provider, options, resolved_model = state.select_model(
-            selected_provider, selected_model, section
+        resolved_provider, options, resolved_model = self._state.select_model(
+            selected_provider, selected_model, self._section
         )
         if (
             resolved_provider != selected_provider
             or (resolved_model or "") != selected_model
         ):
-            syncing = True
+            self._syncing = True
             try:
-                if provider_sel.value != resolved_provider:
-                    provider_sel.value = resolved_provider
-                model_sel.set_options(options, value=resolved_model)
+                if self._provider_sel.value != resolved_provider:
+                    self._provider_sel.value = resolved_provider
+                self._model_sel.set_options(options, value=resolved_model)
             finally:
-                syncing = False
-        _sync_provider_ui()
+                self._syncing = False
+        self._sync_provider_ui()
 
-    provider_sel.on_value_change(_on_provider_change)
-    model_sel.on_value_change(_on_model_change)
 
-    with ui.element("div").classes(LayoutClass.CONFIG_GRID_2):
-        for field_name, label, min_val, max_val, step in _LLM_NUM_FIELDS:
-            render_number_field(
-                state, f"{section}.{field_name}", label, min_val, max_val, step
-            )
+def render_edit_llm_section(
+    ctx: AppContext, state: ConfigState, section: LlmSection
+) -> None:
+    _LlmSectionEditor(ctx, state, section).render()

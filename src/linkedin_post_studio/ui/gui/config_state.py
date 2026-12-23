@@ -497,11 +497,7 @@ class ConfigState:
         # Empty input intentionally means "keep" because existing secrets are never pre-filled.
         return ("keep", None)
 
-    def validate_and_build(
-        self, active_config: AppConfig
-    ) -> tuple[AppConfig | None, dict[str, str]]:
-        """Merge editable form fields onto ``active_config`` and validate via Pydantic."""
-        payload: dict[str, Any] = active_config.model_dump()
+    def _merge_form_fields(self, payload: dict[str, Any]) -> None:
         for section_name, section_data in payload.items():
             if not isinstance(section_data, dict):
                 continue
@@ -514,6 +510,21 @@ class ConfigState:
                     section_data[field_name] = _copy_form_value(
                         self.form_values[field_key]
                     )
+
+    def _apply_api_key_actions(self, payload: dict[str, Any]) -> None:
+        for section in LLM_SECTIONS:
+            action, new_key = self.resolve_api_key_action(section)
+            if action == "set" and new_key is not None:
+                payload[section]["api_key"] = SecretStr(new_key)
+            elif action == "clear":
+                payload[section]["api_key"] = SecretStr("")
+
+    def validate_and_build(
+        self, active_config: AppConfig
+    ) -> tuple[AppConfig | None, dict[str, str]]:
+        """Merge editable form fields onto ``active_config`` and validate via Pydantic."""
+        payload: dict[str, Any] = active_config.model_dump()
+        self._merge_form_fields(payload)
 
         source_errors: dict[str, str] = {}
         raw_sources = payload["trends"].get("sources")
@@ -532,12 +543,7 @@ class ConfigState:
             # EmbeddingSettings._derive_local_model_path for the newly selected model.
             payload["embedding"]["local_model_path"] = ""
 
-        for section in LLM_SECTIONS:
-            action, new_key = self.resolve_api_key_action(section)
-            if action == "set" and new_key is not None:
-                payload[section]["api_key"] = SecretStr(new_key)
-            elif action == "clear":
-                payload[section]["api_key"] = SecretStr("")
+        self._apply_api_key_actions(payload)
 
         try:
             built = AppConfig.model_validate(payload)

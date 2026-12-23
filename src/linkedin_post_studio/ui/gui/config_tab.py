@@ -140,21 +140,31 @@ def _embedding_description(model_name: str) -> str:
     )
 
 
-def _display_value(cfg: AppConfig, state: ConfigState, field_key: str) -> str:
-    section_name, field_name = field_key.split(".", 1)
-    raw = getattr(getattr(cfg, section_name), field_name)
-    if section_name in LLM_SECTIONS and field_name == "model":
+def _display_llm_value(
+    cfg: AppConfig, state: ConfigState, section_name: str, field_name: str, raw: object
+) -> str | None:
+    if field_name == "model":
         provider, model_name = split_llm_model(str(raw))
         if provider in LLM_PROVIDERS and model_name:
             return f"{LLM_PROVIDERS[provider]} — {model_name}"
         return str(raw) or "—"
-    if section_name in LLM_SECTIONS and field_name == "api_key":
+    if field_name == "api_key":
         section_cfg = getattr(cfg, section_name)
         if not section_cfg.requires_api_key:
             return "Not required (local)"
         return format_config_value("api_key", raw, reveal_secrets=state.reveal_secrets)
-    if section_name in LLM_SECTIONS and field_name == "base_url":
+    if field_name == "base_url":
         return getattr(cfg, section_name).resolved_base_url or "—"
+    return None
+
+
+def _display_value(cfg: AppConfig, state: ConfigState, field_key: str) -> str:
+    section_name, field_name = field_key.split(".", 1)
+    raw = getattr(getattr(cfg, section_name), field_name)
+    if section_name in LLM_SECTIONS:
+        llm_val = _display_llm_value(cfg, state, section_name, field_name, raw)
+        if llm_val is not None:
+            return llm_val
     if field_key == _EMBEDDING_MODEL_KEY:
         preset = _EMBEDDING_PRESETS.get(str(raw).strip())
         return f"{preset.label} — {preset.model_name}" if preset else (str(raw) or "—")
@@ -310,37 +320,43 @@ def _render_edit_mode(ctx: AppContext, state: ConfigState) -> None:
 
 def _render_api_key_help_popover() -> None:
     btn = primitives.icon_button("info_outline")
-    with btn, ui.menu().classes("p-3"):
-        with primitives.column(gap="xs", full_width=False).classes("min-w-[230px]"):
-            primitives.heading("Get an LLM API Key", level=2)
-            for spec in LLM_PROVIDER_SPECS:
-                if not spec.requires_api_key or not spec.api_key_url:
-                    continue
-                with primitives.row(full_width=False, gap="xs"):
-                    primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
-                    ui.link(spec.label, spec.api_key_url, new_tab=True).classes(
-                        "text-xs text-primary"
-                    )
-            primitives.text("Keys are stored locally in secrets.toml.", tone="muted")
+    with (
+        btn,
+        ui.menu().classes("p-3"),
+        primitives.column(gap="xs", full_width=False).classes("min-w-[230px]"),
+    ):
+        primitives.heading("Get an LLM API Key", level=2)
+        for spec in LLM_PROVIDER_SPECS:
+            if not spec.requires_api_key or not spec.api_key_url:
+                continue
+            with primitives.row(full_width=False, gap="xs"):
+                primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
+                ui.link(spec.label, spec.api_key_url, new_tab=True).classes(
+                    "text-xs text-primary"
+                )
+        primitives.text("Keys are stored locally in secrets.toml.", tone="muted")
 
 
 def _render_local_model_help_popover() -> None:
     btn = primitives.icon_button("memory")
-    with btn, ui.menu().classes("p-3"):
-        with primitives.column(gap="xs", full_width=False).classes("max-w-[280px]"):
-            primitives.heading("Local Models (Ollama)", level=2)
-            primitives.text("Run models locally without an API key:", tone="muted")
-            with primitives.row(full_width=False, gap="xs"):
-                primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
-                ui.link(
-                    "1. Install Ollama", _OLLAMA_SPEC.api_key_url, new_tab=True
-                ).classes("text-xs text-primary")
-            primitives.text("2. Pull a model: ollama pull llama3.2", tone="mono")
-            primitives.text(
-                "3. Click Edit, choose Ollama (Local), and pick or type your model "
-                f"(default URL: {_OLLAMA_SPEC.default_base_url}).",
-                tone="muted",
-            )
+    with (
+        btn,
+        ui.menu().classes("p-3"),
+        primitives.column(gap="xs", full_width=False).classes("max-w-[280px]"),
+    ):
+        primitives.heading("Local Models (Ollama)", level=2)
+        primitives.text("Run models locally without an API key:", tone="muted")
+        with primitives.row(full_width=False, gap="xs"):
+            primitives.icon("open_in_new", size="xs", color=ThemeColor.PRIMARY)
+            ui.link(
+                "1. Install Ollama", _OLLAMA_SPEC.api_key_url, new_tab=True
+            ).classes("text-xs text-primary")
+        primitives.text("2. Pull a model: ollama pull llama3.2", tone="mono")
+        primitives.text(
+            "3. Click Edit, choose Ollama (Local), and pick or type your model "
+            f"(default URL: {_OLLAMA_SPEC.default_base_url}).",
+            tone="muted",
+        )
 
 
 def _render_header(
@@ -399,95 +415,101 @@ def _render_header(
             render_env_badge(state, "config_path")
 
 
-def build_config_tab(
-    ctx: AppContext, toml_path: Path | None = None
-) -> Callable[[], None]:
-    state = ConfigState(
-        resolved_path=resolve_config_path(toml_path),
-        secrets_path=resolve_secrets_path(),
-        env_overrides=detect_env_overrides(),
-    )
-    tasks = TaskTracker()
+class _ConfigTabController:
+    """Owns the Configuration tab state, subscriptions, and view/edit lifecycle."""
 
-    with ui.column().classes(LayoutClass.CONFIG_CONTAINER):
-        header_card = layout.panel_card(size="sm")
-        body_box = primitives.column(scroll=True)
+    def __init__(self, ctx: AppContext, toml_path: Path | None = None) -> None:
+        self._ctx = ctx
+        self._state = ConfigState(
+            resolved_path=resolve_config_path(toml_path),
+            secrets_path=resolve_secrets_path(),
+            env_overrides=detect_env_overrides(),
+        )
+        self._tasks = TaskTracker()
 
-    def render() -> None:
-        if header_card.is_deleted or body_box.is_deleted:
+        with ui.column().classes(LayoutClass.CONFIG_CONTAINER):
+            self._header_card = layout.panel_card(size="sm")
+            self._body_box = primitives.column(scroll=True)
+
+        self._unsubscribe = ctx.subscribe_config_changed(self._on_config_changed)
+        layout.on_client_delete(self._cleanup)
+        self._render()
+
+    def _cleanup(self) -> None:
+        self._unsubscribe()
+        self._tasks.cancel_all()
+
+    def _render(self) -> None:
+        if self._header_card.is_deleted or self._body_box.is_deleted:
             return
-        header_card.clear()
-        with header_card:
+        self._header_card.clear()
+        with self._header_card:
             _render_header(
-                ctx,
-                state,
-                on_toggle_secrets=on_toggle_secrets,
-                on_edit=open_edit_mode,
-                on_cancel=on_cancel,
-                on_save=on_save,
+                self._ctx,
+                self._state,
+                on_toggle_secrets=self._on_toggle_secrets,
+                on_edit=self.open_edit_mode,
+                on_cancel=self._on_cancel,
+                on_save=self._on_save,
             )
 
-        body_box.clear()
-        with body_box:
-            if state.mode == "edit":
-                _render_edit_mode(ctx, state)
+        self._body_box.clear()
+        with self._body_box:
+            if self._state.mode == "edit":
+                _render_edit_mode(self._ctx, self._state)
             else:
-                _render_view_mode(ctx, state)
+                _render_view_mode(self._ctx, self._state)
 
-    def on_toggle_secrets() -> None:
-        state.toggle_secrets()
-        render()
+    def _on_toggle_secrets(self) -> None:
+        self._state.toggle_secrets()
+        self._render()
 
-    def open_edit_mode() -> None:
-        if state.mode == "edit":
+    def open_edit_mode(self) -> None:
+        if self._state.mode == "edit":
             return
-        state.sync_env_overrides(detect_env_overrides())
-        state.enter_edit(ctx.config)
-        render()
+        self._state.sync_env_overrides(detect_env_overrides())
+        self._state.enter_edit(self._ctx.config)
+        self._render()
 
-    def on_cancel() -> None:
-        state.cancel_edit()
-        render()
+    def _on_cancel(self) -> None:
+        self._state.cancel_edit()
+        self._render()
 
-    async def _reembed_archive_after_model_change() -> None:
+    async def _reembed_archive_after_model_change(self) -> None:
         updated = await layout.reembed_stale_posts_with_feedback(
-            ctx,
-            body_box,
-            message=f"Re-embedding posts for {ctx.config.embedding.model_name}...",
+            self._ctx,
+            self._body_box,
+            message=f"Re-embedding posts for {self._ctx.config.embedding.model_name}...",
             error_prefix="Re-embedding failed",
         )
         if updated is None:
             return
-        ctx.notify_posts_changed()
-        if updated > 0 and not body_box.is_deleted:
-            with body_box:
-                primitives.notify(
-                    f"Updated embeddings for {updated} post(s).", type="positive"
-                )
+        self._ctx.notify_posts_changed()
+        if updated > 0 and not self._body_box.is_deleted:
+            primitives.notify_in(
+                self._body_box,
+                f"Updated embeddings for {updated} post(s).",
+                type="positive",
+            )
 
-    def on_save() -> None:
-        embedding_changed = state.embedding_model_changed(ctx.config)
-        result = apply_config_save(ctx, state)
+    def _on_save(self) -> None:
+        embedding_changed = self._state.embedding_model_changed(self._ctx.config)
+        result = apply_config_save(self._ctx, self._state)
         # Notify before render(): header_card.clear() deletes the Save button's
         # parent row, which invalidates ui.context.slot for subsequent ui.notify().
         primitives.notify(result.message, type=result.tone)
-        render()
-        if result.ok and embedding_changed and not ctx.offline:
-            tasks.schedule(_reembed_archive_after_model_change())
+        self._render()
+        if result.ok and embedding_changed and not self._ctx.offline:
+            self._tasks.schedule(self._reembed_archive_after_model_change())
 
-    def on_config_changed(_cfg: AppConfig, _changed: frozenset[str]) -> None:
-        state.sync_env_overrides(detect_env_overrides())
+    def _on_config_changed(self, _cfg: AppConfig, _changed: frozenset[str]) -> None:
+        self._state.sync_env_overrides(detect_env_overrides())
         # Never re-render while editing so external reloads cannot wipe unsaved inputs.
-        if state.mode == "view":
-            render()
+        if self._state.mode == "view":
+            self._render()
 
-    unsubscribe = ctx.subscribe_config_changed(on_config_changed)
 
-    def _cleanup() -> None:
-        unsubscribe()
-        tasks.cancel_all()
-
-    layout.on_client_delete(_cleanup)
-
-    render()
-    return open_edit_mode
+def build_config_tab(
+    ctx: AppContext, toml_path: Path | None = None
+) -> Callable[[], None]:
+    return _ConfigTabController(ctx, toml_path).open_edit_mode
