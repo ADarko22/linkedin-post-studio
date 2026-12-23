@@ -125,434 +125,470 @@ def _render_draft_history_row(
             )
 
 
+class _DraftTabController:
+    """Owns the Draft tab layout, AI generation, history, saving, and subscriptions."""
+
+    def __init__(
+        self,
+        ctx: AppContext,
+        *,
+        on_open_settings: Callable[[], None] | None = None,
+        session: GuiDraftSession | None = None,
+        on_activity: layout.ActivityCallback | None = None,
+    ) -> None:
+        self._ctx = ctx
+        self._on_open_settings = on_open_settings
+        self._on_activity = on_activity
+        self._draft_session = (
+            session if session is not None else GuiDraftSession.from_config(ctx.config)
+        )
+        self._ctx_state = self._draft_session.ctx_state
+        self._hist_state = self._draft_session.hist_state
+        self._ctx_state.sync_config(ctx.config)
+        self._hist_state.sync_config(ctx.config)
+        self._active_db_path = ctx.config.storage.db_path
+        self._gen_stop_signal: asyncio.Event | None = None
+        self._tasks = TaskTracker()
+
+        self._build_layout()
+        self._setup_dialogs()
+        self._wire_events()
+
+    def _build_layout(self) -> None:
+        with layout.page_container():
+            self._api_key_banner = layout.api_key_warning_banner(
+                "No LLM API key configured. Add your API key in Configuration to generate drafts.",
+                self._on_open_settings,
+            )
+            self._api_key_banner.set_visibility(
+                not self._ctx.config.writer_llm.is_configured and not self._ctx.offline
+            )
+            with layout.split_workspace(ratio="2:3"):
+                self._build_idea_panel()
+                self._build_draft_panel()
+
+    def _build_idea_panel(self) -> None:
+        with layout.panel_card(size="fill"):
+            with primitives.row(justify="between", shrink=True):
+                primitives.heading("Idea", level=1)
+                self._ctx_btn = (
+                    ui.element("button")
+                    .props("type=button")
+                    .classes(LayoutClass.CTX_TRIGGER)
+                )
+                with self._ctx_btn:
+                    primitives.icon("tune", size="16px", color=ThemeColor.PRIMARY)
+                    ui.label("Draft Context").classes("font-medium whitespace-nowrap")
+                    self._ctx_chip = primitives.badge(
+                        self._ctx_state.chip_summary(),
+                        color=ThemeColor.NEUTRAL_BADGE,
+                        shrink=True,
+                    )
+
+            self._idea_area = primitives.textarea(
+                value=self._draft_session.idea_text,
+                placeholder="Write your idea or angle...",
+                fill=True,
+            )
+            self._idea_area.on_value_change(
+                lambda e: setattr(self._draft_session, "idea_text", e.value or "")
+            )
+
+            self._ctx_dialog = DraftContextDialog(
+                self._ctx,
+                self._ctx_state,
+                get_idea=lambda: (self._idea_area.value or "").strip(),
+                get_target_word_count=lambda: int(
+                    self._words_input.value or DEFAULT_TARGET_WORDS
+                ),
+                on_change=self._sync_chip,
+                on_open_settings=self._on_open_settings,
+                on_activity=self._on_activity,
+            )
+            self._ctx_btn.on("click", self._ctx_dialog.open)
+
+            with primitives.row(justify="between", wrap=True, shrink=True):
+                self._words_input = primitives.number_input(
+                    "Words",
+                    value=self._draft_session.target_word_count,
+                    min_val=MIN_TARGET_WORDS,
+                    max_val=MAX_TARGET_WORDS,
+                    step=WORD_COUNT_STEP,
+                    width="xs",
+                )
+                self._words_input.on_value_change(
+                    lambda e: setattr(
+                        self._draft_session,
+                        "target_word_count",
+                        int(e.value or DEFAULT_TARGET_WORDS),
+                    )
+                )
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    self._build_btn = primitives.button(
+                        "Context",
+                        icon="library_books",
+                        variant="outline",
+                    )
+                    self._gen_btn = primitives.button(
+                        "Generate with AI",
+                        icon="auto_awesome",
+                        variant="primary",
+                    ).classes(LayoutClass.BTN_AI)
+
+    def _build_draft_panel(self) -> None:
+        with layout.panel_card(size="fill"):
+            with primitives.row(justify="between", shrink=True):
+                with primitives.row(full_width=False, gap="sm", shrink=True):
+                    primitives.heading("Draft", level=1)
+                    self._status_lbl = primitives.text("", tone="mono")
+                self._new_draft_btn = primitives.button(
+                    "New Draft",
+                    icon="restart_alt",
+                    variant="flat",
+                    size="sm",
+                ).classes(LayoutClass.SHRINK_0)
+
+            self._history_row = primitives.row(wrap=True, gap="xs", shrink=True)
+            self._history_row.set_visibility(False)
+            self._gen_activity_bar = layout.AiActivityBar(
+                on_stop=self._on_stop_generate
+            )
+
+            self._editor = primitives.textarea(
+                value=self._draft_session.draft_text,
+                placeholder="Generated draft appears here...",
+                fill=True,
+            )
+            with primitives.row(justify="between", wrap=True, shrink=True):
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    self._use_idea_btn = primitives.button(
+                        "Use as Idea",
+                        icon="north_west",
+                        variant="flat",
+                    )
+                    self._use_idea_btn.set_enabled(False)
+                    editor_toolbar.formatting_toolbar(self._editor)
+                with primitives.row(full_width=False, gap="xs", shrink=True):
+                    self._save_btn = primitives.button(
+                        "Save",
+                        icon="save",
+                        variant="primary",
+                    )
+                    self._save_btn.set_enabled(False)
+
+    def _setup_dialogs(self) -> None:
+        self._save_dialog = _SavePostDialog(on_confirm=self._on_confirm_save)
+        self._reset_dialog, confirm_reset_btn, _ = layout.confirm_dialog(
+            "Start a new draft?",
+            "Clears your current idea, draft text, selected context, and draft history. "
+            "Saved posts in your archive are untouched.",
+            "Clear Draft",
+            icon="restart_alt",
+        )
+        confirm_reset_btn.on_click(self._on_confirm_reset)
+
+    def _wire_events(self) -> None:
+        self._unsubscribe_config = self._ctx.subscribe_config_changed(
+            self._on_config_changed
+        )
+        self._unsubscribe_posts = self._ctx.subscribe_posts_changed(
+            self._on_posts_changed
+        )
+        layout.on_client_delete(self._cleanup)
+
+        self._build_btn.on_click(self._on_build)
+        self._gen_btn.on_click(self._on_generate)
+        self._use_idea_btn.on_click(self._on_use_idea)
+        self._save_btn.on_click(self._open_save_dialog)
+        self._new_draft_btn.on_click(self._on_new_draft)
+        self._editor.on_value_change(lambda _: self._on_editor_change())
+
+        self._sync_chip()
+        self._sync_editor_actions()
+        if self._hist_state.history:
+            self._render_history()
+            self._sync_status()
+
+    def _cleanup(self) -> None:
+        self._unsubscribe_config()
+        self._unsubscribe_posts()
+        self._tasks.cancel_all()
+
+    def _on_stop_generate(self) -> None:
+        if self._gen_stop_signal is not None:
+            self._gen_stop_signal.set()
+
+    def _sync_chip(self) -> None:
+        has_sel = self._ctx_state.has_any_selection()
+        self._ctx_chip.set_text(self._ctx_state.chip_summary())
+        primitives.set_badge_color(
+            self._ctx_chip,
+            ThemeColor.PRIMARY if has_sel else ThemeColor.NEUTRAL_BADGE,
+        )
+        if has_sel:
+            self._ctx_btn.classes(add=LayoutClass.CTX_TRIGGER_ACTIVE)
+        else:
+            self._ctx_btn.classes(remove=LayoutClass.CTX_TRIGGER_ACTIVE)
+
+    def _sync_editor_actions(self) -> None:
+        has_text = bool((self._editor.value or "").strip())
+        self._save_btn.set_enabled(has_text)
+        self._use_idea_btn.set_enabled(has_text)
+
+    def _sync_status(self) -> None:
+        self._status_lbl.set_text(
+            self._hist_state.active_status_text(self._editor.value or "")
+        )
+
+    def _on_editor_change(self) -> None:
+        self._draft_session.draft_text = self._editor.value or ""
+        self._sync_status()
+        self._sync_editor_actions()
+
+    def _render_history(self) -> None:
+        _render_draft_history_row(
+            self._history_row, self._hist_state, self._pick_history
+        )
+
+    def _pick_history(self, index: int) -> None:
+        selected_entry = self._hist_state.select_history(
+            index, self._editor.value or ""
+        )
+        self._ctx_state.restore_context(selected_entry.context)
+        self._editor.set_value(selected_entry.text)
+        if selected_entry.context.target_word_count > 0:
+            self._words_input.set_value(selected_entry.context.target_word_count)
+        self._ctx_dialog.refresh()
+        self._render_history()
+        self._sync_status()
+        self._sync_editor_actions()
+
+    async def _run_build_task(self, idea: str, target_word_count: int) -> None:
+        should_extract = not self._ctx_state.trend_keywords_edited
+
+        def _create_context_and_keywords() -> tuple[DraftContext, list[str]]:
+            built_ctx = self._ctx.draft_context_service.create_context(
+                idea=idea,
+                target_word_count=target_word_count,
+            )
+            extracted_keywords = (
+                extract_trend_keywords(idea, self._ctx.embedding_generator)
+                if should_extract
+                else []
+            )
+            return built_ctx, extracted_keywords
+
+        try:
+            draft_ctx, keywords = await layout.run_with_embedding_feedback(
+                self._ctx,
+                _create_context_and_keywords,
+            )
+        except Exception as exc:
+            if not self._build_btn.is_deleted:
+                primitives.notify(f"Failed to build context: {exc}", type="negative")
+            return
+        if self._build_btn.is_deleted:
+            return
+        self._ctx_state.merge_auto(draft_ctx)
+        if should_extract:
+            self._ctx_state.prefill_trend_keywords(keywords)
+        self._ctx_dialog.refresh()
+        self._ctx_dialog.open(focus_actionable=True)
+
+    async def _on_build(self) -> None:
+        idea = (self._idea_area.value or "").strip()
+        if not idea:
+            primitives.notify("Write an idea first.", type="warning")
+            return
+        target_word_count = int(self._words_input.value or DEFAULT_TARGET_WORDS)
+        await layout.run_with_disabled(
+            [self._build_btn, self._new_draft_btn],
+            lambda: self._run_build_task(idea, target_word_count),
+        )
+
+    def _notify_generation_error(self, exc: Exception) -> None:
+        if self._editor.is_deleted:
+            return
+        self._sync_status()
+        if isinstance(exc, ConfigurationError):
+            message = f"{exc} {exc.hint}" if exc.hint else str(exc)
+            primitives.notify_in(self._editor, message, type="warning", timeout=8000)
+            return
+        if isinstance(exc, DraftGenerationError):
+            message = str(exc) or "Draft generation failed. Please try again."
+            primitives.notify_in(self._editor, message, type="negative", timeout=8000)
+            return
+        primitives.notify_in(self._editor, f"Unexpected error: {exc}", type="negative")
+
+    async def _run_generate_task(self, idea: str, model_label: str) -> None:
+        stop_signal = asyncio.Event()
+        self._gen_stop_signal = stop_signal
+        self._gen_activity_bar.start(f"Generating draft with {model_label}...")
+        if self._on_activity is not None:
+            self._on_activity("draft", "Drafting...")
+        try:
+            draft_ctx = self._ctx_state.build_draft_context(
+                int(self._words_input.value or DEFAULT_TARGET_WORDS)
+            )
+            draft, stopped = await run_cancellable_blocking(
+                lambda: self._ctx.draft_service.compose(
+                    DraftRequest(idea=idea, context=draft_ctx)
+                ),
+                ctx=self._ctx,
+                stop_signal=stop_signal,
+            )
+        except Exception as exc:
+            self._notify_generation_error(exc)
+            return
+        finally:
+            self._gen_stop_signal = None
+            self._gen_activity_bar.stop()
+            if self._on_activity is not None:
+                self._on_activity("draft", None)
+
+        if stopped or draft is None:
+            primitives.notify_in(self._editor, "Draft generation stopped.", type="info")
+            return
+        if self._editor.is_deleted:
+            return
+        self._hist_state.record_draft(draft, draft_ctx)
+        self._editor.set_value(draft.generated_content)
+        self._sync_editor_actions()
+        self._render_history()
+        self._sync_status()
+        primitives.notify_in(self._editor, "Draft generated.", type="positive")
+
+    async def _on_generate(self) -> None:
+        idea = (self._idea_area.value or "").strip()
+        if not idea:
+            primitives.notify("Write an idea first.", type="warning")
+            return
+        self._hist_state.sync_active_text(self._editor.value or "")
+        model_label = self._ctx.config.writer_llm.model or "AI"
+        await layout.run_with_disabled(
+            [self._gen_btn, self._build_btn, self._new_draft_btn],
+            lambda: self._run_generate_task(idea, model_label),
+            loading=False,
+        )
+
+    def _on_use_idea(self) -> None:
+        txt = (self._editor.value or "").strip()
+        if not txt:
+            primitives.notify("No draft text.", type="warning")
+            return
+        self._idea_area.set_value(txt)
+        primitives.notify("Copied draft to Idea.", type="info")
+
+    def _open_save_dialog(self) -> None:
+        if not (self._editor.value or "").strip():
+            primitives.notify("Draft cannot be empty.", type="warning")
+            return
+        self._save_dialog.open(
+            self._hist_state.default_origin_for_text(self._editor.value or "")
+        )
+
+    async def _on_confirm_save(self) -> None:
+        try:
+            post, saved_label = self._hist_state.prepare_post_for_save(
+                self._editor.value or "",
+                self._save_dialog.selected_status,
+                origin=self._save_dialog.selected_origin,
+            )
+        except ValueError as exc:
+            primitives.notify(str(exc), type="warning")
+            return
+        target_entry = self._hist_state.current()
+
+        async def _save() -> None:
+            try:
+                await layout.run_with_embedding_feedback(
+                    self._ctx, lambda: self._ctx.post_store_manager.save_post(post)
+                )
+            except Exception as exc:
+                if not self._editor.is_deleted:
+                    primitives.notify(f"Failed to save post: {exc}", type="negative")
+                return
+            if target_entry is not None:
+                self._hist_state.mark_entry_saved(target_entry, saved_label)
+            self._ctx.notify_posts_changed()
+            if self._editor.is_deleted:
+                return
+            primitives.notify(f"Saved ({saved_label}).", type="positive")
+            self._save_dialog.close()
+            self._render_history()
+            self._sync_status()
+
+        await layout.run_with_disabled(self._save_dialog.action_buttons, _save)
+
+    def _on_new_draft(self) -> None:
+        if not self._draft_session.has_content():
+            primitives.notify("Workspace is already clean.", type="info")
+            return
+        self._reset_dialog.open()
+
+    def _on_confirm_reset(self) -> None:
+        self._draft_session.reset()
+        self._idea_area.set_value("")
+        self._editor.set_value("")
+        self._words_input.set_value(DEFAULT_TARGET_WORDS)
+        self._ctx_dialog.clear_search()
+        self._ctx_dialog.refresh()
+        self._sync_chip()
+        self._render_history()
+        self._sync_status()
+        self._sync_editor_actions()
+        self._reset_dialog.close()
+        primitives.notify("Started a new draft.", type="info")
+
+    def _on_config_changed(self, new_cfg: AppConfig, changed: frozenset[str]) -> None:
+        if any(w.is_deleted for w in (self._api_key_banner, self._ctx_chip)):
+            return
+        if "writer_llm" in changed:
+            self._api_key_banner.set_visibility(
+                not new_cfg.writer_llm.is_configured and not self._ctx.offline
+            )
+        if "drafting" in changed:
+            self._ctx_state.sync_config(new_cfg)
+            self._hist_state.sync_config(new_cfg)
+            self._ctx_dialog.refresh()
+        if "researcher_llm" in changed or "trends" in changed:
+            self._ctx_dialog.sync_config()
+        if "storage" in changed and new_cfg.storage.db_path != self._active_db_path:
+            self._active_db_path = new_cfg.storage.db_path
+            self._ctx_dialog.clear_search()
+
+    async def _sync_posts_after_change(self) -> None:
+        if self._ctx_chip.is_deleted:
+            return
+        ids = {
+            item.post.id for item in self._ctx_state.voice + self._ctx_state.knowledge
+        }
+        if ids:
+            stored = await run_blocking(
+                lambda: {pid: self._ctx.post_storage.get(pid) for pid in ids},
+                ctx=self._ctx,
+            )
+            if self._ctx_chip.is_deleted:
+                return
+            if self._ctx_state.sync_stored_posts(stored):
+                self._ctx_dialog.refresh()
+        self._ctx_dialog.refresh_open_search()
+
+    def _on_posts_changed(self) -> None:
+        if self._ctx_chip.is_deleted:
+            return
+        self._tasks.schedule(self._sync_posts_after_change())
+
+
 def build_draft_tab(
     ctx: AppContext,
     on_open_settings: Callable[[], None] | None = None,
     session: GuiDraftSession | None = None,
     on_activity: layout.ActivityCallback | None = None,
 ) -> None:
-    draft_session = (
-        session if session is not None else GuiDraftSession.from_config(ctx.config)
+    _DraftTabController(
+        ctx,
+        on_open_settings=on_open_settings,
+        session=session,
+        on_activity=on_activity,
     )
-    ctx_state = draft_session.ctx_state
-    hist_state = draft_session.hist_state
-    ctx_state.sync_config(ctx.config)
-    hist_state.sync_config(ctx.config)
-    active_db_path = ctx.config.storage.db_path
-
-    def sync_chip() -> None:
-        has_sel = ctx_state.has_any_selection()
-        ctx_chip.set_text(ctx_state.chip_summary())
-        primitives.set_badge_color(
-            ctx_chip,
-            ThemeColor.PRIMARY if has_sel else ThemeColor.NEUTRAL_BADGE,
-        )
-        if has_sel:
-            ctx_btn.classes(add=LayoutClass.CTX_TRIGGER_ACTIVE)
-        else:
-            ctx_btn.classes(remove=LayoutClass.CTX_TRIGGER_ACTIVE)
-
-    with layout.page_container():
-        api_key_banner = layout.api_key_warning_banner(
-            "No LLM API key configured. Add your API key in Configuration to generate drafts.",
-            on_open_settings,
-        )
-        api_key_banner.set_visibility(
-            not ctx.config.writer_llm.is_configured and not ctx.offline
-        )
-
-        with layout.split_workspace(ratio="2:3"):
-            with layout.panel_card(size="fill"):
-                with primitives.row(justify="between", shrink=True):
-                    primitives.heading("Idea", level=1)
-                    ctx_btn = (
-                        ui.element("button")
-                        .props("type=button")
-                        .classes(LayoutClass.CTX_TRIGGER)
-                    )
-                    with ctx_btn:
-                        primitives.icon("tune", size="16px", color=ThemeColor.PRIMARY)
-                        ui.label("Draft Context").classes(
-                            "font-medium whitespace-nowrap"
-                        )
-                        ctx_chip = primitives.badge(
-                            ctx_state.chip_summary(),
-                            color=ThemeColor.NEUTRAL_BADGE,
-                            shrink=True,
-                        )
-
-                idea_area = primitives.textarea(
-                    value=draft_session.idea_text,
-                    placeholder="Write your idea or angle...",
-                    fill=True,
-                )
-                idea_area.on_value_change(
-                    lambda e: setattr(draft_session, "idea_text", e.value or "")
-                )
-
-                ctx_dialog = DraftContextDialog(
-                    ctx,
-                    ctx_state,
-                    get_idea=lambda: (idea_area.value or "").strip(),
-                    get_target_word_count=lambda: int(
-                        words_input.value or DEFAULT_TARGET_WORDS
-                    ),
-                    on_change=sync_chip,
-                    on_open_settings=on_open_settings,
-                    on_activity=on_activity,
-                )
-                ctx_btn.on("click", ctx_dialog.open)
-
-                with primitives.row(justify="between", wrap=True, shrink=True):
-                    words_input = primitives.number_input(
-                        "Words",
-                        value=draft_session.target_word_count,
-                        min_val=MIN_TARGET_WORDS,
-                        max_val=MAX_TARGET_WORDS,
-                        step=WORD_COUNT_STEP,
-                        width="xs",
-                    )
-                    words_input.on_value_change(
-                        lambda e: setattr(
-                            draft_session,
-                            "target_word_count",
-                            int(e.value or DEFAULT_TARGET_WORDS),
-                        )
-                    )
-                    with primitives.row(full_width=False, gap="xs", shrink=True):
-                        build_btn = primitives.button(
-                            "Context",
-                            icon="library_books",
-                            variant="outline",
-                        )
-                        gen_btn = primitives.button(
-                            "Generate with AI",
-                            icon="auto_awesome",
-                            variant="primary",
-                        ).classes(LayoutClass.BTN_AI)
-
-            with layout.panel_card(size="fill"):
-                with primitives.row(justify="between", shrink=True):
-                    with primitives.row(full_width=False, gap="sm", shrink=True):
-                        primitives.heading("Draft", level=1)
-                        status_lbl = primitives.text("", tone="mono")
-                    new_draft_btn = primitives.button(
-                        "New Draft",
-                        icon="restart_alt",
-                        variant="flat",
-                        size="sm",
-                    ).classes(LayoutClass.SHRINK_0)
-
-                history_row = primitives.row(wrap=True, gap="xs", shrink=True)
-                history_row.set_visibility(False)
-
-                gen_stop_signal: asyncio.Event | None = None
-
-                def _on_stop_generate() -> None:
-                    if gen_stop_signal is not None:
-                        gen_stop_signal.set()
-
-                gen_activity_bar = layout.AiActivityBar(on_stop=_on_stop_generate)
-
-                editor = primitives.textarea(
-                    value=draft_session.draft_text,
-                    placeholder="Generated draft appears here...",
-                    fill=True,
-                )
-                with primitives.row(justify="between", wrap=True, shrink=True):
-                    with primitives.row(full_width=False, gap="xs", shrink=True):
-                        use_idea_btn = primitives.button(
-                            "Use as Idea",
-                            icon="north_west",
-                            variant="flat",
-                        )
-                        use_idea_btn.set_enabled(False)
-                        editor_toolbar.formatting_toolbar(editor)
-                    with primitives.row(full_width=False, gap="xs", shrink=True):
-                        save_btn = primitives.button(
-                            "Save",
-                            icon="save",
-                            variant="primary",
-                        )
-                        save_btn.set_enabled(False)
-
-    def sync_editor_actions() -> None:
-        has_text = bool((editor.value or "").strip())
-        save_btn.set_enabled(has_text)
-        use_idea_btn.set_enabled(has_text)
-
-    def sync_status() -> None:
-        status_lbl.set_text(hist_state.active_status_text(editor.value or ""))
-
-    def pick_history(index: int) -> None:
-        selected_entry = hist_state.select_history(index, editor.value or "")
-        ctx_state.restore_context(selected_entry.context)
-        editor.set_value(selected_entry.text)
-        if selected_entry.context.target_word_count > 0:
-            words_input.set_value(selected_entry.context.target_word_count)
-        ctx_dialog.refresh()
-        render_history()
-        sync_status()
-        sync_editor_actions()
-
-    def render_history() -> None:
-        _render_draft_history_row(history_row, hist_state, pick_history)
-
-    async def on_build() -> None:
-        idea = (idea_area.value or "").strip()
-        if not idea:
-            primitives.notify("Write an idea first.", type="warning")
-            return
-        target_word_count = int(words_input.value or DEFAULT_TARGET_WORDS)
-
-        async def _build() -> None:
-            should_extract = not ctx_state.trend_keywords_edited
-
-            def _create_context_and_keywords() -> tuple[DraftContext, list[str]]:
-                built_ctx = ctx.draft_context_service.create_context(
-                    idea=idea,
-                    target_word_count=target_word_count,
-                )
-                extracted_keywords = (
-                    extract_trend_keywords(idea, ctx.embedding_generator)
-                    if should_extract
-                    else []
-                )
-                return built_ctx, extracted_keywords
-
-            try:
-                draft_ctx, keywords = await layout.run_with_embedding_feedback(
-                    ctx,
-                    _create_context_and_keywords,
-                )
-            except Exception as exc:
-                if build_btn.is_deleted:
-                    return
-                primitives.notify(f"Failed to build context: {exc}", type="negative")
-                return
-            if build_btn.is_deleted:
-                return
-            ctx_state.merge_auto(draft_ctx)
-            if should_extract:
-                ctx_state.prefill_trend_keywords(keywords)
-            ctx_dialog.refresh()
-            ctx_dialog.open(focus_actionable=True)
-
-        await layout.run_with_disabled([build_btn, new_draft_btn], _build)
-
-    async def on_generate() -> None:
-        nonlocal gen_stop_signal
-        idea = (idea_area.value or "").strip()
-        if not idea:
-            primitives.notify("Write an idea first.", type="warning")
-            return
-        hist_state.sync_active_text(editor.value or "")
-        model_label = ctx.config.writer_llm.model or "AI"
-
-        async def _generate() -> None:
-            nonlocal gen_stop_signal
-            stop_signal = asyncio.Event()
-            gen_stop_signal = stop_signal
-            gen_activity_bar.start(f"Generating draft with {model_label}...")
-            if on_activity is not None:
-                on_activity("draft", "Drafting...")
-            try:
-                draft_ctx = ctx_state.build_draft_context(
-                    int(words_input.value or DEFAULT_TARGET_WORDS)
-                )
-                draft, stopped = await run_cancellable_blocking(
-                    lambda: ctx.draft_service.compose(
-                        DraftRequest(idea=idea, context=draft_ctx)
-                    ),
-                    ctx=ctx,
-                    stop_signal=stop_signal,
-                )
-                if stopped or draft is None:
-                    primitives.notify_in(
-                        editor, "Draft generation stopped.", type="info"
-                    )
-                    return
-                if editor.is_deleted:
-                    return
-                hist_state.record_draft(draft, draft_ctx)
-                editor.set_value(draft.generated_content)
-                sync_editor_actions()
-                render_history()
-                sync_status()
-                primitives.notify_in(editor, "Draft generated.", type="positive")
-            except ConfigurationError as exc:
-                if editor.is_deleted:
-                    return
-                message = f"{exc} {exc.hint}" if exc.hint else str(exc)
-                sync_status()
-                primitives.notify_in(editor, message, type="warning", timeout=8000)
-            except DraftGenerationError as exc:
-                if editor.is_deleted:
-                    return
-                message = str(exc) or "Draft generation failed. Please try again."
-                sync_status()
-                primitives.notify_in(editor, message, type="negative", timeout=8000)
-            except Exception as exc:
-                if editor.is_deleted:
-                    return
-                sync_status()
-                primitives.notify_in(
-                    editor, f"Unexpected error: {exc}", type="negative"
-                )
-            finally:
-                gen_stop_signal = None
-                gen_activity_bar.stop()
-                if on_activity is not None:
-                    on_activity("draft", None)
-
-        await layout.run_with_disabled(
-            [gen_btn, build_btn, new_draft_btn], _generate, loading=False
-        )
-
-    def on_use_idea() -> None:
-        txt = (editor.value or "").strip()
-        if not txt:
-            primitives.notify("No draft text.", type="warning")
-            return
-        idea_area.set_value(txt)
-        primitives.notify("Copied draft to Idea.", type="info")
-
-    def open_save_dialog() -> None:
-        if not (editor.value or "").strip():
-            primitives.notify("Draft cannot be empty.", type="warning")
-            return
-        save_dialog.open(hist_state.default_origin_for_text(editor.value or ""))
-
-    async def on_confirm_save() -> None:
-        try:
-            post, saved_label = hist_state.prepare_post_for_save(
-                editor.value or "",
-                save_dialog.selected_status,
-                origin=save_dialog.selected_origin,
-            )
-        except ValueError as exc:
-            primitives.notify(str(exc), type="warning")
-            return
-        target_entry = hist_state.current()
-
-        async def _save() -> None:
-            try:
-                await layout.run_with_embedding_feedback(
-                    ctx, lambda: ctx.post_store_manager.save_post(post)
-                )
-            except Exception as exc:
-                if editor.is_deleted:
-                    return
-                primitives.notify(f"Failed to save post: {exc}", type="negative")
-                return
-            if target_entry is not None:
-                hist_state.mark_entry_saved(target_entry, saved_label)
-            ctx.notify_posts_changed()
-            if editor.is_deleted:
-                return
-            primitives.notify(f"Saved ({saved_label}).", type="positive")
-            save_dialog.close()
-            render_history()
-            sync_status()
-
-        await layout.run_with_disabled(save_dialog.action_buttons, _save)
-
-    save_dialog = _SavePostDialog(on_confirm=on_confirm_save)
-
-    reset_dialog, confirm_reset_btn, _ = layout.confirm_dialog(
-        "Start a new draft?",
-        "Clears your current idea, draft text, selected context, and draft history. "
-        "Saved posts in your archive are untouched.",
-        "Clear Draft",
-        icon="restart_alt",
-    )
-
-    def on_new_draft() -> None:
-        if not draft_session.has_content():
-            primitives.notify("Workspace is already clean.", type="info")
-            return
-        reset_dialog.open()
-
-    def on_confirm_reset() -> None:
-        draft_session.reset()
-        idea_area.set_value("")
-        editor.set_value("")
-        words_input.set_value(DEFAULT_TARGET_WORDS)
-        ctx_dialog.clear_search()
-        ctx_dialog.refresh()
-        sync_chip()
-        render_history()
-        sync_status()
-        sync_editor_actions()
-        reset_dialog.close()
-        primitives.notify("Started a new draft.", type="info")
-
-    confirm_reset_btn.on_click(on_confirm_reset)
-
-    def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
-        nonlocal active_db_path
-        if any(w.is_deleted for w in (api_key_banner, ctx_chip)):
-            return
-        if "writer_llm" in changed:
-            api_key_banner.set_visibility(
-                not new_cfg.writer_llm.is_configured and not ctx.offline
-            )
-        if "drafting" in changed:
-            ctx_state.sync_config(new_cfg)
-            hist_state.sync_config(new_cfg)
-            ctx_dialog.refresh()
-        if "researcher_llm" in changed or "trends" in changed:
-            ctx_dialog.sync_config()
-        if "storage" in changed and new_cfg.storage.db_path != active_db_path:
-            active_db_path = new_cfg.storage.db_path
-            ctx_dialog.clear_search()
-
-    tasks = TaskTracker()
-
-    async def _sync_posts_after_change() -> None:
-        if ctx_chip.is_deleted:
-            return
-        ids = {item.post.id for item in ctx_state.voice + ctx_state.knowledge}
-        if ids:
-            stored = await run_blocking(
-                lambda: {pid: ctx.post_storage.get(pid) for pid in ids},
-                ctx=ctx,
-            )
-            if ctx_chip.is_deleted:
-                return
-            if ctx_state.sync_stored_posts(stored):
-                ctx_dialog.refresh()
-        ctx_dialog.refresh_open_search()
-
-    def on_posts_changed() -> None:
-        if ctx_chip.is_deleted:
-            return
-        tasks.schedule(_sync_posts_after_change())
-
-    unsubscribe_config = ctx.subscribe_config_changed(on_config_changed)
-    unsubscribe_posts = ctx.subscribe_posts_changed(on_posts_changed)
-
-    def _cleanup() -> None:
-        unsubscribe_config()
-        unsubscribe_posts()
-        tasks.cancel_all()
-
-    layout.on_client_delete(_cleanup)
-
-    def _on_editor_change() -> None:
-        draft_session.draft_text = editor.value or ""
-        sync_status()
-        sync_editor_actions()
-
-    build_btn.on_click(on_build)
-    gen_btn.on_click(on_generate)
-    use_idea_btn.on_click(on_use_idea)
-    save_btn.on_click(open_save_dialog)
-    new_draft_btn.on_click(on_new_draft)
-    editor.on_value_change(lambda _: _on_editor_change())
-
-    sync_chip()
-    sync_editor_actions()
-    if hist_state.history:
-        render_history()
-        sync_status()
