@@ -149,7 +149,7 @@ def _try_decode_legacy_token(token: str) -> str | None:
     padded = token + "=" * (-len(token) % 4)
     try:
         decoded = base64.urlsafe_b64decode(padded.encode("ascii"))
-    except (ValueError, UnicodeEncodeError):
+    except ValueError:
         return None
     if b"AU_yqL" in decoded:
         return None

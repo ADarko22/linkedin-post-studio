@@ -7,7 +7,7 @@ from typing import Any, ClassVar, cast
 from crewai import Agent, BaseLLM, Crew, Process, Task
 from crewai.project import CrewBase, agent, crew, task
 from crewai.tools import BaseTool
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, Field
 
 from linkedin_post_studio.adapters.ai_workflow.ephemeral_crew import EphemeralCrew
 from linkedin_post_studio.domain.trends import (
@@ -54,13 +54,13 @@ class CrewaiSearchTool(BaseTool):
     warnings: list[str] = Field(default_factory=list)
     seen_hits: dict[str, TrendItem] = Field(default_factory=dict)
 
-    _search_tool: TrendSearchTool = PrivateAttr()
-    _request: TrendResearchRequest = PrivateAttr()
-    _max_calls: int = PrivateAttr(default=3)
-    _calls: int = PrivateAttr(default=0)
-    _cancel_event: Event | None = PrivateAttr(default=None)
-    _partial_items: dict[str, TrendItem] | None = PrivateAttr(default=None)
-    _on_progress: Callable[[str], None] | None = PrivateAttr(default=None)
+    _search_tool: TrendSearchTool
+    _request: TrendResearchRequest
+    _max_calls: int = 3
+    _calls: int = 0
+    _cancel_event: Event | None = None
+    _partial_items: dict[str, TrendItem] | None = None
+    _on_progress: Callable[[str], None] | None = None
 
     def __init__(
         self,

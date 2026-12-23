@@ -30,10 +30,14 @@ def configure_file_logging(
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
     app_logger = logging.getLogger(_LOGGER_NAME)
-    for existing in list(app_logger.handlers):
-        if getattr(existing, _MANAGED_HANDLER_ATTR, False):
-            app_logger.removeHandler(existing)
-            existing.close()
+    managed_handlers = [
+        existing
+        for existing in app_logger.handlers
+        if getattr(existing, _MANAGED_HANDLER_ATTR, False)
+    ]
+    for existing in managed_handlers:
+        app_logger.removeHandler(existing)
+        existing.close()
 
     max_bytes = (
         max_bytes_override

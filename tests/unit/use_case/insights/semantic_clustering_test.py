@@ -68,8 +68,10 @@ def test_cluster_posts_semantically_groups_cohesive_embeddings_and_drops_singlet
     assert set(clusters[1].post_ids) == {rust_1.id, rust_2.id}
     assert outlier.id not in clusters[0].post_ids
     assert outlier.id not in clusters[1].post_ids
-    assert clusters[0].score is not None and clusters[0].score > 0.95
-    assert clusters[1].score is not None and clusters[1].score > 0.95
+    assert clusters[0].score is not None
+    assert clusters[0].score > 0.95
+    assert clusters[1].score is not None
+    assert clusters[1].score > 0.95
     assert "ai" in clusters[0].label.lower() or "context" in clusters[0].label.lower()
     assert "rust" in clusters[1].label.lower() or "borrow" in clusters[1].label.lower()
 

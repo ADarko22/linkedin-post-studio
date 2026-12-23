@@ -337,6 +337,7 @@ class DraftingSettings(BaseModel):
 
 
 _CAT_BUSINESS = "Business & Finance"
+_CAT_CULTURE = "Culture & Lifestyle"
 
 TREND_SOURCE_CATEGORIES: tuple[str, ...] = (
     _CAT_BUSINESS,
@@ -344,7 +345,7 @@ TREND_SOURCE_CATEGORIES: tuple[str, ...] = (
     "Politics",
     "Science",
     "Sports",
-    "Culture & Lifestyle",
+    _CAT_CULTURE,
 )
 
 _DEFAULT_TREND_SOURCE_ROWS: tuple[tuple[str, str, str, bool], ...] = (
@@ -361,8 +362,8 @@ _DEFAULT_TREND_SOURCE_ROWS: tuple[tuple[str, str, str, bool], ...] = (
     ("Phys.org", "phys.org", "Science", False),
     ("ScienceDaily", "sciencedaily.com", "Science", False),
     ("ESPN", "espn.com", "Sports", False),
-    ("The Guardian", "theguardian.com", "Culture & Lifestyle", True),
-    ("NPR", "npr.org", "Culture & Lifestyle", False),
+    ("The Guardian", "theguardian.com", _CAT_CULTURE, True),
+    ("NPR", "npr.org", _CAT_CULTURE, False),
 )
 
 DEFAULT_TREND_SOURCES: tuple[TrendSource, ...] = tuple(

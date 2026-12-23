@@ -18,17 +18,10 @@ class _NoopTaskOutputStorageHandler:
     contention in ``APP_DIR``.
     """
 
-    def update(self, task_index: int, log: dict[str, Any]) -> None:
+    def update(self, *args: Any, **kwargs: Any) -> None:
         return None
 
-    def add(
-        self,
-        task: Any,
-        output: dict[str, Any],
-        task_index: int,
-        inputs: dict[str, Any] | None = None,
-        was_replayed: bool = False,
-    ) -> None:
+    def add(self, *args: Any, **kwargs: Any) -> None:
         return None
 
     def reset(self) -> None:

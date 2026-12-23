@@ -560,21 +560,21 @@ async def reembed_stale_posts_with_feedback(
             timeout=None,
             type="info",
         )
-        try:
-            return await run_with_embedding_feedback(
-                ctx,
-                lambda: ctx.post_store_manager.reembed_stale_posts(
-                    ctx.config.embedding.model_name
-                ),
-            )
-        except Exception as exc:
-            if not container.is_deleted:
-                primitives.notify(f"{error_prefix}: {exc}", type="negative")
-            return None
-        finally:
-            if not notice.is_deleted:
-                with suppress(RuntimeError):
-                    notice.dismiss()
+    try:
+        return await run_with_embedding_feedback(
+            ctx,
+            lambda: ctx.post_store_manager.reembed_stale_posts(
+                ctx.config.embedding.model_name
+            ),
+        )
+    except Exception as exc:
+        if not container.is_deleted:
+            primitives.notify_in(container, f"{error_prefix}: {exc}", type="negative")
+        return None
+    finally:
+        if not notice.is_deleted:
+            with suppress(RuntimeError):
+                notice.dismiss()
 
 
 _FILTER_MENU_SIZE_MAP: dict[FilterMenuSize, str] = {

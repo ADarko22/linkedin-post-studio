@@ -232,7 +232,8 @@ def test_resolve_google_news_url_handles_direct_legacy_batchexecute_and_fallback
         return '<div data-n-a-sg="sig123" data-n-a-ts="1766400000"></div>'
 
     def fake_rpc(_url: str, body: bytes) -> str:
-        assert b"sig123" in body and b"1766400000" in body
+        assert b"sig123" in body
+        assert b"1766400000" in body
         inner = json.dumps(["garturlres", "https://venturebeat.com/ai/new-model"])
         outer = json.dumps([["wrb.fr", "Fbv4je", inner]])
         return f')]}}\'\n\n128\n{outer}\n25\n[["di",42]]\n[["e",4,null,null,1]]'

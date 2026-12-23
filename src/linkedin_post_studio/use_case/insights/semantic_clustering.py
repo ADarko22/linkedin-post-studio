@@ -58,7 +58,7 @@ def _normalize_rows(
     for post, vec in posts_with_embeddings:
         arr = np.asarray(vec, dtype=np.float64)
         norm = float(np.linalg.norm(arr))
-        if arr.ndim != 1 or norm == 0.0 or not np.isfinite(norm):
+        if arr.ndim != 1 or not np.isfinite(norm) or norm <= 0.0:
             continue
         posts.append(post)
         vectors.append(arr / norm)
