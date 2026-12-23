@@ -153,32 +153,7 @@ class ManagedPostModal:
     def __init__(self, ctx: AppContext) -> None:
         self._ctx = ctx
         self._active_post: Post | None = None
-
-        async def _save_edit(raw_body: str) -> None:
-            if self._active_post is None:
-                return
-            try:
-                updated = apply_post_body_edit(self._active_post, raw_body)
-            except ValueError as exc:
-                primitives.notify(str(exc), type="warning")
-                return
-            try:
-                await layout.run_with_embedding_feedback(
-                    self._ctx,
-                    lambda: self._ctx.post_store_manager.save_post(updated),
-                )
-            except Exception as exc:
-                if not self.modal.dialog.is_deleted:
-                    primitives.notify(f"Failed to update post: {exc}", type="negative")
-                return
-            if self.modal.dialog.is_deleted:
-                return
-            self._active_post = updated
-            self.modal.close()
-            primitives.notify("Post updated.", type="positive")
-            self._ctx.notify_posts_changed()
-
-        self.modal = PostReaderModal(editable=True, on_save=_save_edit)
+        self.modal = PostReaderModal(editable=True, on_save=self._save_edit)
 
         confirm_dialog, confirm_del_btn, cancel_del_btn = layout.confirm_dialog(
             "Delete post?",
@@ -186,35 +161,58 @@ class ManagedPostModal:
             "Delete",
             icon="delete",
         )
-
-        async def _confirm_delete() -> None:
-            post = self._active_post
-            if post is None:
-                confirm_dialog.close()
-                return
-            try:
-                await run_blocking(
-                    lambda: self._ctx.post_store_manager.delete_post(post.id),
-                    ctx=self._ctx,
-                )
-            except Exception as exc:
-                if not self.modal.dialog.is_deleted:
-                    primitives.notify(f"Failed to delete post: {exc}", type="negative")
-                return
-            if self.modal.dialog.is_deleted:
-                return
-            self._active_post = None
-            confirm_dialog.close()
-            self.modal.close()
-            primitives.notify("Post deleted.", type="positive")
-            self._ctx.notify_posts_changed()
-
         confirm_del_btn.on_click(
             lambda: layout.run_with_disabled(
-                [confirm_del_btn, cancel_del_btn], _confirm_delete
+                [confirm_del_btn, cancel_del_btn], self._confirm_delete
             )
         )
         self._confirm_dialog = confirm_dialog
+
+    async def _save_edit(self, raw_body: str) -> None:
+        if self._active_post is None:
+            return
+        try:
+            updated = apply_post_body_edit(self._active_post, raw_body)
+        except ValueError as exc:
+            primitives.notify(str(exc), type="warning")
+            return
+        try:
+            await layout.run_with_embedding_feedback(
+                self._ctx,
+                lambda: self._ctx.post_store_manager.save_post(updated),
+            )
+        except Exception as exc:
+            if not self.modal.dialog.is_deleted:
+                primitives.notify(f"Failed to update post: {exc}", type="negative")
+            return
+        if self.modal.dialog.is_deleted:
+            return
+        self._active_post = updated
+        self.modal.close()
+        primitives.notify("Post updated.", type="positive")
+        self._ctx.notify_posts_changed()
+
+    async def _confirm_delete(self) -> None:
+        post = self._active_post
+        if post is None:
+            self._confirm_dialog.close()
+            return
+        try:
+            await run_blocking(
+                lambda: self._ctx.post_store_manager.delete_post(post.id),
+                ctx=self._ctx,
+            )
+        except Exception as exc:
+            if not self.modal.dialog.is_deleted:
+                primitives.notify(f"Failed to delete post: {exc}", type="negative")
+            return
+        if self.modal.dialog.is_deleted:
+            return
+        self._active_post = None
+        self._confirm_dialog.close()
+        self.modal.close()
+        primitives.notify("Post deleted.", type="positive")
+        self._ctx.notify_posts_changed()
 
     def open(self, post: Post) -> None:
         self._active_post = post

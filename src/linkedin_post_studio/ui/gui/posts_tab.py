@@ -27,192 +27,199 @@ from linkedin_post_studio.ui.gui.posts_state import (
 _INITIAL_LOAD_DELAY_SEC = 0.05
 
 
-def build_posts_tab(ctx: AppContext) -> None:
-    state = PostsState(limit=ctx.config.storage.post_get_all_page_size)
-    active_db_path = ctx.config.storage.db_path
-    syncing_controls = False
-    tasks = TaskTracker()
+class _PostsTabController:
+    """Owns the Posts archive tab state, filters, pagination, and subscriptions."""
 
-    async def load_page() -> None:
-        state.set_limit(page_size_input.value)
-        state.search_term = search_input.value or ""
+    def __init__(self, ctx: AppContext) -> None:
+        self._ctx = ctx
+        self._state = PostsState(limit=ctx.config.storage.post_get_all_page_size)
+        self._active_db_path = ctx.config.storage.db_path
+        self._syncing_controls = False
+        self._tasks = TaskTracker()
+
+        self._post_modal = post_modals.ManagedPostModal(ctx)
+        self._import_modal = ImportPostsModal(ctx)
+        self._add_post_modal = post_modals.AddPostModal(ctx)
+
+        self._build_layout()
+        self._unsubscribe_config = ctx.subscribe_config_changed(self._on_config_changed)
+        self._unsubscribe_posts = ctx.subscribe_posts_changed(self._on_posts_changed)
+        layout.on_client_delete(self._cleanup)
+
+        self._page_size_input.on_value_change(self._on_page_size_changed)
+        self._search_input.on_value_change(lambda _: self._on_filter_or_search())
+        ui.timer(_INITIAL_LOAD_DELAY_SEC, self._load_page, once=True)
+
+    def _build_layout(self) -> None:
+        with layout.page_container(), layout.panel_card(size="fill"):
+            with primitives.row(wrap=True, gap="sm", shrink=True, align="center"):
+                self._search_input = primitives.text_input(
+                    "Search",
+                    placeholder="Keywords or #tags...",
+                    grow=True,
+                )
+                self._hashtag_menu = hashtag_dropdown.HashtagDropdownFilter(
+                    fetch_hashtags=self._fetch_hashtags_page,
+                    selected_hashtags=lambda: self._state.hashtags.values,
+                    match_mode=lambda: self._state.hashtags.match_mode,
+                    on_toggle_hashtag=self._handle_toggle_hashtag,
+                    on_mode_change=self._handle_mode_change,
+                    on_clear_hashtags=self._handle_clear_hashtags,
+                    page_size=self._ctx.config.storage.post_get_all_page_size,
+                )
+                primitives.button(
+                    "Add Post",
+                    icon="add",
+                    variant="outline",
+                    on_click=self._add_post_modal.open,
+                )
+                primitives.button(
+                    "Import",
+                    icon="upload_file",
+                    variant="outline",
+                    on_click=self._import_modal.open,
+                )
+
+            post_filters.PostTableHeader(
+                filters=self._state.filters,
+                get_sort=lambda: (self._state.sort_by, self._state.sort_direction),
+                on_sort=self._on_sort,
+                on_filter=self._on_filter_or_search,
+            )
+            self._list_container = primitives.column(scroll=True)
+            primitives.separator()
+
+            with primitives.row(justify="between", shrink=True, align="center"):
+                self._count_label = primitives.text("0 post(s)", tone="muted")
+                with primitives.row(
+                    full_width=False, shrink=True, gap="sm", align="center"
+                ):
+                    self._page_size_input = primitives.number_input(
+                        "Rows",
+                        value=self._state.pagination.limit,
+                        min_val=MIN_PAGE_SIZE,
+                        max_val=MAX_PAGE_SIZE,
+                        step=1,
+                        width="xs",
+                    )
+                    self._pagination = layout.pagination_bar(
+                        f"Page {self._state.pagination.page}",
+                        self._on_prev,
+                        self._on_next,
+                    )
+
+    def _cleanup(self) -> None:
+        self._unsubscribe_config()
+        self._unsubscribe_posts()
+        self._tasks.cancel_all()
+
+    async def _load_page(self) -> None:
+        self._state.set_limit(self._page_size_input.value)
+        self._state.search_term = self._search_input.value or ""
 
         posts = await run_blocking(
-            lambda: ctx.post_storage.get_all(state.build_query()),
-            ctx=ctx,
+            lambda: self._ctx.post_storage.get_all(self._state.build_query()),
+            ctx=self._ctx,
         )
-        if list_container.is_deleted:
+        if self._list_container.is_deleted:
             return
-        filtered = state.filter_posts(posts)
+        filtered = self._state.filter_posts(posts)
 
-        count_label.set_text(f"{len(filtered)} post(s)")
-        pagination.sync(
-            state.pagination.page,
-            can_prev=state.pagination.can_go_prev(),
-            can_next=state.pagination.can_go_next(len(filtered)),
+        self._count_label.set_text(f"{len(filtered)} post(s)")
+        self._pagination.sync(
+            self._state.pagination.page,
+            can_prev=self._state.pagination.can_go_prev(),
+            can_next=self._state.pagination.can_go_next(len(filtered)),
         )
         post_cards.render_post_list(
-            list_container,
+            self._list_container,
             filtered,
-            post_modal.open,
+            self._post_modal.open,
             empty_message="No posts match the current search or filters.",
         )
 
-    post_modal = post_modals.ManagedPostModal(ctx)
-    import_modal = ImportPostsModal(ctx)
-    add_post_modal = post_modals.AddPostModal(ctx)
+    async def _on_filter_or_search(self) -> None:
+        self._state.pagination.reset()
+        await self._load_page()
 
-    async def on_filter_or_search() -> None:
-        state.pagination.reset()
-        await load_page()
+    async def _on_sort(self, field: PostSortField) -> None:
+        self._state.toggle_sort(field)
+        await self._load_page()
 
-    async def on_sort(field: PostSortField) -> None:
-        state.toggle_sort(field)
-        await load_page()
+    async def _on_prev(self) -> None:
+        if self._state.pagination.prev():
+            await self._load_page()
 
-    async def on_prev() -> None:
-        if state.pagination.prev():
-            await load_page()
+    async def _on_next(self) -> None:
+        self._state.pagination.next()
+        await self._load_page()
 
-    async def on_next() -> None:
-        state.pagination.next()
-        await load_page()
-
-    async def fetch_hashtags_page(query: HashtagQuery) -> list[str]:
+    async def _fetch_hashtags_page(self, query: HashtagQuery) -> list[str]:
         return await run_blocking(
-            lambda: ctx.post_storage.get_hashtags(query),
-            ctx=ctx,
+            lambda: self._ctx.post_storage.get_hashtags(query),
+            ctx=self._ctx,
         )
 
-    async def handle_toggle_hashtag(tag: str, selected: bool) -> None:
-        state.set_hashtag_selected(tag, selected)
-        hashtag_menu.sync_summary(state.hashtags)
-        await load_page()
+    async def _handle_toggle_hashtag(self, tag: str, selected: bool) -> None:
+        self._state.set_hashtag_selected(tag, selected)
+        self._hashtag_menu.sync_summary(self._state.hashtags)
+        await self._load_page()
 
-    async def handle_mode_change(mode: MatchMode) -> None:
-        state.set_hashtag_match_mode(mode)
-        hashtag_menu.sync_summary(state.hashtags)
-        await load_page()
+    async def _handle_mode_change(self, mode: MatchMode) -> None:
+        self._state.set_hashtag_match_mode(mode)
+        self._hashtag_menu.sync_summary(self._state.hashtags)
+        await self._load_page()
 
-    async def handle_clear_hashtags() -> None:
-        state.clear_hashtags()
-        hashtag_menu.sync_summary(state.hashtags)
-        await load_page()
+    async def _handle_clear_hashtags(self) -> None:
+        self._state.clear_hashtags()
+        self._hashtag_menu.sync_summary(self._state.hashtags)
+        await self._load_page()
 
-    with layout.page_container(), layout.panel_card(size="fill"):
-        with primitives.row(wrap=True, gap="sm", shrink=True, align="center"):
-            search_input = primitives.text_input(
-                "Search",
-                placeholder="Keywords or #tags...",
-                grow=True,
-            )
-
-            hashtag_menu = hashtag_dropdown.HashtagDropdownFilter(
-                fetch_hashtags=fetch_hashtags_page,
-                selected_hashtags=lambda: state.hashtags.values,
-                match_mode=lambda: state.hashtags.match_mode,
-                on_toggle_hashtag=handle_toggle_hashtag,
-                on_mode_change=handle_mode_change,
-                on_clear_hashtags=handle_clear_hashtags,
-                page_size=ctx.config.storage.post_get_all_page_size,
-            )
-
-            primitives.button(
-                "Add Post",
-                icon="add",
-                variant="outline",
-                on_click=add_post_modal.open,
-            )
-            primitives.button(
-                "Import",
-                icon="upload_file",
-                variant="outline",
-                on_click=import_modal.open,
-            )
-
-        post_filters.PostTableHeader(
-            filters=state.filters,
-            get_sort=lambda: (state.sort_by, state.sort_direction),
-            on_sort=on_sort,
-            on_filter=on_filter_or_search,
-        )
-        list_container = primitives.column(scroll=True)
-        primitives.separator()
-
-        with primitives.row(justify="between", shrink=True, align="center"):
-            count_label = primitives.text("0 post(s)", tone="muted")
-            with primitives.row(
-                full_width=False, shrink=True, gap="sm", align="center"
-            ):
-                page_size_input = primitives.number_input(
-                    "Rows",
-                    value=state.pagination.limit,
-                    min_val=MIN_PAGE_SIZE,
-                    max_val=MAX_PAGE_SIZE,
-                    step=1,
-                    width="xs",
-                )
-                pagination = layout.pagination_bar(
-                    f"Page {state.pagination.page}", on_prev, on_next
-                )
-
-    def _sync_page_size_input(value: int) -> None:
-        nonlocal syncing_controls
-        syncing_controls = True
+    def _sync_page_size_input(self, value: int) -> None:
+        self._syncing_controls = True
         try:
-            page_size_input.set_value(value)
+            self._page_size_input.set_value(value)
         finally:
-            syncing_controls = False
+            self._syncing_controls = False
 
-    def on_page_size_changed(_: Any) -> Awaitable[None] | None:
-        # Check syncing_controls synchronously so programmatic set_value never
+    def _on_page_size_changed(self, _: Any) -> Awaitable[None] | None:
+        # Check _syncing_controls synchronously so programmatic set_value never
         # schedules a duplicate fetch.
-        if syncing_controls:
+        if self._syncing_controls:
             return None
-        return on_filter_or_search()
+        return self._on_filter_or_search()
 
-    def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
-        nonlocal active_db_path
+    def _on_config_changed(self, new_cfg: AppConfig, changed: frozenset[str]) -> None:
         if "storage" not in changed:
             return
-        if any(w.is_deleted for w in (list_container, page_size_input)):
+        if any(w.is_deleted for w in (self._list_container, self._page_size_input)):
             return
-        db_changed = new_cfg.storage.db_path != active_db_path
-        active_db_path = new_cfg.storage.db_path
-        hashtag_menu.sync_config(
+        db_changed = new_cfg.storage.db_path != self._active_db_path
+        self._active_db_path = new_cfg.storage.db_path
+        self._hashtag_menu.sync_config(
             new_cfg.storage.post_get_all_page_size,
             reset=db_changed,
         )
-        if not state.sync_config(new_cfg, db_changed=db_changed):
+        if not self._state.sync_config(new_cfg, db_changed=db_changed):
             return
         if db_changed:
-            hashtag_menu.sync_summary(state.hashtags)
-            post_modal.close()
-            import_modal.close()
-        if page_size_input.value != state.pagination.limit:
-            _sync_page_size_input(state.pagination.limit)
-        tasks.schedule(load_page())
+            self._hashtag_menu.sync_summary(self._state.hashtags)
+            self._post_modal.close()
+            self._import_modal.close()
+        if self._page_size_input.value != self._state.pagination.limit:
+            self._sync_page_size_input(self._state.pagination.limit)
+        self._tasks.schedule(self._load_page())
 
-    def on_posts_changed() -> None:
-        if any(w.is_deleted for w in (list_container, page_size_input)):
+    def _on_posts_changed(self) -> None:
+        if any(w.is_deleted for w in (self._list_container, self._page_size_input)):
             return
-        state.pagination.reset()
-        hashtag_menu.sync_config(
-            ctx.config.storage.post_get_all_page_size,
+        self._state.pagination.reset()
+        self._hashtag_menu.sync_config(
+            self._ctx.config.storage.post_get_all_page_size,
             reset=True,
         )
-        tasks.schedule(load_page())
+        self._tasks.schedule(self._load_page())
 
-    unsubscribe_config = ctx.subscribe_config_changed(on_config_changed)
-    unsubscribe_posts = ctx.subscribe_posts_changed(on_posts_changed)
 
-    def _cleanup() -> None:
-        unsubscribe_config()
-        unsubscribe_posts()
-        tasks.cancel_all()
-
-    layout.on_client_delete(_cleanup)
-
-    page_size_input.on_value_change(on_page_size_changed)
-    search_input.on_value_change(lambda _: on_filter_or_search())
-    ui.timer(_INITIAL_LOAD_DELAY_SEC, load_page, once=True)
+def build_posts_tab(ctx: AppContext) -> None:
+    _PostsTabController(ctx)

@@ -530,6 +530,85 @@ class TrendsPane:
             return list(partial_items.values())[:cap], [], True
         return list(result.items), list(result.warnings), False
 
+    def _notify_research_outcome(
+        self, added: int, skipped: int, *, stopped_early: bool
+    ) -> None:
+        if stopped_early:
+            msg = (
+                f"Research stopped — added {added} new item(s) found so far."
+                if added
+                else "Research stopped."
+            )
+            self._notify(msg, type="info")
+            return
+        if added > 0 and skipped > 0:
+            self._notify(
+                f"Added {added} new trend brief(s) ({skipped} already listed).",
+                type="positive",
+            )
+            return
+        if added > 0:
+            self._notify(
+                f"Added {added} trend brief(s). Check items to include in your draft.",
+                type="positive",
+            )
+            return
+        if skipped > 0:
+            self._notify(
+                f"All {skipped} trend brief(s) are already in your list. "
+                "Try different topics, another area, or a wider time window.",
+                type="info",
+                timeout=7000,
+            )
+            return
+        self._notify(
+            "No trends found for these topics and freshness window.",
+            type="info",
+        )
+
+    async def _run_research_task(
+        self, groups: list[tuple[str, str]], full_query: str, recency_days: int
+    ) -> None:
+        self._researching = True
+        try:
+            self._activity_bar.start("Starting trend research...")
+            self._report_activity("Researching trends...")
+            (
+                result_items,
+                result_warnings,
+                stopped_early,
+            ) = await self._await_cancellable_research(groups, full_query, recency_days)
+        except ConfigurationError as exc:
+            message = f"{exc} {exc.hint}" if exc.hint else str(exc)
+            self._notify(message, type="warning", timeout=8000)
+            return
+        except TrendResearchError as exc:
+            message = str(exc) or "Trend research failed. Please try again."
+            self._notify(message, type="negative", timeout=8000)
+            return
+        except Exception:
+            logger.exception("Unexpected trend research failure")
+            self._notify("Trend research failed. Please try again.", type="negative")
+            return
+        finally:
+            self._researching = False
+            self._cancel_event = None
+            self._stop_signal = None
+            self._activity_bar.stop()
+            self._report_activity(None)
+
+        if self.container.is_deleted:
+            return
+
+        added, skipped = self._state.merge_trend_results(result_items)
+        for warning in result_warnings:
+            self._notify(warning, type="warning", timeout=8000)
+        self._notify_research_outcome(added, skipped, stopped_early=stopped_early)
+
+        with self.container:
+            self.render_cards()
+            self._on_change()
+
     async def _on_research(self) -> None:
         if self._researching:
             return
@@ -546,78 +625,8 @@ class TrendsPane:
         recency_days = self._state.effective_trend_recency_days(
             self._ctx.config.trends.recency_days
         )
-
-        async def _research() -> None:
-            self._researching = True
-            try:
-                self._activity_bar.start("Starting trend research...")
-                self._report_activity("Researching trends...")
-                (
-                    result_items,
-                    result_warnings,
-                    stopped_early,
-                ) = await self._await_cancellable_research(
-                    groups, full_query, recency_days
-                )
-            except ConfigurationError as exc:
-                message = f"{exc} {exc.hint}" if exc.hint else str(exc)
-                self._notify(message, type="warning", timeout=8000)
-                return
-            except TrendResearchError as exc:
-                message = str(exc) or "Trend research failed. Please try again."
-                self._notify(message, type="negative", timeout=8000)
-                return
-            except Exception:
-                logger.exception("Unexpected trend research failure")
-                self._notify(
-                    "Trend research failed. Please try again.", type="negative"
-                )
-                return
-            finally:
-                self._researching = False
-                self._cancel_event = None
-                self._stop_signal = None
-                self._activity_bar.stop()
-                self._report_activity(None)
-
-            if self.container.is_deleted:
-                return
-
-            added, skipped = self._state.merge_trend_results(result_items)
-            for warning in result_warnings:
-                self._notify(warning, type="warning", timeout=8000)
-            if stopped_early:
-                msg = (
-                    f"Research stopped — added {added} new item(s) found so far."
-                    if added
-                    else "Research stopped."
-                )
-                self._notify(msg, type="info")
-            elif added > 0 and skipped > 0:
-                self._notify(
-                    f"Added {added} new trend brief(s) ({skipped} already listed).",
-                    type="positive",
-                )
-            elif added > 0:
-                self._notify(
-                    f"Added {added} trend brief(s). Check items to include in your draft.",
-                    type="positive",
-                )
-            elif skipped > 0:
-                self._notify(
-                    f"All {skipped} trend brief(s) are already in your list. "
-                    "Try different topics, another area, or a wider time window.",
-                    type="info",
-                    timeout=7000,
-                )
-            else:
-                self._notify(
-                    "No trends found for these topics and freshness window.",
-                    type="info",
-                )
-
-            with self.container:
-                self.render_cards()
-                self._on_change()
-
-        await layout.run_with_disabled([self._research_btn], _research, loading=False)
+        await layout.run_with_disabled(
+            [self._research_btn],
+            lambda: self._run_research_task(groups, full_query, recency_days),
+            loading=False,
+        )

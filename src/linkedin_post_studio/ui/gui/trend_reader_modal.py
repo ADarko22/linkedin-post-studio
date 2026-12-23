@@ -112,46 +112,53 @@ class TrendReaderModal:
         self._dialog.open()
 
     def _render_body(self, item: TrendItem) -> None:
-        summary = item.summary.strip()
-        details = item.details.strip()
-        if summary or details:
-            with primitives.column(gap="sm"):
-                _brief_section_header("trending_up", "TREND ANALYSIS")
-                if summary:
-                    ui.label(summary).classes(LayoutClass.BRIEF_LEAD)
-                if details and details != summary:
-                    primitives.text(details, tone="prose")
-        else:
-            primitives.text("No analysis provided.", tone="muted")
-
-        takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
-        if takeaways:
-            with ui.element("div").classes(LayoutClass.BRIEF_TAKEAWAYS):
-                _brief_section_header(
-                    "fact_check", "KEY TAKEAWAYS", color=ThemeColor.POSITIVE
-                )
-                for point in takeaways:
-                    with primitives.row(align="start", gap="sm", no_wrap=True):
-                        primitives.icon(
-                            "check_circle_outline",
-                            size="15px",
-                            color=ThemeColor.POSITIVE,
-                        ).classes("mt-0.5 shrink-0")
-                        primitives.text(point, tone="body").classes(
-                            LayoutClass.GROW_FLEX
-                        )
-
+        self._render_analysis(item)
+        self._render_takeaways(item)
         if angle := item.linkedin_angle.strip():
             with ui.element("div").classes(LayoutClass.ANGLE_BOX):
                 _brief_section_header(
                     "lightbulb", "LINKEDIN ANGLE", color=ThemeColor.WARNING
                 )
                 ui.label(angle).classes(LayoutClass.BRIEF_LEAD)
+        self._render_sources(item)
 
+    @staticmethod
+    def _render_analysis(item: TrendItem) -> None:
+        summary = item.summary.strip()
+        details = item.details.strip()
+        if not summary and not details:
+            primitives.text("No analysis provided.", tone="muted")
+            return
+        with primitives.column(gap="sm"):
+            _brief_section_header("trending_up", "TREND ANALYSIS")
+            if summary:
+                ui.label(summary).classes(LayoutClass.BRIEF_LEAD)
+            if details and details != summary:
+                primitives.text(details, tone="prose")
+
+    @staticmethod
+    def _render_takeaways(item: TrendItem) -> None:
+        takeaways = [pt.strip() for pt in item.key_takeaways if pt.strip()]
+        if not takeaways:
+            return
+        with ui.element("div").classes(LayoutClass.BRIEF_TAKEAWAYS):
+            _brief_section_header(
+                "fact_check", "KEY TAKEAWAYS", color=ThemeColor.POSITIVE
+            )
+            for point in takeaways:
+                with primitives.row(align="start", gap="sm", no_wrap=True):
+                    primitives.icon(
+                        "check_circle_outline",
+                        size="15px",
+                        color=ThemeColor.POSITIVE,
+                    ).classes("mt-0.5 shrink-0")
+                    primitives.text(point, tone="body").classes(LayoutClass.GROW_FLEX)
+
+    @staticmethod
+    def _render_sources(item: TrendItem) -> None:
         evidence_links = [
             (ev, ev_url) for ev in item.evidence if (ev_url := safe_http_url(ev.url))
         ]
-        primary_url = safe_http_url(item.url)
         if evidence_links:
             with primitives.column(gap="xs"):
                 _brief_section_header(
@@ -180,7 +187,8 @@ class TrendReaderModal:
                                 primitives.pill(ev.source_name.strip())
                             if ev_date := format_trend_date(ev.published_at):
                                 primitives.text(ev_date, tone="muted", shrink=True)
-        elif primary_url:
+            return
+        if primary_url := safe_http_url(item.url):
             with primitives.column(gap="xs"):
                 _brief_section_header("link", "SOURCE")
                 with ui.element("div").classes(LayoutClass.BRIEF_SOURCE_ROW):

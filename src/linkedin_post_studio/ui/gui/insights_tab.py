@@ -42,18 +42,17 @@ def _render_semantic_help_popover() -> ui.button:
         "info_outline",
         shrink=True,
     )
-    with btn, layout.filter_menu(size="sm", anchor="left"):
-        with primitives.column(gap="sm"):
-            primitives.heading("Content pillars", level=2)
-            primitives.text(
-                "Groups posts by meaning—even without shared hashtags—to reveal your main themes.",
-                tone="muted",
-            )
-            primitives.heading("Similarity", level=2)
-            primitives.text(
-                "Higher = tighter sub-topics; lower = broader themes.",
-                tone="muted",
-            )
+    with btn, layout.filter_menu(size="sm", anchor="left"), primitives.column(gap="sm"):
+        primitives.heading("Content pillars", level=2)
+        primitives.text(
+            "Groups posts by meaning—even without shared hashtags—to reveal your main themes.",
+            tone="muted",
+        )
+        primitives.heading("Similarity", level=2)
+        primitives.text(
+            "Higher = tighter sub-topics; lower = broader themes.",
+            tone="muted",
+        )
     return btn
 
 
@@ -111,37 +110,40 @@ def _build_semantic_tune_popover(
         "tune",
         shrink=True,
     )
-    with tune_btn, layout.filter_menu(size="sm", anchor="left"):
-        with primitives.column(gap="md"):
-            with primitives.column(gap="xs"):
-                with primitives.row(justify="between", align="center"):
-                    primitives.heading("Similarity", level=2)
-                    threshold_label = primitives.text(
-                        f"{state.similarity_threshold:.2f}",
-                        tone="mono",
-                    )
-                threshold_slider = ui.slider(
-                    min=0.05,
-                    max=0.60,
-                    step=0.05,
-                    value=state.similarity_threshold,
-                    on_change=on_threshold_change,
-                ).classes("w-full")
-                with primitives.row(justify="between"):
-                    primitives.text("Broader", tone="muted")
-                    primitives.text("Narrower", tone="muted")
-            with primitives.column(gap="xs"):
-                primitives.heading("Min posts", level=2)
-                min_size_select = primitives.select_input(
-                    _MIN_SIZE_OPTIONS,
-                    value=str(state.min_cluster_size),
-                    width="full",
-                    compact=True,
+    with (
+        tune_btn,
+        layout.filter_menu(size="sm", anchor="left"),
+        primitives.column(gap="md"),
+    ):
+        with primitives.column(gap="xs"):
+            with primitives.row(justify="between", align="center"):
+                primitives.heading("Similarity", level=2)
+                threshold_label = primitives.text(
+                    f"{state.similarity_threshold:.2f}",
+                    tone="mono",
                 )
-                min_size_select.on_value_change(on_min_size_change)
-            primitives.separator()
-            with primitives.row(justify="end"):
-                primitives.button("Reset", variant="flat", on_click=on_reset)
+            threshold_slider = ui.slider(
+                min=0.05,
+                max=0.60,
+                step=0.05,
+                value=state.similarity_threshold,
+                on_change=on_threshold_change,
+            ).classes("w-full")
+            with primitives.row(justify="between"):
+                primitives.text("Broader", tone="muted")
+                primitives.text("Narrower", tone="muted")
+        with primitives.column(gap="xs"):
+            primitives.heading("Min posts", level=2)
+            min_size_select = primitives.select_input(
+                _MIN_SIZE_OPTIONS,
+                value=str(state.min_cluster_size),
+                width="full",
+                compact=True,
+            )
+            min_size_select.on_value_change(on_min_size_change)
+        primitives.separator()
+        with primitives.row(justify="end"):
+            primitives.button("Reset", variant="flat", on_click=on_reset)
 
 
 class _ClusterPostsModal:
@@ -219,185 +221,200 @@ class _ClusterPostsModal:
             await self.load_posts(self._state.active_cluster)
 
 
-def build_insights_tab(ctx: AppContext) -> None:
-    state = InsightsState(cluster_posts_limit=ctx.config.storage.post_get_all_page_size)
-    active_db_path = ctx.config.storage.db_path
-    tasks = TaskTracker()
+class _InsightsTabController:
+    """Owns the Insights tab state, cluster loading, and config/post subscriptions."""
 
-    post_modal = post_modals.ManagedPostModal(ctx)
-    cluster_modal = _ClusterPostsModal(ctx, state, post_modal)
+    def __init__(self, ctx: AppContext) -> None:
+        self._ctx = ctx
+        self._state = InsightsState(
+            cluster_posts_limit=ctx.config.storage.post_get_all_page_size
+        )
+        self._active_db_path = ctx.config.storage.db_path
+        self._tasks = TaskTracker()
+        self._load_seq = 0
 
-    async def refresh_after_mutation() -> None:
-        await load_clusters()
-        if state.active_cluster is not None:
-            await cluster_modal.load_posts(state.active_cluster)
+        self._post_modal = post_modals.ManagedPostModal(ctx)
+        self._cluster_modal = _ClusterPostsModal(ctx, self._state, self._post_modal)
 
-    async def _heal_stale_embeddings_if_needed() -> None:
-        if state.mode != ClusterMode.SEMANTIC or ctx.offline:
+        self._build_layout()
+        self._unsubscribe_config = ctx.subscribe_config_changed(self._on_config_changed)
+        self._unsubscribe_posts = ctx.subscribe_posts_changed(self._on_posts_changed)
+        layout.on_client_delete(self._cleanup)
+
+        self._mode_select.on_value_change(self._on_mode_change)
+        ui.timer(_INITIAL_LOAD_DELAY_SEC, self._load_clusters, once=True)
+
+    def _build_layout(self) -> None:
+        with layout.page_container(), layout.panel_card(size="fill"):
+            with primitives.row(wrap=True, gap="sm", shrink=True, align="center"):
+                self._mode_select = primitives.select_input(
+                    _MODE_OPTIONS,
+                    value=ClusterMode.HASHTAG.value,
+                    width="md",
+                    compact=True,
+                )
+                post_filters.PostFilterMenuButton(
+                    values=self._state.filters,
+                    on_change=self._on_filters_changed,
+                )
+                self._cluster_sort_btn = primitives.icon_button(
+                    "arrow_downward",
+                    on_click=self._on_toggle_cluster_sort,
+                    shrink=True,
+                )
+                primitives.icon_button(
+                    "refresh",
+                    on_click=self._load_clusters,
+                    shrink=True,
+                )
+                with primitives.row(
+                    full_width=False, gap="xs", align="center", shrink=True
+                ) as self._semantic_controls_row:
+                    _build_semantic_tune_popover(self._state, self._load_clusters)
+                    _render_semantic_help_popover()
+                self._sync_semantic_controls_visibility()
+
+            primitives.separator()
+            self._cluster_container = primitives.column(scroll=True)
+            primitives.separator()
+
+            with primitives.row(justify="between", shrink=True):
+                self._cluster_count_label = primitives.text(
+                    "0 cluster(s)", tone="muted"
+                )
+                self._cluster_pagination = layout.pagination_bar(
+                    f"Page {self._state.cluster_pages.page}",
+                    self._on_clusters_prev,
+                    self._on_clusters_next,
+                )
+
+    def _cleanup(self) -> None:
+        self._unsubscribe_config()
+        self._unsubscribe_posts()
+        self._tasks.cancel_all()
+
+    async def _refresh_after_mutation(self) -> None:
+        await self._load_clusters()
+        if self._state.active_cluster is not None:
+            await self._cluster_modal.load_posts(self._state.active_cluster)
+
+    async def _heal_stale_embeddings_if_needed(self) -> None:
+        if self._state.mode != ClusterMode.SEMANTIC or self._ctx.offline:
             return
         stale_count = await run_blocking(
-            ctx.insights_service.count_stale_embeddings,
-            ctx=ctx,
+            self._ctx.insights_service.count_stale_embeddings,
+            ctx=self._ctx,
         )
         if stale_count <= 0:
             return
         await layout.reembed_stale_posts_with_feedback(
-            ctx,
-            cluster_container,
+            self._ctx,
+            self._cluster_container,
             message=f"Updating embeddings for {stale_count} post(s)...",
         )
 
-    load_seq = 0
-
-    def _render_loading_state(message: str) -> None:
-        cluster_container.clear()
+    def _render_loading_state(self, message: str) -> None:
+        self._cluster_container.clear()
         with (
-            cluster_container,
+            self._cluster_container,
             primitives.column(gap="sm").classes("items-center justify-center py-12"),
         ):
             ui.spinner("dots", size="md", color=ThemeColor.PRIMARY)
             primitives.text(message, tone="muted")
 
-    async def load_clusters() -> None:
-        nonlocal load_seq
-        load_seq += 1
-        seq = load_seq
-        query = state.build_cluster_query()
+    async def _load_clusters(self) -> None:
+        self._load_seq += 1
+        seq = self._load_seq
+        query = self._state.build_cluster_query()
         if (
-            state.mode == ClusterMode.SEMANTIC
-            and not ctx.insights_service.has_cached_clusters(query)
+            self._state.mode == ClusterMode.SEMANTIC
+            and not self._ctx.insights_service.has_cached_clusters(query)
         ):
-            _render_loading_state("Computing semantic clusters...")
-        await _heal_stale_embeddings_if_needed()
-        if cluster_container.is_deleted or seq != load_seq:
+            self._render_loading_state("Computing semantic clusters...")
+        await self._heal_stale_embeddings_if_needed()
+        if self._cluster_container.is_deleted or seq != self._load_seq:
             return
         clusters = await run_blocking(
-            lambda: ctx.insights_service.get_clusters(query),
-            ctx=ctx,
+            lambda: self._ctx.insights_service.get_clusters(query),
+            ctx=self._ctx,
         )
-        if cluster_container.is_deleted or seq != load_seq:
+        if self._cluster_container.is_deleted or seq != self._load_seq:
             return
-        cluster_count_label.set_text(f"{len(clusters)} cluster(s)")
-        cluster_pagination.sync(
-            state.cluster_pages.page,
-            can_prev=state.cluster_pages.can_go_prev(),
-            can_next=state.cluster_pages.can_go_next(len(clusters)),
+        self._cluster_count_label.set_text(f"{len(clusters)} cluster(s)")
+        self._cluster_pagination.sync(
+            self._state.cluster_pages.page,
+            can_prev=self._state.cluster_pages.can_go_prev(),
+            can_next=self._state.cluster_pages.can_go_next(len(clusters)),
         )
         _render_clusters(
-            cluster_container,
+            self._cluster_container,
             clusters,
-            cluster_modal.open,
+            self._cluster_modal.open,
         )
 
-    async def on_filters_changed() -> None:
-        state.cluster_pages.reset()
-        await load_clusters()
+    async def _on_filters_changed(self) -> None:
+        self._state.cluster_pages.reset()
+        await self._load_clusters()
 
-    def _sync_semantic_controls_visibility() -> None:
-        is_semantic = state.mode == ClusterMode.SEMANTIC
-        semantic_controls_row.set_visibility(is_semantic)
+    def _sync_semantic_controls_visibility(self) -> None:
+        self._semantic_controls_row.set_visibility(
+            self._state.mode == ClusterMode.SEMANTIC
+        )
 
-    async def on_mode_change(e: Any) -> None:
+    async def _on_mode_change(self, e: Any) -> None:
         if not e.value:
             return
-        state.set_mode(ClusterMode(e.value))
-        _sync_semantic_controls_visibility()
-        await load_clusters()
+        self._state.set_mode(ClusterMode(e.value))
+        self._sync_semantic_controls_visibility()
+        await self._load_clusters()
 
-    async def on_toggle_cluster_sort() -> None:
-        direction = state.toggle_cluster_sort_direction()
+    async def _on_toggle_cluster_sort(self) -> None:
+        direction = self._state.toggle_cluster_sort_direction()
         primitives.set_button_icon(
-            cluster_sort_btn,
+            self._cluster_sort_btn,
             "arrow_upward" if direction == SortDirection.ASC else "arrow_downward",
         )
-        await load_clusters()
+        await self._load_clusters()
 
-    async def on_clusters_prev() -> None:
-        if state.cluster_pages.prev():
-            await load_clusters()
+    async def _on_clusters_prev(self) -> None:
+        if self._state.cluster_pages.prev():
+            await self._load_clusters()
 
-    async def on_clusters_next() -> None:
-        state.cluster_pages.next()
-        await load_clusters()
+    async def _on_clusters_next(self) -> None:
+        self._state.cluster_pages.next()
+        await self._load_clusters()
 
-    with layout.page_container(), layout.panel_card(size="fill"):
-        with primitives.row(wrap=True, gap="sm", shrink=True, align="center"):
-            mode_select = primitives.select_input(
-                _MODE_OPTIONS,
-                value=ClusterMode.HASHTAG.value,
-                width="md",
-                compact=True,
-            )
-            post_filters.PostFilterMenuButton(
-                values=state.filters,
-                on_change=on_filters_changed,
-            )
-            cluster_sort_btn = primitives.icon_button(
-                "arrow_downward",
-                on_click=on_toggle_cluster_sort,
-                shrink=True,
-            )
-            primitives.icon_button(
-                "refresh",
-                on_click=load_clusters,
-                shrink=True,
-            )
-            with primitives.row(
-                full_width=False, gap="xs", align="center", shrink=True
-            ) as semantic_controls_row:
-                _build_semantic_tune_popover(state, load_clusters)
-                _render_semantic_help_popover()
-            _sync_semantic_controls_visibility()
-
-        primitives.separator()
-        cluster_container = primitives.column(scroll=True)
-        primitives.separator()
-
-        with primitives.row(justify="between", shrink=True):
-            cluster_count_label = primitives.text("0 cluster(s)", tone="muted")
-            cluster_pagination = layout.pagination_bar(
-                f"Page {state.cluster_pages.page}",
-                on_clusters_prev,
-                on_clusters_next,
-            )
-
-    def on_config_changed(new_cfg: AppConfig, changed: frozenset[str]) -> None:
-        nonlocal active_db_path
+    def _on_config_changed(self, new_cfg: AppConfig, changed: frozenset[str]) -> None:
         if "storage" not in changed and "embedding" not in changed:
             return
-        if cluster_container.is_deleted or cluster_modal.is_deleted:
+        if self._cluster_container.is_deleted or self._cluster_modal.is_deleted:
             return
-        db_changed = new_cfg.storage.db_path != active_db_path
-        active_db_path = new_cfg.storage.db_path
+        db_changed = new_cfg.storage.db_path != self._active_db_path
+        self._active_db_path = new_cfg.storage.db_path
         embedding_changed = (
-            "embedding" in changed and state.mode == ClusterMode.SEMANTIC
+            "embedding" in changed and self._state.mode == ClusterMode.SEMANTIC
         )
-        if not state.sync_config(new_cfg, db_changed=db_changed or embedding_changed):
+        if not self._state.sync_config(
+            new_cfg, db_changed=db_changed or embedding_changed
+        ):
             return
         if db_changed or embedding_changed:
-            post_modal.close()
-            cluster_modal.close()
+            self._post_modal.close()
+            self._cluster_modal.close()
             # On online embedding changes, config_tab runs background re-embedding and
             # notifies posts_changed upon completion to avoid concurrent re-embedding.
-            if db_changed or ctx.offline:
-                tasks.schedule(load_clusters())
-        elif state.active_cluster is not None:
-            tasks.schedule(cluster_modal.load_posts(state.active_cluster))
+            if db_changed or self._ctx.offline:
+                self._tasks.schedule(self._load_clusters())
+        elif self._state.active_cluster is not None:
+            self._tasks.schedule(
+                self._cluster_modal.load_posts(self._state.active_cluster)
+            )
 
-    def on_posts_changed() -> None:
-        if cluster_container.is_deleted or cluster_modal.is_deleted:
+    def _on_posts_changed(self) -> None:
+        if self._cluster_container.is_deleted or self._cluster_modal.is_deleted:
             return
-        tasks.schedule(refresh_after_mutation())
+        self._tasks.schedule(self._refresh_after_mutation())
 
-    unsubscribe_config = ctx.subscribe_config_changed(on_config_changed)
-    unsubscribe_posts = ctx.subscribe_posts_changed(on_posts_changed)
 
-    def _cleanup() -> None:
-        unsubscribe_config()
-        unsubscribe_posts()
-        tasks.cancel_all()
-
-    layout.on_client_delete(_cleanup)
-
-    mode_select.on_value_change(on_mode_change)
-    ui.timer(_INITIAL_LOAD_DELAY_SEC, load_clusters, once=True)
+def build_insights_tab(ctx: AppContext) -> None:
+    _InsightsTabController(ctx)
