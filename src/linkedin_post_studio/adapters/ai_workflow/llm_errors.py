@@ -135,6 +135,85 @@ def _extract_status_code(chain: Sequence[BaseException]) -> int | None:
     return None
 
 
+def _matches_error(
+    status_code: int | None,
+    expected_code: int,
+    haystack: str,
+    markers: tuple[str, ...],
+) -> bool:
+    return status_code == expected_code or any(m in haystack for m in markers)
+
+
+def _format_http_status_error(
+    status_code: int | None,
+    haystack: str,
+    *,
+    target: str,
+    provider: str,
+    clean_model: str,
+) -> str | None:
+    if _matches_error(status_code, 401, haystack, _AUTH_MARKERS):
+        return (
+            f"Invalid API key for {target}. Check your API key in your configuration "
+            "and make sure it matches the selected provider."
+        )
+    if _matches_error(status_code, 429, haystack, _RATE_LIMIT_MARKERS):
+        return (
+            f"Rate limit or quota exceeded for {target}. Wait a moment, try "
+            "another model in your configuration, or check your provider plan/billing."
+        )
+    if _matches_error(status_code, 403, haystack, _ACCESS_MARKERS):
+        return (
+            f"Access denied for {target}. Check your provider permissions, "
+            "billing, or model access."
+        )
+    if _matches_error(status_code, 404, haystack, _NOT_FOUND_MARKERS):
+        subject = f"Model '{clean_model}'" if clean_model else "The selected model"
+        return (
+            f"{subject} is not available from {provider}. "
+            "Choose another model in your configuration."
+        )
+    return None
+
+
+def _format_connectivity_error(
+    status_code: int | None,
+    chain: tuple[BaseException, ...],
+    haystack: str,
+    *,
+    provider: str,
+    requires_api_key: bool,
+) -> str | None:
+    # Only treat connection/DNS errors as network failures when no HTTP status code was received;
+    # receiving an HTTP 5xx confirms network reachability and belongs in the provider-outage branch.
+    is_network = status_code is None and (
+        any(isinstance(err, (ConnectionError, socket.gaierror)) for err in chain)
+        or any(marker in haystack for marker in _NETWORK_MARKERS)
+    )
+    if is_network:
+        if not requires_api_key:
+            return (
+                f"Could not reach {provider}. "
+                f"Make sure {provider} is running locally and try again."
+            )
+        return (
+            f"Could not reach {provider}. Check your internet connection and try again."
+        )
+
+    is_transient = (
+        status_code in (500, 502, 503, 529)
+        or any(isinstance(err, TimeoutError) for err in chain)
+        or any(marker in haystack for marker in _TRANSIENT_MARKERS)
+    )
+    if is_transient:
+        provider_subject = f"{provider[0].upper()}{provider[1:]}"
+        return (
+            f"{provider_subject} is temporarily unavailable or timed out. "
+            "Please try again in a moment."
+        )
+    return None
+
+
 def format_llm_error(
     exc: Exception,
     *,
@@ -150,60 +229,20 @@ def format_llm_error(
     status_code = _extract_status_code(chain)
     haystack = " ".join(f"{type(err).__name__} {err}" for err in chain).lower()
 
-    if status_code == 401 or any(marker in haystack for marker in _AUTH_MARKERS):
-        return (
-            f"Invalid API key for {target}. Check your API key in your configuration "
-            "and make sure it matches the selected provider."
-        )
-
-    if status_code == 429 or any(marker in haystack for marker in _RATE_LIMIT_MARKERS):
-        return (
-            f"Rate limit or quota exceeded for {target}. Wait a moment, try "
-            "another model in your configuration, or check your provider plan/billing."
-        )
-
-    if status_code == 403 or any(marker in haystack for marker in _ACCESS_MARKERS):
-        return (
-            f"Access denied for {target}. Check your provider permissions, "
-            "billing, or model access."
-        )
-
-    if status_code == 404 or any(marker in haystack for marker in _NOT_FOUND_MARKERS):
-        if clean_model:
-            return (
-                f"Model '{clean_model}' is not available from {provider}. "
-                "Choose another model in your configuration."
-            )
-        return (
-            f"The selected model is not available from {provider}. "
-            "Choose another model in your configuration."
-        )
-
-    # Only treat connection/DNS errors as network failures when no HTTP status code was received;
-    # receiving an HTTP 5xx confirms network reachability and belongs in the provider-outage branch.
-    if status_code is None and (
-        any(isinstance(err, (ConnectionError, socket.gaierror)) for err in chain)
-        or any(marker in haystack for marker in _NETWORK_MARKERS)
+    if message := _format_http_status_error(
+        status_code, haystack, target=target, provider=provider, clean_model=clean_model
     ):
-        if spec is not None and not spec.requires_api_key:
-            return (
-                f"Could not reach {provider}. "
-                f"Make sure {provider} is running locally and try again."
-            )
-        return (
-            f"Could not reach {provider}. Check your internet connection and try again."
-        )
+        return message
 
-    if (
-        status_code in (500, 502, 503, 529)
-        or any(isinstance(err, TimeoutError) for err in chain)
-        or any(marker in haystack for marker in _TRANSIENT_MARKERS)
+    requires_api_key = spec.requires_api_key if spec is not None else True
+    if message := _format_connectivity_error(
+        status_code,
+        chain,
+        haystack,
+        provider=provider,
+        requires_api_key=requires_api_key,
     ):
-        provider_subject = f"{provider[0].upper()}{provider[1:]}"
-        return (
-            f"{provider_subject} is temporarily unavailable or timed out. "
-            "Please try again in a moment."
-        )
+        return message
 
     cleaned = _redact_secrets(_strip_brace_blobs(str(exc)))
     if not cleaned:

@@ -13,6 +13,7 @@ from linkedin_post_studio.adapters.ai_workflow.ephemeral_crew import EphemeralCr
 from linkedin_post_studio.domain.trends import (
     TrendItem,
     TrendResearchRequest,
+    TrendResearchResult,
     TrendSearchTool,
     TrendSource,
 )
@@ -101,6 +102,16 @@ class CrewaiSearchTool(BaseTool):
         ]
         return matched or self._request.sources
 
+    def _record_search_result(self, result: TrendResearchResult) -> None:
+        for warning in result.warnings:
+            if warning not in self.warnings:
+                self.warnings.append(warning)
+        for item in result.items:
+            if url := item.url.strip():
+                self.seen_hits.setdefault(url, item)
+                if self._partial_items is not None:
+                    self._partial_items.setdefault(url.casefold(), item)
+
     def _run(self, search_query: str, source_names: list[str] | None = None) -> str:
         if self._cancel_event is not None and self._cancel_event.is_set():
             return "Search stopped by user. Return what you have gathered so far."
@@ -125,16 +136,7 @@ class CrewaiSearchTool(BaseTool):
         if self._on_progress is not None:
             self._on_progress("Synthesizing trends with AI...")
 
-        for warning in result.warnings:
-            if warning not in self.warnings:
-                self.warnings.append(warning)
-
-        for item in result.items:
-            if url := item.url.strip():
-                self.seen_hits.setdefault(url, item)
-                if self._partial_items is not None:
-                    self._partial_items.setdefault(url.casefold(), item)
-
+        self._record_search_result(result)
         if not result.items:
             return "No results found for this query."
 

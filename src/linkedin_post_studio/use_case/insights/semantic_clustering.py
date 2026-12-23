@@ -279,6 +279,35 @@ def _top_ctfidf_candidates(
     return ranked_per_cluster
 
 
+def _split_cached_terms(
+    unique_terms: Sequence[str],
+    phrase_vector_cache: dict[str, FloatArray] | None,
+) -> tuple[dict[str, FloatArray], list[str]]:
+    vectors: dict[str, FloatArray] = {}
+    missing: list[str] = []
+    for term in unique_terms:
+        cached = (
+            phrase_vector_cache.get(term) if phrase_vector_cache is not None else None
+        )
+        if cached is not None:
+            vectors[term] = cached
+        else:
+            missing.append(term)
+    return vectors, missing
+
+
+def _store_phrase_vector(
+    term: str,
+    unit: FloatArray,
+    phrase_vector_cache: dict[str, FloatArray] | None,
+) -> None:
+    if phrase_vector_cache is None:
+        return
+    if len(phrase_vector_cache) >= _MAX_PHRASE_CACHE_SIZE:
+        phrase_vector_cache.clear()
+    phrase_vector_cache[term] = unit
+
+
 def _embed_candidates(
     candidates_per_cluster: Sequence[Sequence[tuple[str, float]]],
     embedding_generator: EmbeddingGenerator | None,
@@ -296,26 +325,18 @@ def _embed_candidates(
     if not unique_terms:
         return {}
 
-    vectors: dict[str, FloatArray] = {}
-    missing: list[str] = []
-    for term in unique_terms:
-        if phrase_vector_cache is not None and term in phrase_vector_cache:
-            vectors[term] = phrase_vector_cache[term]
-        else:
-            missing.append(term)
+    vectors, missing = _split_cached_terms(unique_terms, phrase_vector_cache)
+    if not missing:
+        return vectors
 
-    if missing:
-        embeddings = embedding_generator.embed_texts(missing)
-        for term, emb in zip(missing, embeddings, strict=True):
-            vec = np.asarray(emb.vector, dtype=np.float64)
-            norm = float(np.linalg.norm(vec))
-            if norm > 0.0 and np.isfinite(norm):
-                unit = vec / norm
-                vectors[term] = unit
-                if phrase_vector_cache is not None:
-                    if len(phrase_vector_cache) >= _MAX_PHRASE_CACHE_SIZE:
-                        phrase_vector_cache.clear()
-                    phrase_vector_cache[term] = unit
+    embeddings = embedding_generator.embed_texts(missing)
+    for term, emb in zip(missing, embeddings, strict=True):
+        vec = np.asarray(emb.vector, dtype=np.float64)
+        norm = float(np.linalg.norm(vec))
+        if norm > 0.0 and np.isfinite(norm):
+            unit = vec / norm
+            vectors[term] = unit
+            _store_phrase_vector(term, unit, phrase_vector_cache)
     return vectors
 
 

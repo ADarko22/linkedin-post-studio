@@ -141,6 +141,22 @@ class TrendResearchService:
             )
         return requests
 
+    @staticmethod
+    def _merge_group_items(
+        res_items: Sequence[TrendItem],
+        seen_urls: set[str],
+        items: list[TrendItem],
+        partial_items: dict[str, TrendItem] | None,
+    ) -> None:
+        for item in res_items:
+            key = item.url.strip().casefold()
+            if key not in seen_urls:
+                seen_urls.add(key)
+                items.append(item)
+            if partial_items is not None:
+                # Synthesized briefs supersede raw search hits for the same URL.
+                partial_items[key] = item
+
     def _collect_group_results(
         self,
         requests: Sequence[TrendResearchRequest],
@@ -165,14 +181,7 @@ class TrendResearchService:
                 partial_items=partial_items,
                 on_progress=on_progress,
             )
-            for item in res.items:
-                key = item.url.strip().casefold()
-                if key not in seen_urls:
-                    seen_urls.add(key)
-                    items.append(item)
-                if partial_items is not None:
-                    # Synthesized briefs supersede raw search hits for the same URL.
-                    partial_items[key] = item
+            self._merge_group_items(res.items, seen_urls, items, partial_items)
             warnings.extend(w for w in res.warnings if w not in warnings)
         return items, warnings
 

@@ -160,34 +160,42 @@ def _try_decode_legacy_token(token: str) -> str | None:
     return candidate if _is_direct_publisher_url(candidate) else None
 
 
+def _parse_json_list(raw: str) -> list[object] | None:
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, list) else None
+
+
+def _extract_url_from_rpc_frame(frame: object) -> str | None:
+    if (
+        not isinstance(frame, list)
+        or len(frame) < 3
+        or frame[0] != "wrb.fr"
+        or frame[1] != "Fbv4je"
+        or not isinstance(frame[2], str)
+    ):
+        return None
+    inner = _parse_json_list(frame[2])
+    if inner is None or len(inner) < 2:
+        return None
+    candidate = str(inner[1]).strip()
+    return candidate if _is_direct_publisher_url(candidate) else None
+
+
 def _parse_batchexecute_url(raw_response: str) -> str | None:
     """Extract the canonical publisher URL from a multi-frame Google batchexecute response."""
     for line in raw_response.splitlines():
         stripped = line.strip()
         if not stripped.startswith("["):
             continue
-        try:
-            outer = json.loads(stripped)
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(outer, list):
+        outer = _parse_json_list(stripped)
+        if outer is None:
             continue
         for frame in outer:
-            if (
-                isinstance(frame, list)
-                and len(frame) >= 3
-                and frame[0] == "wrb.fr"
-                and frame[1] == "Fbv4je"
-                and isinstance(frame[2], str)
-            ):
-                try:
-                    inner = json.loads(frame[2])
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(inner, list) and len(inner) >= 2:
-                    candidate = str(inner[1]).strip()
-                    if _is_direct_publisher_url(candidate):
-                        return candidate
+            if candidate := _extract_url_from_rpc_frame(frame):
+                return candidate
     return None
 
 
@@ -336,6 +344,40 @@ def _match_source(
     return None
 
 
+def _parse_rss_entry(
+    entry: ET.Element,
+    sources: Sequence[TrendSource],
+    seen_urls: set[str],
+) -> TrendItem | None:
+    raw_title = (entry.findtext("title") or "").strip()
+    link = (entry.findtext("link") or "").strip()
+    source_el = entry.find("source")
+    source_url = (
+        source_el.attrib.get("url", "").strip() if source_el is not None else ""
+    )
+    if not raw_title or not link or link in seen_urls or not source_url:
+        return None
+
+    matched = _match_source(source_url, sources)
+    if matched is None or not _is_english_hit(source_url, raw_title):
+        return None
+
+    publisher_text = (source_el.text or "").strip() if source_el is not None else ""
+    title = _strip_publisher_suffix(raw_title, publisher_text or matched.name)
+    if not title:
+        return None
+
+    seen_urls.add(link)
+    return TrendItem(
+        title=title,
+        url=link,
+        summary="",
+        source_name=matched.name,
+        published_at=_parse_iso_date(entry.findtext("pubDate")),
+        category=matched.category.strip(),
+    )
+
+
 def _parse_rss_hits(
     xml_text: str,
     *,
@@ -351,34 +393,8 @@ def _parse_rss_hits(
     for entry in root.findall("./channel/item"):
         if len(items) >= remaining:
             break
-        raw_title = (entry.findtext("title") or "").strip()
-        link = (entry.findtext("link") or "").strip()
-        source_el = entry.find("source")
-        source_url = (
-            source_el.attrib.get("url", "").strip() if source_el is not None else ""
-        )
-        publisher_text = (source_el.text or "").strip() if source_el is not None else ""
-
-        if not raw_title or not link or link in seen_urls or not source_url:
-            continue
-        matched = _match_source(source_url, sources)
-        if matched is None or not _is_english_hit(source_url, raw_title):
-            continue
-
-        title = _strip_publisher_suffix(raw_title, publisher_text or matched.name)
-        if not title:
-            continue
-        seen_urls.add(link)
-        items.append(
-            TrendItem(
-                title=title,
-                url=link,
-                summary="",
-                source_name=matched.name,
-                published_at=_parse_iso_date(entry.findtext("pubDate")),
-                category=matched.category.strip(),
-            )
-        )
+        if item := _parse_rss_entry(entry, sources, seen_urls):
+            items.append(item)
     return items
 
 
